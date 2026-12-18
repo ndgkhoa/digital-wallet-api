@@ -17,7 +17,7 @@ Every day, prove that our books match the bank's, and give operators a list of d
 - Break types: missing at bank, missing in ledger, amount differs, duplicate, timing (settles the next day).
 - Operator API: list breaks, assign, resolve with a reason. A resolution that moves money posts an adjusting entry approved by a second operator.
 - `wallet reconcile --date` command and a daily River job. Metrics for open breaks and their age; an alert when a break is older than a day.
-- `ledger.Verify` runs inside the daily job.
+- `ledger.Verify` runs inside the daily job and sets `wallet_ledger_inconsistencies` to the number of accounts and entries it lists.
 
 ## Implementation steps
 1. File parser with a fuzz test.

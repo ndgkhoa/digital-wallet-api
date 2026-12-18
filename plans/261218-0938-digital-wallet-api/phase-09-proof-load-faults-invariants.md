@@ -18,6 +18,9 @@ Show with numbers that the wallet stays correct under pressure. This becomes the
 - Hot-account improvement if the phase 02 baseline is too low, measured before and after.
 - Nightly workflow for fault tests and fuzzing, with results kept as artifacts.
 
+## Baseline from phase 02
+About 1,300 entries per second when every entry credits the fee account. Compare against it before changing how hot accounts are updated.
+
 ## Success criteria
 - [ ] `docs/benchmarks.md` has the results table (throughput, p50, p99, errors) and how to reproduce it.
 - [ ] Ten chaos runs of ten minutes: zero invariant violations, zero lost or duplicated acknowledged transfers.

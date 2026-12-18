@@ -22,6 +22,7 @@ Users, sessions and roles, so every money endpoint knows who is calling and what
 - Wallet limits in configuration: per transaction, per business day, per business month, as in `docs/business-rules.md`. The default monthly limit of 100,000,000 VND follows the current State Bank rules; confirm against the latest circular before release.
 
 ## Carried over
+- Admin read API for the ledger: account, balance and postings with cursor pagination, for staff roles only.
 - Redis client in `platform/redis`, Redis 8 in compose, and the fail-closed and fail-open behaviour from `docs/timeouts-and-failure-modes.md`.
 - `wallet seed` with customers, a merchant and one user per staff role.
 - Turn `oas3-unused-component` back on in `vacuum-ruleset.yaml` once the first operation exists.

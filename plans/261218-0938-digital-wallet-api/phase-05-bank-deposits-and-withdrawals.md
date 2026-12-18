@@ -14,7 +14,7 @@ Money entering and leaving through an outside bank that behaves like a real one:
 ## Requirements
 - `cmd/banksim`: HTTP API for payouts and status queries, signed callbacks (HMAC with timestamp), a daily settlement file (CSV), and fault settings per request: delay, timeout, error, duplicate callback, late callback, wrong amount.
 - Deposits: a payment reference per user. The bank's callback credits the wallet once. Unknown references go to the suspense account for operators.
-- Withdrawals: PIN, limits, hold the amount as a pending debit, call the bank from a River worker (never inside a transaction), then settle or release.
+- Withdrawals: PIN, limits, move the amount from the wallet to `withdrawals_in_flight`, call the bank from a River worker (never inside a transaction), then settle or release.
 - States: `pending` → `processing` → `succeeded` or `failed`. A timeout or 5xx keeps `processing` and schedules a status query with backoff. Only a definite answer moves it on.
 - The callback endpoint checks signature and timestamp window, deduplicates by bank reference, accepts callbacks in any order, and confirms the result with a status query before money moves.
 - Bank account numbers are encrypted in the app with a key ID, with the last four digits and an HMAC stored for display and lookup.
@@ -23,7 +23,7 @@ Money entering and leaving through an outside bank that behaves like a real one:
 ## Implementation steps
 1. Bank simulator with its own tests and fault switches.
 2. Deposit flow and suspense handling.
-3. Withdrawal flow using pending balances from phase 02; worker with `MaxAttempts` and `UniqueOpts`.
+3. Withdrawal flow through the in-flight accounts from phase 02; worker with `MaxAttempts` and `UniqueOpts`.
 4. Status-check job for withdrawals stuck in `processing`.
 5. Toxiproxy between the app and the simulator; QC scenarios 8 to 11.
 
