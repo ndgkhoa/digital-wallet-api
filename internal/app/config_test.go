@@ -40,15 +40,15 @@ func TestLoadConfig_RejectsInvalidValues(t *testing.T) {
 		},
 		{name: "unparsable log level", env: map[string]string{"WALLET_LOG_LEVEL": "loud"}, wantErr: "LogLevel"},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			for key, value := range test.env {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
 
 			_, err := LoadConfig()
 
-			require.ErrorContains(t, err, test.wantErr)
+			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}
 }

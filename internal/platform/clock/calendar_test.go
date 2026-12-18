@@ -1,10 +1,12 @@
-package clock
+package clock_test
 
 import (
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 )
 
 func TestCalendar_Day(t *testing.T) {
@@ -32,15 +34,15 @@ func TestCalendar_Day(t *testing.T) {
 			wantStart: time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC),
 		},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := calendar.Day(test.at)
+			got := calendar.Day(tt.at)
 
-			require.Equal(t, test.wantStart, got.Start)
-			require.Equal(t, test.wantStart.Add(24*time.Hour), got.End)
-			require.True(t, got.Contains(test.at))
+			require.Equal(t, tt.wantStart, got.Start)
+			require.Equal(t, tt.wantStart.Add(24*time.Hour), got.End)
+			require.True(t, got.Contains(tt.at))
 		})
 	}
 }
@@ -52,12 +54,12 @@ func TestCalendar_Month(t *testing.T) {
 	tests := []struct {
 		name string
 		at   time.Time
-		want Period
+		want clock.Period
 	}{
 		{
 			name: "first local hour of January belongs to the new year",
 			at:   time.Date(2026, 12, 31, 17, 30, 0, 0, time.UTC),
-			want: Period{
+			want: clock.Period{
 				Start: time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC),
 				End:   time.Date(2027, 1, 31, 17, 0, 0, 0, time.UTC),
 			},
@@ -65,19 +67,19 @@ func TestCalendar_Month(t *testing.T) {
 		{
 			name: "last local second of February belongs to February",
 			at:   time.Date(2026, 2, 28, 16, 59, 59, 0, time.UTC),
-			want: Period{
+			want: clock.Period{
 				Start: time.Date(2026, 1, 31, 17, 0, 0, 0, time.UTC),
 				End:   time.Date(2026, 2, 28, 17, 0, 0, 0, time.UTC),
 			},
 		},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := calendar.Month(test.at)
+			got := calendar.Month(tt.at)
 
-			require.Equal(t, test.want, got)
+			require.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -85,7 +87,7 @@ func TestCalendar_Month(t *testing.T) {
 func TestNewCalendar_UnknownZone(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewCalendar("Mars/Olympus_Mons")
+	_, err := clock.NewCalendar("Mars/Olympus_Mons")
 
 	require.ErrorContains(t, err, "Mars/Olympus_Mons")
 }
@@ -93,15 +95,15 @@ func TestNewCalendar_UnknownZone(t *testing.T) {
 func TestPeriod_ContainsExcludesEnd(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	period := Period{Start: start, End: start.Add(time.Hour)}
+	period := clock.Period{Start: start, End: start.Add(time.Hour)}
 
 	require.True(t, period.Contains(start))
 	require.False(t, period.Contains(period.End))
 }
 
-func mustCalendar(t *testing.T) Calendar {
+func mustCalendar(t *testing.T) clock.Calendar {
 	t.Helper()
-	calendar, err := NewCalendar("Asia/Ho_Chi_Minh")
+	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(t, err)
 	return calendar
 }

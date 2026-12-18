@@ -102,15 +102,15 @@ func TestAdminHandler_Readiness(t *testing.T) {
 			wantBody:   `{"status":"unavailable","failed":["postgres"]}`,
 		},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			handler := newAdmin(test.checks)
+			handler := newAdmin(tt.checks)
 
 			response := serve(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil))
 
-			require.Equal(t, test.wantStatus, response.Code)
-			require.JSONEq(t, test.wantBody, response.Body.String())
+			require.Equal(t, tt.wantStatus, response.Code)
+			require.JSONEq(t, tt.wantBody, response.Body.String())
 		})
 	}
 }
