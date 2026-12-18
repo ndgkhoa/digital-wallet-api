@@ -15,6 +15,13 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
+// testingT lets helpers run inside rapid checks, so failures shrink to a minimal case.
+type testingT interface {
+	require.TestingT
+	Helper()
+	Context() context.Context
+}
+
 type fixture struct {
 	database testkit.Database
 	db       *postgres.DB
@@ -40,7 +47,7 @@ func (f fixture) post(ctx context.Context, entry ledger.Entry) (ledger.Entry, er
 	return posted, err
 }
 
-func (f fixture) wallet(tb testing.TB, balance int64) uuid.UUID {
+func (f fixture) wallet(tb testingT, balance int64) uuid.UUID {
 	tb.Helper()
 	ctx := tb.Context()
 	var account *ledger.Account
@@ -57,7 +64,7 @@ func (f fixture) wallet(tb testing.TB, balance int64) uuid.UUID {
 	return account.ID()
 }
 
-func (f fixture) mustPost(tb testing.TB, kind string, postings ...ledger.Posting) ledger.Entry {
+func (f fixture) mustPost(tb testingT, kind string, postings ...ledger.Posting) ledger.Entry {
 	tb.Helper()
 	entry, err := ledger.NewEntry(ids.New(), kind, ids.New().String(), postings...)
 	require.NoError(tb, err)
@@ -66,14 +73,14 @@ func (f fixture) mustPost(tb testing.TB, kind string, postings ...ledger.Posting
 	return posted
 }
 
-func (f fixture) system(tb testing.TB, code ledger.SystemAccount) uuid.UUID {
+func (f fixture) system(tb testingT, code ledger.SystemAccount) uuid.UUID {
 	tb.Helper()
 	account, err := f.ledger.SystemAccount(tb.Context(), code, money.VND)
 	require.NoError(tb, err)
 	return account.ID()
 }
 
-func (f fixture) balance(tb testing.TB, id uuid.UUID) int64 {
+func (f fixture) balance(tb testingT, id uuid.UUID) int64 {
 	tb.Helper()
 	account, err := f.ledger.Account(tb.Context(), id)
 	require.NoError(tb, err)
@@ -82,7 +89,7 @@ func (f fixture) balance(tb testing.TB, id uuid.UUID) int64 {
 	return balance.Minor()
 }
 
-func (f fixture) requireConsistent(tb testing.TB) {
+func (f fixture) requireConsistent(tb testingT) {
 	tb.Helper()
 	report, err := f.ledger.Verify(tb.Context())
 	require.NoError(tb, err)
