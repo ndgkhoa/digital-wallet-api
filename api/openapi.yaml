@@ -16,7 +16,8 @@ info:
     url: https://opensource.org/license/mit
 servers:
   - url: /
-    description: The host serving this document
+    description: The host serving this document, in local, staging or production
+    x-internal: false
 tags: []
 paths: {}
 components:
