@@ -57,7 +57,10 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Image | trivy, cosign | v0.77, v3.1 |
 | Releases | release-please-action | v5.0 |
 
-Each tool is pinned to an exact version in `Makefile`, `go.mod` `tool` lines or the workflow. No `latest`.
+Each tool is pinned to an exact version. No `latest`.
+- Go tools are `tool` lines in `tools/go.mod`, a module of their own so their dependencies never change the service's, run with `go tool -modfile=tools/go.mod <name>`. Dependabot updates them.
+- golangci-lint is the exception: its docs support only the release binary. The version is in `.golangci-lint-version`, read by both `make setup` and `golangci-lint-action` in CI.
+- npm tools are pinned in `Makefile`; Docker images and actions in the workflow.
 
 ## Usage rules taken from the docs
 

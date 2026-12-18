@@ -11,7 +11,7 @@ You need Go 1.27+, Docker, and Node.js 24 for the Bruno and SQL linters.
 ```bash
 git clone https://github.com/ndgkhoa/digital-wallet-api.git
 cd digital-wallet-api
-make setup    # Git hooks: format, lint, secrets and commit message checks
+make setup    # golangci-lint binary and Git hooks: format, lint, secrets and commit message checks
 make check    # linters, all tests with the race detector, govulncheck
 make up       # Postgres, migrations and the service in Docker
 make test-e2e # the Bruno collection against that stack
