@@ -79,8 +79,8 @@ func TestSchema_UnbalancedEntryFailsAtCommit(t *testing.T) {
 	entryID := ids.New()
 	_, err = tx.Exec(t.Context(), "INSERT INTO journal_entries (id, kind, reference) VALUES ($1, 'transfer', 'raw')", entryID)
 	require.NoError(t, err)
-	_, err = tx.Exec(t.Context(), `INSERT INTO postings (entry_id, account_id, amount, currency)
-		VALUES ($1, $2, 100, 'VND'), ($1, $3, -99, 'VND')`, entryID, from, to)
+	_, err = tx.Exec(t.Context(), `INSERT INTO postings (entry_id, account_id, amount, currency, balance_after, account_version)
+		VALUES ($1, $2, 100, 'VND', 0, 9), ($1, $3, -99, 'VND', 99, 9)`, entryID, from, to)
 	require.NoError(t, err, "the check is deferred to commit")
 
 	err = tx.Commit(t.Context())
@@ -97,6 +97,22 @@ func TestSchema_WalletCannotGoNegative(t *testing.T) {
 	_, err := app.Exec(t.Context(), "UPDATE ledger_accounts SET debits = credits + 1 WHERE id = $1", wallet)
 
 	requireSQLState(t, err, checkViolation)
+}
+
+func TestSchema_PostingsRecordBalanceAfter(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	wallet := f.wallet(t, 100)
+	f.mustPost(t, "transfer", ledger.Debit(wallet, vnd(t, 30)), ledger.Credit(f.wallet(t, 0), vnd(t, 30)))
+	app := connectAs(t, f.database.AppURL)
+
+	rows, err := app.Query(t.Context(),
+		"SELECT balance_after, account_version FROM postings WHERE account_id = $1 ORDER BY account_version", wallet)
+	require.NoError(t, err)
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Balance, Version int64 }])
+
+	require.NoError(t, err)
+	require.Equal(t, []struct{ Balance, Version int64 }{{Balance: 100, Version: 1}, {Balance: 70, Version: 2}}, got)
 }
 
 func TestService_Verify_FindsTamperedBalance(t *testing.T) {

@@ -80,7 +80,7 @@ func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, erro
 			return Entry{}, err
 		}
 	}
-	if err := repo.InsertPostings(ctx, entry); err != nil {
+	if err := repo.InsertPostings(ctx, entry, locked); err != nil {
 		return Entry{}, err
 	}
 	if err := repo.SaveBalances(ctx, accounts); err != nil {

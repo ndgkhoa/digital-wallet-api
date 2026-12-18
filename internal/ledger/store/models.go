@@ -31,10 +31,12 @@ type LedgerAccount struct {
 }
 
 type Posting struct {
-	ID        uuid.UUID
-	EntryID   uuid.UUID
-	AccountID uuid.UUID
-	Amount    int64
-	Currency  string
-	CreatedAt time.Time
+	ID             uuid.UUID
+	EntryID        uuid.UUID
+	AccountID      uuid.UUID
+	Amount         int64
+	Currency       string
+	BalanceAfter   int64
+	AccountVersion int64
+	CreatedAt      time.Time
 }

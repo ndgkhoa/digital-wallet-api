@@ -41,14 +41,16 @@ CREATE TABLE postings (
   account_id uuid NOT NULL,
   amount bigint NOT NULL,
   currency text NOT NULL,
+  balance_after bigint NOT NULL,
+  account_version bigint NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT postings_amount_check CHECK (amount <> 0),
+  CONSTRAINT postings_account_version_check CHECK (account_version > 0),
   CONSTRAINT postings_entry_id_account_id_key UNIQUE (entry_id, account_id),
+  CONSTRAINT postings_account_id_account_version_key UNIQUE (account_id, account_version),
   CONSTRAINT postings_account_id_currency_fkey FOREIGN KEY (account_id, currency)
     REFERENCES ledger_accounts (id, currency)
 );
-
-CREATE INDEX postings_account_id_id_idx ON postings (account_id, id);
 
 -- +goose StatementBegin
 CREATE FUNCTION reject_journal_change() RETURNS trigger LANGUAGE plpgsql AS $$
