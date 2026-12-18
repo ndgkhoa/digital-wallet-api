@@ -180,12 +180,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Build for amd64 and arm64
-        run: docker buildx build --platform linux/amd64,linux/arm64 --file deploy/Dockerfile .
-      - name: Build the local image
-        run: make image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Load the amd64 image for scanning
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          tags: digital-wallet-api:local
+          cache-from: type=gha
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: digital-wallet-api:local
