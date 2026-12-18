@@ -34,4 +34,4 @@ Follow the patterns already in the closest package before inventing a new one.
 - Put plan, phase or review-finding references in code, file names or commit messages.
 
 ## Commits
-Conventional Commits, checked by commitlint; scopes are in `.commitlint.yaml`. See [commits and branches](docs/code-standards.md#commits-and-branches).
+Conventional Commits, checked by commitlint; scopes are in `.commitlintrc.yaml`. See [commits and branches](docs/code-standards.md#commits-and-branches).

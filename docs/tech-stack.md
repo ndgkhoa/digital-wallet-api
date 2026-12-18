@@ -52,7 +52,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Shell | shellcheck | v0.12 |
 | Secrets | gitleaks | v8.30 |
 | Spelling | typos | v1.53 |
-| Commits | commitlint (conventionalcommit) | v0.13 |
+| Commits | commitlint with `@commitlint/config-conventional` | v21.3 |
 | Git hooks | lefthook | v2.3 |
 | Image | trivy, cosign | v0.77, v3.1 |
 | Releases | release-please-action | v5.0 |

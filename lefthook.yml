@@ -17,4 +17,4 @@ pre-commit:
 commit-msg:
   jobs:
     - name: commit message
-      run: go tool -modfile=tools/go.mod commitlint lint --config .commitlint.yaml --message {1}
+      run: make --silent commitlint < {1}
