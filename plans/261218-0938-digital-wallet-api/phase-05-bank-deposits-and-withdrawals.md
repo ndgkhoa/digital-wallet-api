@@ -1,0 +1,32 @@
+---
+phase: 5
+title: "Bank simulator, deposits and withdrawals"
+status: pending
+priority: P1
+dependencies: [4]
+---
+
+# Phase 05: Bank simulator, deposits and withdrawals
+
+## Overview
+Money entering and leaving through an outside bank that behaves like a real one: slow, sometimes silent, sometimes calling back twice.
+
+## Requirements
+- `cmd/banksim`: HTTP API for payouts and status queries, signed callbacks (HMAC with timestamp), a daily settlement file (CSV), and fault settings per request: delay, timeout, error, duplicate callback, late callback, wrong amount.
+- Deposits: a payment reference per user. The bank's callback credits the wallet once. Unknown references go to the suspense account for operators.
+- Withdrawals: PIN, limits, hold the amount as a pending debit, call the bank from a River worker (never inside a transaction), then settle or release.
+- States: `pending` → `processing` → `succeeded` or `failed`. A timeout or 5xx keeps `processing` and schedules a status query with backoff. Only a definite answer moves it on.
+- The callback endpoint checks signature and timestamp window, deduplicates by bank reference, accepts callbacks in any order, and confirms the result with a status query before money moves.
+- Bank account numbers are encrypted in the app with a key ID, with the last four digits and an HMAC stored for display and lookup.
+- Bank client: timeouts, retries only for safe calls, a circuit breaker, and our idempotency key on every outgoing request.
+
+## Implementation steps
+1. Bank simulator with its own tests and fault switches.
+2. Deposit flow and suspense handling.
+3. Withdrawal flow using pending balances from phase 02; worker with `MaxAttempts` and `UniqueOpts`.
+4. Status-check job for withdrawals stuck in `processing`.
+5. Toxiproxy between the app and the simulator; QC scenarios 8 to 11.
+
+## Success criteria
+- [ ] No transaction is open during a bank call. A test blocks the bank and checks `pg_stat_activity`.
+- [ ] Killing the worker at any point leaves every withdrawal recoverable and the ledger balanced.

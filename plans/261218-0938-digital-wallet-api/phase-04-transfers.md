@@ -1,0 +1,34 @@
+---
+phase: 4
+title: "Transfers"
+status: pending
+priority: P1
+dependencies: [2, 3]
+---
+
+# Phase 04: Transfers
+
+## Overview
+Wallet-to-wallet transfers with fees, limits and idempotency. This is the main money path; sections 2 and 3 of the review checklist apply in full.
+
+## Requirements
+- `POST /v1/transfers` with `Idempotency-Key`; recipient by phone or wallet ID; amount; note; PIN header.
+- Idempotency records per user: key, request hash, status, locked-until, result ID or error code. The key is claimed in its own short transaction: a second request while the first runs gets 409 `idempotency_key_in_progress`; the same key with a different hash gets 422 `idempotency_key_reused`. The result is stored in the transfer's transaction. A claim left by a crash expires and can be taken over.
+- Fee rules in configuration (flat, or percentage in basis points with minimum and maximum, rounded half up to a whole đồng). The fee is posted to fee revenue in the same journal entry.
+- Limits are checked against posted and pending totals inside the transaction, after the locks.
+- A transfer ends `completed` or `rejected` synchronously; every attempt is recorded.
+- Event `transfer.completed` inserted with River `InsertTx` for webhooks and notifications.
+- `GET /v1/transfers` (cursor), `GET /v1/transfers/{id}`, `GET /v1/wallets/me/statement` with running balance.
+
+## Carried over
+- `wallet worker`, the River client, and River's schema added as goose migrations with grants for `wallet_app`.
+
+## Implementation steps
+1. Schema and queries for transfers and idempotency records.
+2. Service: validate, claim the key, begin, lock, check limits, post, record, enqueue, complete the key, commit. A replay loads the stored result or error.
+3. HTTP adapter and problem codes; Bruno folder covering QC scenarios 1 to 7.
+4. Tests: retry storm with one key, 200 concurrent spends, two-way transfers looking for deadlocks, limit edges around midnight and month end in business time, overflowing amounts, a crash between claim and commit.
+
+## Success criteria
+- [ ] QC scenarios 1 to 7 pass end to end.
+- [ ] p99 under 50 ms at 200 transfers per second on a laptop, recorded in the pull request.
