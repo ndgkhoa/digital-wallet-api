@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -62,11 +63,21 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 
 	handler := gen.NewStrictHandlerWithOptions(&Server{}, nil, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  abortWith(httpserver.CodeValidationFailed, "The request body could not be read."),
-		HandlerErrorFunc:         abortWith(httpserver.CodeInternalError, ""),
+		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: abortWith(httpserver.CodeInternalError, ""),
 	})
 	gen.RegisterHandlers(router, handler)
 	return router, nil
+}
+
+// handlerError answers 503 when the request deadline ran out, because its transaction rolled back and a retry is safe.
+func handlerError(c *gin.Context, err error) {
+	_ = c.Error(err)
+	if errors.Is(err, context.DeadlineExceeded) {
+		httpserver.AbortWithProblem(c, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.")
+		return
+	}
+	httpserver.AbortWithProblem(c, httpserver.CodeInternalError, "")
 }
 
 func abortWith(code httpserver.ErrorCode, detail string) func(*gin.Context, error) {
