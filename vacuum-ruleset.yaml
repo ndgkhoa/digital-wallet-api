@@ -1,0 +1,8 @@
+extends:
+  - [vacuum:oas, recommended]
+  - [vacuum:owasp, all]
+rules:
+  # JSON fields are snake_case by the API conventions in docs/code-standards.md.
+  camel-case-properties: off
+  # Problem is shared by every operation; turn this back on when the first path is added.
+  oas3-unused-component: off

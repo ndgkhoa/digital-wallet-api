@@ -1,0 +1,141 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"unicode"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
+	"github.com/getkin/kin-openapi/routers/gorillamux"
+	"github.com/gin-gonic/gin"
+	ginmiddleware "github.com/oapi-codegen/gin-middleware"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
+)
+
+// kin-openapi names these failures only in the reason text.
+const (
+	contentTypeReason     = "header Content-Type has unexpected value"
+	unknownPropertyReason = "property %q is unsupported"
+)
+
+type contractViolation struct {
+	fields               []httpserver.FieldError
+	unsupportedMediaType bool
+}
+
+func (v *contractViolation) Error() string {
+	return "request does not match the API contract"
+}
+
+// ValidateRequests keeps the validated body, so handlers do not decode it again.
+func ValidateRequests(spec *openapi3.T) (gin.HandlerFunc, error) {
+	spec.Servers = nil
+	router, err := gorillamux.NewRouter(spec)
+	if err != nil {
+		return nil, fmt.Errorf("build OpenAPI router: %w", err)
+	}
+	options := &ginmiddleware.Options{
+		Options: openapi3filter.Options{
+			MultiError:         true,
+			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+		},
+		MultiErrorHandler: func(errs openapi3.MultiError) error { return violation(errs) },
+	}
+	return func(c *gin.Context) {
+		err := ginmiddleware.ValidateRequestFromContext(c, router, options)
+		var contract *contractViolation
+		switch {
+		case err == nil:
+			c.Next()
+		case err.Error() == routers.ErrPathNotFound.Error(), err.Error() == routers.ErrMethodNotAllowed.Error():
+			httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "")
+		case errors.As(err, &contract) && contract.unsupportedMediaType:
+			httpserver.AbortWithProblem(c, httpserver.CodeUnsupportedMediaType, "The body must be application/json.")
+		case errors.As(err, &contract):
+			httpserver.AbortWithProblem(c, httpserver.CodeValidationFailed, "The request does not match the API contract.", contract.fields...)
+		default:
+			httpserver.AbortWithProblem(c, httpserver.CodeValidationFailed, "The request does not match the API contract.")
+		}
+	}, nil
+}
+
+func violation(errs openapi3.MultiError) *contractViolation {
+	result := &contractViolation{}
+	for _, err := range errs {
+		var requestErr *openapi3filter.RequestError
+		switch {
+		case !errors.As(err, &requestErr):
+			result.fields = append(result.fields, httpserver.FieldError{Field: "request", Code: "invalid"})
+		case strings.HasPrefix(requestErr.Reason, contentTypeReason):
+			result.unsupportedMediaType = true
+		case requestErr.Parameter != nil:
+			result.fields = append(result.fields, httpserver.FieldError{
+				Field: requestErr.Parameter.In + "." + requestErr.Parameter.Name,
+				Code:  parameterCode(requestErr),
+			})
+		default:
+			result.fields = append(result.fields, bodyFields(requestErr.Err)...)
+		}
+	}
+	return result
+}
+
+func parameterCode(err *openapi3filter.RequestError) string {
+	if errors.Is(err.Err, openapi3filter.ErrInvalidRequired) {
+		return "required"
+	}
+	if schemaErr, ok := errors.AsType[*openapi3.SchemaError](err.Err); ok {
+		return snakeCase(schemaErr.SchemaField)
+	}
+	return "invalid"
+}
+
+func bodyFields(err error) []httpserver.FieldError {
+	if multi, ok := errors.AsType[openapi3.MultiError](err); ok {
+		var fields []httpserver.FieldError
+		for _, inner := range multi {
+			fields = append(fields, bodyFields(inner)...)
+		}
+		return fields
+	}
+	if errors.Is(err, openapi3filter.ErrInvalidRequired) {
+		return []httpserver.FieldError{{Field: "body", Code: "required"}}
+	}
+	var schemaErr *openapi3.SchemaError
+	if !errors.As(err, &schemaErr) {
+		return []httpserver.FieldError{{Field: "body", Code: "invalid"}}
+	}
+	pointer := schemaErr.JSONPointer()
+	code := snakeCase(schemaErr.SchemaField)
+	var unknown string
+	if _, err := fmt.Sscanf(schemaErr.Reason, unknownPropertyReason, &unknown); err == nil {
+		pointer = append(pointer, unknown)
+		code = "unknown"
+	}
+	field := "body"
+	if len(pointer) > 0 {
+		field = strings.Join(pointer, ".")
+	}
+	return []httpserver.FieldError{{Field: field, Code: code}}
+}
+
+func snakeCase(camel string) string {
+	if camel == "" {
+		return "invalid"
+	}
+	var b strings.Builder
+	for i, r := range camel {
+		if unicode.IsUpper(r) {
+			if i > 0 {
+				b.WriteByte('_')
+			}
+			r = unicode.ToLower(r)
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}

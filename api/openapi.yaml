@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: Digital Wallet API
+  version: 0.1.0
+  description: |-
+    Wallets on a double-entry ledger: transfers that are safe to retry, deposits and withdrawals
+    through a bank, holds and refunds.
+
+    Every error is an RFC 9457 problem with a stable `code`, listed in
+    [docs/error-codes.md](https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md).
+  contact:
+    name: digital-wallet-api maintainers
+    url: https://github.com/ndgkhoa/digital-wallet-api
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+servers:
+  - url: /
+    description: The host serving this document
+tags: []
+paths: {}
+components:
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      additionalProperties: false
+      required: [type, title, status, code, request_id]
+      properties:
+        type:
+          type: string
+          format: uri
+          maxLength: 256
+          description: Link to the documentation of the error code.
+          example: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#not_found
+        title:
+          type: string
+          maxLength: 128
+          pattern: '^[A-Za-z ]+$'
+          description: Short English summary of the error code, for developers.
+          example: Not found
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+          description: HTTP status code.
+          example: 404
+        code:
+          type: string
+          maxLength: 64
+          pattern: '^[a-z_]+$'
+          description: Stable machine-readable error code. Apps choose their message by this value.
+          example: not_found
+        detail:
+          type: string
+          maxLength: 512
+          pattern: '^[^<>]*$'
+          description: English explanation of this occurrence, for developers.
+          example: The wallet does not exist.
+        request_id:
+          type: string
+          maxLength: 64
+          pattern: '^[A-Za-z0-9-]+$'
+          description: The request ID, also sent in the X-Request-ID header.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+        errors:
+          type: array
+          maxItems: 50
+          description: Fields that failed validation. Present only with validation_failed.
+          example:
+            - field: amount
+              code: pattern
+          items:
+            $ref: '#/components/schemas/FieldError'
+      example:
+        type: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed
+        title: Validation failed
+        status: 400
+        code: validation_failed
+        detail: The request does not match the API contract.
+        request_id: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+        errors:
+          - field: amount
+            code: pattern
+    FieldError:
+      type: object
+      description: One field that failed validation.
+      additionalProperties: false
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_.-]+$'
+          description: Path of the field in the request.
+          example: amount
+        code:
+          type: string
+          maxLength: 64
+          pattern: '^[a-z_]+$'
+          description: What is wrong with the field.
+          example: pattern
+      example:
+        field: amount
+        code: pattern
