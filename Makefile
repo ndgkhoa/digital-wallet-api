@@ -1,29 +1,34 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
 TOOL := go tool -modfile=tools/go.mod
-SQUAWK := npx --yes squawk-cli@2.75.0
-BRU := npx --yes @usebruno/cli@4.4.0
-SPECTRAL := npx --yes @stoplight/spectral-cli@6.17.1
+NPX := npx --no --
+NODE_DEPS := node_modules/.package-lock.json
+SQUAWK := $(NPX) squawk
+BRU := $(NPX) bru
+SPECTRAL := $(NPX) spectral
+COMMITLINT := $(NPX) commitlint
 OASDIFF := docker run --rm -v "$(CURDIR):/repo" -w /repo tufin/oasdiff:v1.46.0
-COMMITLINT := npx --yes -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/main
 
 .DEFAULT_GOAL := help
-.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e vuln check binary image up down logs commitlint
+.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e vuln secrets check binary image up down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: $(GOLANGCI_LINT) ## Install golangci-lint and the Git hooks
+setup: $(GOLANGCI_LINT) $(NODE_DEPS) ## Install golangci-lint, the Node.js tools and the Git hooks
 	$(TOOL) lefthook install
 
 $(GOLANGCI_LINT):
 	curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b bin $(GOLANGCI_LINT_VERSION)
 	mv bin/golangci-lint $@
 	ln -sf $(notdir $@) bin/golangci-lint
+
+$(NODE_DEPS): package-lock.json
+	npm ci --no-audit --no-fund
 
 generate: ## Regenerate code from the OpenAPI document and the SQL queries
 	$(TOOL) oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
@@ -36,7 +41,7 @@ tidy: ## Fail if go.mod or go.sum need tidying
 lint: $(GOLANGCI_LINT) ## Run Go linters and formatters
 	$(GOLANGCI_LINT) run
 
-lint-contracts: ## Lint the OpenAPI document and check it for breaking changes against BASE_REF
+lint-contracts: $(NODE_DEPS) ## Lint the OpenAPI document and check it for breaking changes against BASE_REF
 	$(SPECTRAL) lint --fail-severity warn api/openapi.yaml
 	@if git cat-file -e $(BASE_REF):api/openapi.yaml 2>/dev/null; then \
 		git show $(BASE_REF):api/openapi.yaml > .openapi-base.yaml; \
@@ -44,7 +49,7 @@ lint-contracts: ## Lint the OpenAPI document and check it for breaking changes a
 		rm -f .openapi-base.yaml; exit $$status; \
 	else echo "no api/openapi.yaml on $(BASE_REF); breaking check skipped"; fi
 
-lint-sql: ## Lint migrations and check the generated queries are current
+lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql
 	$(TOOL) sqlc vet
 	$(TOOL) sqlc diff
@@ -55,11 +60,14 @@ test: ## Run all tests with the race detector and coverage
 test-short: ## Run tests that need no containers
 	go test -short -race ./...
 
-test-e2e: ## Run the Bruno collection against the stack started by make up
+test-e2e: $(NODE_DEPS) ## Run the Bruno collection against the stack started by make up
 	cd bruno && $(BRU) run --env local --bail
 
 vuln: ## Check dependencies for known vulnerabilities
 	$(TOOL) govulncheck ./...
+
+secrets: ## Scan the Git history for secrets
+	$(TOOL) gitleaks git --no-banner --redact
 
 check: tidy lint test vuln ## Everything CI checks on Go code
 
@@ -78,5 +86,5 @@ down: ## Stop the stack and delete its data
 logs: ## Follow the service logs
 	$(COMPOSE) logs -f wallet
 
-commitlint: ## Check a commit message from stdin
+commitlint: $(NODE_DEPS) ## Check a commit message from stdin
 	$(COMMITLINT)
