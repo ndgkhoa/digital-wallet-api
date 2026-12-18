@@ -10,4 +10,4 @@ coverage:
 
 ignore:
   - "internal/httpapi/gen"
-  - "internal/*/store"
+  - "internal/*/store/**"
