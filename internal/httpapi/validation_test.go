@@ -40,6 +40,7 @@ paths:
 `
 
 func TestValidateRequests(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/things/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77"
 	tests := []struct {
 		name        string
@@ -109,23 +110,24 @@ func TestValidateRequests(t *testing.T) {
 			wantCode:    "not_found",
 		},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			router := contractRouter(t)
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, test.target, strings.NewReader(test.body))
-			request.Header.Set("Content-Type", test.contentType)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, tt.target, strings.NewReader(tt.body))
+			request.Header.Set("Content-Type", tt.contentType)
 			response := httptest.NewRecorder()
 
 			router.ServeHTTP(response, request)
 
-			require.Equal(t, test.wantStatus, response.Code)
-			if test.wantCode == "" {
+			require.Equal(t, tt.wantStatus, response.Code)
+			if tt.wantCode == "" {
 				return
 			}
 			var problem httpserver.Problem
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &problem))
-			require.Equal(t, test.wantCode, problem.Code)
-			require.ElementsMatch(t, test.wantFields, problem.Errors)
+			require.Equal(t, tt.wantCode, problem.Code)
+			require.ElementsMatch(t, tt.wantFields, problem.Errors)
 		})
 	}
 }
