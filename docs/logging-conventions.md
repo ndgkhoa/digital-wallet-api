@@ -53,7 +53,7 @@ A client mistake (4xx, insufficient funds, wrong PIN) is `info` in the canonical
 
 ## Sensitive data
 
-Never logged, in any form: passwords, PINs, OTPs, access and refresh tokens, signing keys, webhook secrets, request and response bodies, full bank account or card numbers.
+Never logged, in any form: passwords, PINs, one-time passwords, access and refresh tokens, signing keys, webhook secrets, request and response bodies, full bank account or card numbers.
 
 | Data | How it may appear |
 |---|---|
