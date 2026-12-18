@@ -1,0 +1,37 @@
+# Contributing
+
+Bug reports and pull requests are welcome. For a new feature, or a change to money flows, the database schema or the public API, open an issue first so we can agree on the approach.
+
+Report security problems privately, see [SECURITY.md](SECURITY.md).
+
+## Set up
+
+You need Go 1.27+, Docker, and Node.js 24 for the Bruno and SQL linters.
+
+```bash
+git clone https://github.com/ndgkhoa/digital-wallet-api.git
+cd digital-wallet-api
+make setup    # Git hooks: format, lint, secrets and commit message checks
+make check    # linters, all tests with the race detector, govulncheck
+make up       # Postgres, migrations and the service in Docker
+make test-e2e # the Bruno collection against that stack
+```
+
+`make help` lists every target.
+
+## Make a change
+
+1. Create a branch from `develop`, such as `feat/transfer-fees`.
+2. Add a test that fails without your change.
+3. Run `make check`. Some changes need more:
+
+   | You changed | Also run |
+   |---|---|
+   | `api/openapi.yaml` | `make generate lint-contracts test-e2e` |
+   | A migration | `make lint-sql` |
+   | Anything a client calls | the Bruno collection, with a request for the change |
+
+4. Update `docs/` and the README if behaviour or limits changed.
+5. Open a pull request into `develop` and fill in the template.
+
+Commit messages and pull request titles follow `type(scope): subject`, for example `feat(transfer): charge the configured fee`, or `type: subject` for a change to the whole repository. The rules are in [docs/code-standards.md](docs/code-standards.md), and CI checks them. Reviews use [the checklist](docs/code-review-checklist.md).

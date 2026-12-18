@@ -1,0 +1,83 @@
+# digital-wallet-api
+
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white&labelColor=black)
+![Gin](https://img.shields.io/badge/Gin-OpenAPI-008ECF?logo=gin&logoColor=white&labelColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white&labelColor=black)
+![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Traces-425CC7?logo=opentelemetry&logoColor=white&labelColor=black)
+![Docker](https://img.shields.io/badge/Docker-Distroless-2496ED?logo=docker&logoColor=white&labelColor=black)
+![Bruno](https://img.shields.io/badge/Bruno-API_tests-F4AA41?labelColor=black)
+
+[![CI](https://github.com/ndgkhoa/digital-wallet-api/actions/workflows/ci.yml/badge.svg)](https://github.com/ndgkhoa/digital-wallet-api/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-MIT-blue)](./LICENSE)
+
+**Double-entry digital wallet backend** in Go — wallets on an append-only ledger in Postgres, transfers that are safe to retry, deposits and withdrawals through a bank that may time out or call back twice, holds and refunds, daily reconciliation, and tests that show no money is lost under load and crashes.
+
+> **Status:** early development. The service skeleton, contracts, tooling and CI are in place; the ledger and money flows are being built. The [roadmap](plans/261218-0938-digital-wallet-api/plan.md) lists every step.
+
+## What works today
+
+- **Contract first.** `api/openapi.yaml` generates a strict Gin server, and every request is checked against it. Errors are RFC 9457 problems with a stable `code`, and broken fields are named.
+- **Safe database access.** Transactions retry as a whole on serialization failures and deadlocks. The app connects as a role that cannot change the schema; migrations run once even when instances start together.
+- **Operable.** One JSON log line per request with request and trace IDs, secrets redacted. Prometheus metrics, readiness that follows the database, and log level changes without a restart.
+- **Stops cleanly.** On SIGTERM, requests in flight finish before the process exits.
+
+## Stack
+
+- **Runtime:** Go 1.27 · Gin · oapi-codegen · one static binary
+- **Data:** PostgreSQL 18 · pgx · goose
+- **Observability:** slog · OpenTelemetry · Prometheus
+- **Testing:** testify · Testcontainers · goleak · Bruno
+- **Ops:** Docker (distroless) · Docker Compose · GitHub Actions · Dependabot
+- **Dev tooling:** golangci-lint · govulncheck · vacuum · oasdiff · squawk · hadolint · actionlint · zizmor · gitleaks · Trivy · commitlint · lefthook
+
+## Getting started
+
+```bash
+# prerequisites: Go 1.27+, Docker, Node.js 24
+make setup      # Git hooks
+make up         # Postgres, migrations and the service
+make test-e2e   # Bruno collection against the stack
+make down
+```
+
+- **Public API** `:8080` · **Health, readiness, metrics and log level** `:8081`
+- Configuration is read from `WALLET_*` environment variables, see [.env.example](.env.example).
+
+## Project structure
+
+```
+api/            openapi.yaml, the public contract
+cmd/wallet/     command line — serve · migrate · healthcheck
+internal/       app (wiring) · httpapi · platform (postgres, httpserver, telemetry, clock, ids) · testkit
+migrations/     SQL migrations, embedded in the binary
+bruno/          API collection with tests
+deploy/         Dockerfile · Compose file · Postgres roles
+docs/           standards, conventions and decisions
+```
+
+## Testing
+
+```bash
+make check       # linters, tests with the race detector against real Postgres, govulncheck
+make test-short  # tests that need no containers
+```
+
+Every pull request passes nine gates: commit messages, Go lint, contract lint and breaking-change check, SQL lint, repository lint, tests, end-to-end with Bruno, security scans, and a multi-arch image scanned by Trivy.
+
+## Documentation
+
+| Doc | Purpose |
+|-----|---------|
+| [code-standards.md](docs/code-standards.md) | Layout, naming, Go, SQL, API, commits |
+| [architecture-and-patterns.md](docs/architecture-and-patterns.md) | Layers and the patterns each domain uses |
+| [business-rules.md](docs/business-rules.md) | Business time, amounts, fees, limits |
+| [error-codes.md](docs/error-codes.md) | Every error the API returns |
+| [security-and-data-protection.md](docs/security-and-data-protection.md) | Threat model, database roles, personal data |
+| [quality-assurance.md](docs/quality-assurance.md) | Test strategy, CI gates, release checklist |
+| [adr/](docs/adr) | Architecture decisions |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Set up, checks, pull requests |
+| [SECURITY.md](SECURITY.md) | Report a vulnerability, what is in scope |
+
+## License
+
+[MIT](LICENSE) © 2026 ndgkhoa
