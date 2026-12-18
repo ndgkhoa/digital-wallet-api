@@ -80,7 +80,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 
 ## Money
 
-- An amount is `money.Amount{Minor int64, Currency string}`. VND has no minor unit, so `Minor` is đồng. Never `float64`.
+- An amount is a `money.Amount`: an immutable value of minor units and a currency, built with `money.New` or `money.Parse`. VND has no minor unit, so `Minor()` is đồng. Never `float64`.
 - Arithmetic goes through `money` functions that fail on overflow and on mixed currencies.
 - The ledger is append-only. A mistake is corrected with a reversing entry, never `UPDATE` or `DELETE`. The database role used by the app has no such grant on journal tables.
 - Every journal entry balances to zero per currency. This is checked in Go and again by a deferred constraint trigger.
@@ -137,7 +137,7 @@ Tests follow [testing conventions](testing-conventions.md). In short: real Postg
 
 ## Commits and branches
 
-- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlint.yaml` when the change belongs to one area: `ledger`, `identity`, `transfer`, `funding`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
+- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlint.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `transfer`, `funding`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
 - Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
 - One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
 - Branches: `type/short-description` from `develop`. `develop` merges to `main` for a release. Both are protected; merges need green CI.

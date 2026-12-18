@@ -15,7 +15,7 @@ Wallet-to-wallet transfers with fees, limits and idempotency. This is the main m
 - `POST /v1/transfers` with `Idempotency-Key`; recipient by phone or wallet ID; amount; note; PIN header.
 - Idempotency records per user: key, request hash, status, locked-until, result ID or error code. The key is claimed in its own short transaction: a second request while the first runs gets 409 `idempotency_key_in_progress`; the same key with a different hash gets 422 `idempotency_key_reused`. The result is stored in the transfer's transaction. A claim left by a crash expires and can be taken over.
 - Fee rules in configuration (flat, or percentage in basis points with minimum and maximum, rounded half up to a whole đồng). The fee is posted to fee revenue in the same journal entry.
-- Limits are checked against posted and pending totals inside the transaction, after the locks.
+- Limits are checked inside the transaction, after the locks, counting completed transfers and the money still on hold or in flight.
 - A transfer ends `completed` or `rejected` synchronously; every attempt is recorded.
 - Event `transfer.completed` inserted with River `InsertTx` for webhooks and notifications.
 - `GET /v1/transfers` (cursor), `GET /v1/transfers/{id}`, `GET /v1/wallets/me/statement` with running balance.
