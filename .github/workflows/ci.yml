@@ -50,7 +50,7 @@ jobs:
       - run: make tidy
       - uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version-file: .golangci-lint-version
+          version: v2.16.0
       - name: Generated code matches its sources
         run: make generate && git diff --exit-code
 

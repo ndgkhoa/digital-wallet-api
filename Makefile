@@ -1,4 +1,4 @@
-GOLANGCI_LINT_VERSION := $(shell cat .golangci-lint-version)
+GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
 TOOL := go tool -modfile=tools/go.mod
 SQUAWK := npx --yes squawk-cli@2.75.0
