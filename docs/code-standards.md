@@ -100,7 +100,8 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - Paths are plural nouns under `/v1`: `/v1/transfers`, `/v1/wallets/{id}/balance`. Actions that are not CRUD are sub-resources: `POST /v1/holds/{id}/capture`.
 - JSON fields are `snake_case`. Amounts are strings of minor units (`"150000"`) with a separate `currency`, so JavaScript clients cannot lose precision.
 - Every `POST` that moves money requires `Idempotency-Key`. Same key and same body returns the first result; same key and different body returns 422.
-- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset.
+- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset. The cursor is opaque to clients: base64url of the last row's UUIDv7, with rows ordered by `id`. A cursor that does not decode is `validation_failed`; the last page has no `next_cursor`.
+- An optional field without a value is left out of the response, never sent as `null`. It follows `required` in `openapi.yaml`; the generated types already omit unset optional fields.
 - Times are RFC 3339 UTC. IDs are UUIDv7 strings.
 - `X-Request-ID` is accepted when it is at most 64 characters of `[A-Za-z0-9-]`, otherwise replaced by a new UUIDv7; it is returned in the response header and in every problem body. `traceparent` is propagated.
 - Bodies are at most 64 KiB, headers 8 KiB. Pages default to 20 items and allow at most 100.
@@ -110,11 +111,14 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 ## SQL
 
 - Tables plural `snake_case`, primary key `id uuid default uuidv7()`, `created_at timestamptz not null default now()`.
-- Constraints in the database for every rule it can hold: `not null`, `check`, foreign keys, unique indexes. Name them: `transfers_amount_positive`.
-- Queries live in `queries.sql` next to the domain and are named `-- name: GetAccountForUpdate :one`. No SQL strings in Go code.
+- Constraints in the database for every rule it can hold: `not null`, `check`, foreign keys, unique indexes. Name them as Postgres would: `<table>_<column>_check`, `_key` for unique, `_fkey` for foreign keys, `_idx` for indexes (`transfers_amount_check`).
+- Queries live in `queries.sql` next to the domain and are named `-- name: GetAccountForUpdate :one`. No SQL strings in domain code; `platform/postgres` holds the few infrastructure queries, such as the schema version.
+- States are `text` with a named `CHECK (status IN (...))`, never `CREATE TYPE ... AS ENUM`: an enum value cannot be removed and changing the set needs more than one migration.
+- No soft delete. Rows move between states; journal, posting and audit rows never change at all.
 - The app connects as `wallet_app`, which cannot run DDL or change journal and audit rows; migrations run as `wallet_owner`. See [database roles](security-and-data-protection.md#database-roles).
 - `SELECT ... FOR UPDATE` only inside the transaction helper. Reports and exports set `statement_timeout`.
 - Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass.
+- A migration changes only until a release tag contains it. Before that it may be edited in place, and local databases are rebuilt with `make down up`; after it, a change is a new migration.
 
 ## Generated code
 - Output of sqlc, oapi-codegen and buf is committed, so `go build` needs no generators. `make generate` recreates it; CI fails on any diff.
@@ -129,7 +133,8 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 ## Logs, metrics, traces
 
 - Logs follow [logging conventions](logging-conventions.md): one canonical line per request, job or bank call, written at the edge; domain code does not log; secrets never appear.
-- Metric names `wallet_<area>_<thing>_<unit>`; labels have a small fixed set of values. No user or account ID labels.
+- Metric names `wallet_<area>_<thing>_<unit>`; labels have a small fixed set of values. No user or account ID labels; a label fed by the client, such as the HTTP method, maps unknown values to `_OTHER`.
+- Spans are named `<domain>.<Operation>` (`ledger.Post`, `funding.Withdraw`); attributes use OpenTelemetry semantic conventions through `semconv`, and our own names from `logkey`.
 
 ## Tests
 

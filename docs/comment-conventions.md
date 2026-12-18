@@ -8,7 +8,7 @@ Based on [Go Doc Comments](https://go.dev/doc/comment), [Go Code Review Comments
 
 | Place | What it says | Example |
 |---|---|---|
-| Package (`doc.go`, one per package) | What the package owns and the rules it guarantees | `// Package ledger records money movements as balanced, append-only journal entries.` |
+| Package (one per package, above `package` in its main file; `doc.go` only when it needs more than a line) | What the package owns and the rules it guarantees | `// Package ledger records money movements as balanced, append-only journal entries.` |
 | Interfaces that are ports | The contract an implementation must keep | `// BankClient sends payouts. Send must be safe to repeat with the same key.` |
 | Surprising behaviour | What a caller would not guess from the signature | `// Post locks accounts in ascending ID order; callers must not hold other account locks.` |
 | Duties of the caller | What must happen before or after the call | `// The caller must commit tx; Post does not.` |
@@ -27,7 +27,7 @@ Based on [Go Doc Comments](https://go.dev/doc/comment), [Go Code Review Comments
 - Section banners (`// ---- helpers ----`). Split the file instead.
 
 ## Form
-- English, full sentences, ending with a period. One line where possible, at most three.
+- English, full sentences, ending with a period. One line. A reason that needs more goes to `docs/`, an ADR or the commit body.
 - A doc comment starts with the name it documents: `// Post records ...`.
 - Link other identifiers with brackets: `[money.Amount]`, `[Service.Create]`.
 - Comments stay true. Changing the code without its comment fails review.
