@@ -5,11 +5,11 @@ import (
 	"fmt"
 
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
 type TracingConfig struct {
@@ -30,10 +30,10 @@ func SetupTracing(ctx context.Context, cfg TracingConfig) (shutdown func(context
 	if err != nil {
 		return nil, fmt.Errorf("create trace exporter: %w", err)
 	}
-	res, err := resource.Merge(resource.Default(), resource.NewSchemaless(
-		attribute.String("service.name", cfg.Service),
-		attribute.String("service.version", cfg.Version),
-		attribute.String("deployment.environment.name", cfg.Env),
+	res, err := resource.Merge(resource.Default(), resource.NewWithAttributes(semconv.SchemaURL,
+		semconv.ServiceName(cfg.Service),
+		semconv.ServiceVersion(cfg.Version),
+		semconv.DeploymentEnvironmentNameKey.String(cfg.Env),
 	))
 	if err != nil {
 		return nil, fmt.Errorf("build trace resource: %w", err)
