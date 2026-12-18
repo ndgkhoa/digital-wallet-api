@@ -1,0 +1,61 @@
+package httpserver
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
+)
+
+const (
+	ProblemContentType = "application/problem+json"
+	problemTypeBase    = "https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#"
+	problemCodeKey     = "problem_code"
+)
+
+// ErrorCode is one row of docs/error-codes.md.
+type ErrorCode struct {
+	Status int
+	Code   string
+	Title  string
+}
+
+var (
+	CodeValidationFailed     = ErrorCode{http.StatusBadRequest, "validation_failed", "Validation failed"}
+	CodeNotFound             = ErrorCode{http.StatusNotFound, "not_found", "Not found"}
+	CodePayloadTooLarge      = ErrorCode{http.StatusRequestEntityTooLarge, "payload_too_large", "Payload too large"}
+	CodeUnsupportedMediaType = ErrorCode{http.StatusUnsupportedMediaType, "unsupported_media_type", "Unsupported media type"}
+	CodeServiceUnavailable   = ErrorCode{http.StatusServiceUnavailable, "service_unavailable", "Service unavailable"}
+	CodeInternalError        = ErrorCode{http.StatusInternalServerError, "internal_error", "Internal error"}
+)
+
+// Problem is an RFC 9457 problem details body.
+type Problem struct {
+	Type      string       `json:"type"`
+	Title     string       `json:"title"`
+	Status    int          `json:"status"`
+	Code      string       `json:"code"`
+	Detail    string       `json:"detail,omitempty"`
+	RequestID string       `json:"request_id"`
+	Errors    []FieldError `json:"errors,omitempty"`
+}
+
+type FieldError struct {
+	Field string `json:"field"`
+	Code  string `json:"code"`
+}
+
+func AbortWithProblem(c *gin.Context, code ErrorCode, detail string, fieldErrors ...FieldError) {
+	c.Set(problemCodeKey, code.Code)
+	c.Header("Content-Type", ProblemContentType)
+	c.AbortWithStatusJSON(code.Status, Problem{
+		Type:      problemTypeBase + code.Code,
+		Title:     code.Title,
+		Status:    code.Status,
+		Code:      code.Code,
+		Detail:    detail,
+		RequestID: telemetry.RequestID(c.Request.Context()),
+		Errors:    fieldErrors,
+	})
+}
