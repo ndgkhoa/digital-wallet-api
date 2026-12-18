@@ -1,0 +1,30 @@
+# Business rules
+
+Rules about time and money that every domain applies the same way. Values marked *config* are set by environment variables and validated at start-up.
+
+## Business time
+- The business time zone is `Asia/Ho_Chi_Minh` (UTC+7, no daylight saving), *config* `WALLET_BUSINESS_TIMEZONE`. The binary embeds `time/tzdata`, so the image needs no system zone files.
+- The database stores `timestamptz`; the API returns RFC 3339 in UTC. Only business rules convert to local time.
+- A business day runs from 00:00:00 to 23:59:59.999999 local time; a business month is the calendar month in local time. `clock.Calendar` gives `Day(t)` and `Month(t)` as half-open UTC periods; no other code converts zones.
+- Daily and monthly limits sum the transfers and withdrawals whose `created_at` falls in the current business day or month.
+- Reconciliation uses the settlement date written in the bank's file, not the import time. A posting made after the bank's cut-off can match the next day's file; that is a `timing` break until it does.
+- Tests cover 23:59:59 and 00:00:00 local time, the last day of a month, and 31 December.
+
+## Amounts
+- Amounts are integers in the minor unit of the currency (ISO 4217 exponent). VND has exponent 0, so the minor unit is one đồng. Only VND is enabled.
+- No value with a fraction is ever stored or returned. Rates are integers in basis points (1 bp = 0.01%).
+- Every operation that can overflow `int64` returns `money.ErrOverflow`. The largest single amount accepted is *config* `WALLET_MAX_AMOUNT`, far below the `int64` limit.
+
+## Fees
+- A fee policy is flat, or a percentage in basis points with a minimum and a maximum, *config* per operation type.
+- Percentage fee = `amount × bps / 10_000`, rounded half up to a whole đồng, then clamped to the minimum and maximum. Example: 33,333 đ at 50 bp is 166.665 đ, so the fee is 167 đ.
+- The fee is shown in the quote and posted in the same journal entry as the transfer, to the fee revenue account.
+- When an amount is split into parts (partial refund of a fee, pro rata), the parts are rounded down and the remainder goes to the largest part, so the parts always add up to the whole.
+
+## Limits
+- Per transaction, per business day and per business month, *config* per wallet tier. The default monthly limit is 100,000,000 VND per State Bank rules for e-wallets; confirm against the current circular before a release.
+- Limits count completed operations and pending ones (withdrawals in `processing`, active holds). A released or failed operation stops counting.
+- Limits are checked inside the transaction, after the accounts are locked.
+
+## Identifiers and references
+- IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.

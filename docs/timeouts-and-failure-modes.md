@@ -1,0 +1,44 @@
+# Timeouts and failure modes
+
+Every call that leaves the process has a deadline, a retry rule and a defined behaviour when the other side is down. Values are starting points, *config* with these defaults, and tuned with the load tests. Code never hard-codes them.
+
+## Inbound
+
+| Setting | Default |
+|---|---|
+| HTTP `ReadHeaderTimeout` / `ReadTimeout` / `WriteTimeout` / `IdleTimeout` | 5 s / 10 s / 15 s / 120 s |
+| HTTP `MaxHeaderBytes` / body limit | 8 KiB / 64 KiB |
+| Deadline of one HTTP request or gRPC call | 10 s, set by middleware on the context |
+| gRPC client deadline | required; calls without one are rejected |
+| Graceful shutdown | 25 s: stop accepting, finish requests, stop workers, close pools |
+
+## Outbound
+
+| Dependency | Timeouts | Retry | Circuit breaker |
+|---|---|---|---|
+| Postgres (app role) | connect 5 s, `statement_timeout` 5 s, `lock_timeout` 2 s, `idle_in_transaction_session_timeout` 10 s | whole transaction on `40001`, `40P01`; 3 attempts, 10–100 ms jitter | no |
+| Postgres (reports, reconcile) | `statement_timeout` 60 s | no | no |
+| Redis | dial 2 s, read and write 500 ms, pool wait 1 s | no | no |
+| Bank API | connect 3 s, 10 s per attempt | 3 attempts, exponential backoff 200 ms–2 s with jitter, only for calls that carry our idempotency key; never on 4xx | opens after 5 failures in a row or 50% of 20 calls in 30 s; half-open after 30 s |
+| Bank status check job | 10 s | River backoff until a definite answer; alert after 30 min in `processing` | shares the bank breaker |
+| Outgoing webhooks | 5 s, no redirects | River backoff over 24 hours, then `discarded` with manual redelivery | per merchant endpoint |
+| River job (any kind) | per kind, default 30 s | `MaxAttempts` per kind, default 10 | no |
+
+## When something is down
+
+| Down | Effect | Why |
+|---|---|---|
+| Postgres | `/readyz` fails; API returns 503 `service_unavailable`; workers pause and retry | Nothing can be correct without the ledger |
+| Redis | Login, refresh, PIN and OTP routes **fail closed** (503); every other route **fails open** and skips the rate limit. `/readyz` stays green; `wallet_ratelimit_bypassed_total` counts bypasses and alerts | Redis only holds rate limits. Brute force on credentials must stay blocked; money is protected by Postgres (limits, idempotency, locks), not Redis |
+| Bank | Withdrawals are accepted and stay `processing`; the breaker stops calls; status checks resume when it closes | A slow bank must not lose or duplicate money |
+| A merchant's webhook URL | Deliveries queue and retry; other merchants are unaffected | One bad receiver must not block others |
+| Telemetry collector | Exporters drop data after their queue fills; requests are unaffected | Observability never takes the service down |
+
+## Readiness and liveness
+- `/livez`: the process is running. No dependency checks.
+- `/readyz`: Postgres answers and the schema is at the expected migration version. Redis and the bank are not part of it, for the reasons above.
+
+## Rules
+- No retry inside a retry: only one layer retries a given call.
+- No network call inside a database transaction.
+- Every retry is logged at `warn` on the canonical line of its unit of work and counted in a metric.

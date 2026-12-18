@@ -1,0 +1,73 @@
+# Error codes
+
+Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problems; gRPC responses carry the same `code` in an `ErrorInfo` detail. A code is never renamed or reused once released.
+
+```json
+{
+  "type": "https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#insufficient_funds",
+  "title": "Insufficient funds",
+  "status": 422,
+  "code": "insufficient_funds",
+  "detail": "The available balance is lower than the amount plus the fee.",
+  "request_id": "0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77",
+  "errors": [{ "field": "amount", "code": "too_large" }]
+}
+```
+
+- `title` and `detail` are English and meant for developers. Apps show their own text, in Vietnamese or any language, chosen by `code`; the API does not translate.
+- `errors` appears only on `validation_failed`.
+- **Retry** says what a client may do: *same key* means retry with the same `Idempotency-Key`; *no* means the request will fail again unchanged.
+
+## Request and access
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `validation_failed` | 400 | `INVALID_ARGUMENT` | no | The body, query or headers break the schema |
+| `idempotency_key_missing` | 400 | `INVALID_ARGUMENT` | no | A money-moving request has no `Idempotency-Key` |
+| `unauthenticated` | 401 | `UNAUTHENTICATED` | after login | No token, or a token that is invalid or expired |
+| `forbidden` | 403 | `PERMISSION_DENIED` | no | The role may not do this |
+| `not_found` | 404 | `NOT_FOUND` | no | Missing, or owned by someone else |
+| `payload_too_large` | 413 | `RESOURCE_EXHAUSTED` | no | Body above the size limit |
+| `unsupported_media_type` | 415 | `INVALID_ARGUMENT` | no | Not `application/json` |
+| `rate_limited` | 429 | `RESOURCE_EXHAUSTED` | after `Retry-After` | Too many requests |
+
+## Idempotency
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `idempotency_key_in_progress` | 409 | `ABORTED` | same key, later | The first request with this key has not finished |
+| `idempotency_key_reused` | 422 | `FAILED_PRECONDITION` | no | The key was used with a different body |
+
+## Money
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `insufficient_funds` | 422 | `FAILED_PRECONDITION` | no | Available balance below amount plus fee |
+| `limit_exceeded` | 422 | `FAILED_PRECONDITION` | no | Per transaction, daily or monthly limit |
+| `currency_not_supported` | 422 | `INVALID_ARGUMENT` | no | Only VND is enabled |
+| `amount_out_of_range` | 422 | `INVALID_ARGUMENT` | no | Zero, negative or above the maximum |
+| `same_wallet` | 422 | `INVALID_ARGUMENT` | no | Sender and receiver are the same wallet |
+| `wallet_frozen` | 422 | `FAILED_PRECONDITION` | no | An operator froze the wallet |
+| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold |
+| `refund_exceeds_capture` | 422 | `FAILED_PRECONDITION` | no | Refunds would exceed the captured amount |
+
+## PIN
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `pin_required` | 400 | `INVALID_ARGUMENT` | no | The request needs the PIN header |
+| `pin_incorrect` | 422 | `FAILED_PRECONDITION` | with the right PIN | Wrong PIN; `attempts_left` is included |
+| `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After` | Too many wrong attempts |
+
+## Server
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `service_unavailable` | 503 | `UNAVAILABLE` | same key, with backoff | A dependency is down; nothing was changed |
+| `internal_error` | 500 | `INTERNAL` | same key, with backoff | A bug; only `request_id` is returned |
+
+A withdrawal never fails because the bank is slow: it is accepted as `processing` (202) and settles later.
+
+## Rules
+- The mapping lives in one table in `httpapi` and one in `grpcapi`, generated from the domain errors. A test checks every `Err*` in the domain has a row and every code here appears in `openapi.yaml`.
+- A new code needs a row here, in `openapi.yaml`, and a Bruno or e2e test that triggers it.
