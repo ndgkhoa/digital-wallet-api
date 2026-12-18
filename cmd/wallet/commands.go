@@ -61,7 +61,7 @@ func newHealthcheckCommand() *cobra.Command {
 	var url string
 	command := &cobra.Command{
 		Use:   "healthcheck",
-		Short: "Exit 0 when the service reports ready",
+		Short: "Exit 0 when the service process is alive",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, cancel := context.WithTimeout(cmd.Context(), healthcheckTimeout)
@@ -81,6 +81,6 @@ func newHealthcheckCommand() *cobra.Command {
 			return nil
 		},
 	}
-	command.Flags().StringVar(&url, "url", "http://127.0.0.1:8081/readyz", "readiness URL to call")
+	command.Flags().StringVar(&url, "url", "http://127.0.0.1:8081/livez", "liveness URL to call")
 	return command
 }
