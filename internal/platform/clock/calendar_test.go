@@ -1,0 +1,107 @@
+package clock
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestCalendar_Day(t *testing.T) {
+	t.Parallel()
+	calendar := mustCalendar(t)
+
+	tests := []struct {
+		name      string
+		at        time.Time
+		wantStart time.Time
+	}{
+		{
+			name:      "last second of the local day stays in that day",
+			at:        time.Date(2026, 12, 18, 16, 59, 59, 0, time.UTC),
+			wantStart: time.Date(2026, 12, 17, 17, 0, 0, 0, time.UTC),
+		},
+		{
+			name:      "local midnight starts the next day",
+			at:        time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC),
+			wantStart: time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC),
+		},
+		{
+			name:      "early morning local time is the same local day although UTC is still yesterday",
+			at:        time.Date(2026, 12, 18, 20, 30, 0, 0, time.UTC),
+			wantStart: time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC),
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := calendar.Day(test.at)
+
+			require.Equal(t, test.wantStart, got.Start)
+			require.Equal(t, test.wantStart.Add(24*time.Hour), got.End)
+			require.True(t, got.Contains(test.at))
+		})
+	}
+}
+
+func TestCalendar_Month(t *testing.T) {
+	t.Parallel()
+	calendar := mustCalendar(t)
+
+	tests := []struct {
+		name string
+		at   time.Time
+		want Period
+	}{
+		{
+			name: "first local hour of January belongs to the new year",
+			at:   time.Date(2026, 12, 31, 17, 30, 0, 0, time.UTC),
+			want: Period{
+				Start: time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC),
+				End:   time.Date(2027, 1, 31, 17, 0, 0, 0, time.UTC),
+			},
+		},
+		{
+			name: "last local second of February belongs to February",
+			at:   time.Date(2026, 2, 28, 16, 59, 59, 0, time.UTC),
+			want: Period{
+				Start: time.Date(2026, 1, 31, 17, 0, 0, 0, time.UTC),
+				End:   time.Date(2026, 2, 28, 17, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := calendar.Month(test.at)
+
+			require.Equal(t, test.want, got)
+		})
+	}
+}
+
+func TestNewCalendar_UnknownZone(t *testing.T) {
+	t.Parallel()
+
+	_, err := NewCalendar("Mars/Olympus_Mons")
+
+	require.ErrorContains(t, err, "Mars/Olympus_Mons")
+}
+
+func TestPeriod_ContainsExcludesEnd(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	period := Period{Start: start, End: start.Add(time.Hour)}
+
+	require.True(t, period.Contains(start))
+	require.False(t, period.Contains(period.End))
+}
+
+func mustCalendar(t *testing.T) Calendar {
+	t.Helper()
+	calendar, err := NewCalendar("Asia/Ho_Chi_Minh")
+	require.NoError(t, err)
+	return calendar
+}
