@@ -8,8 +8,9 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 
 | Kind | File | Package |
 |---|---|---|
-| Aggregate and value rules | `transfer_test.go` | `transfer` (white box: unexported state is checked through methods only) |
-| Use cases against Postgres | `service_test.go` | `transfer_test` (black box, through the exported API) |
+| Aggregate and value rules | `transfer_test.go` | `transfer_test` (black box, through the exported API) |
+| Use cases against Postgres | `service_test.go` | `transfer_test` |
+| Assertions on unexported state, such as a metric or a private helper | `<subject>_test.go` | `transfer` (white box, only when the black box cannot reach it) |
 | HTTP and gRPC adapters | `internal/httpapi/*_test.go` | `httpapi_test`, with `httptest` |
 | Property tests | `<subject>_property_test.go` | same as the subject |
 | Fuzz tests | `<subject>_fuzz_test.go`, corpus in `testdata/fuzz/` | same as the subject |
@@ -17,13 +18,13 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 | Load and chaos | `test/load/` (k6), `test/chaos/` | |
 
 - No `export_test.go` to reach internals. If a test needs it, the design needs another look.
-- Fixtures live in `testdata/`. Shared builders live in `internal/testkit`.
+- Fixtures live in `testdata/`. Builders used by more than one package live in `internal/testkit`; helpers used by one package live in its `fixture_test.go`.
 
 ## Names
 - Top-level: `Test<Type>_<Method>` or `Test<Function>`; for a whole flow, `Test<Flow>`. Examples: `TestService_Create`, `TestAmount_Add`, `TestWithdrawalSurvivesBankTimeout`.
 - Subtests describe the behaviour in lowercase words: `t.Run("same key twice moves money once", ...)`.
-- Property tests: `Test<Subject>_Invariants`. Fuzz: `Fuzz<Subject>`. Benchmarks: `Benchmark<Subject>_<Case>`, using `b.Loop()`.
-- Variables: `got` and `want`; `wantErr` for the expected error; `tests` and `test` for tables.
+- Property tests: `Test<Subject>_Invariants`. Fuzz: `Fuzz<Subject>`. Benchmarks: `Benchmark<Subject>_<Case>`, using `b.Loop()`, or `b.RunParallel` when the case measures contention.
+- Variables: `got` and `want`; `wantErr` for the expected error; `tests` and `tt` for tables.
 
 ## Shape
 
@@ -50,7 +51,7 @@ func TestService_Create(t *testing.T) {
 ```
 
 - Arrange, act and assert are blocks separated by one blank line. One action per test.
-- Table tests: a slice named `tests`, fields named (never positional), `name` first, run with `t.Run(test.name, ...)`. Use a table only when cases differ by data; different steps mean separate subtests.
+- Table tests: a slice named `tests`, fields named (never positional), `name` first, run with `t.Run(tt.name, ...)`. Use a table only when cases differ by data; different steps mean separate subtests.
 
 ```go
 tests := []struct {
@@ -72,7 +73,8 @@ tests := []struct {
 - Inside a table loop, one failing case must not hide the others: use `t.Run` per case.
 
 ## Helpers and setup
-- Helpers call `t.Helper()` and fail with `require`, never return errors to the test.
+- Helpers call `t.Helper()` and fail with `require`, never return errors to the test. They take `testing.TB`, or a small interface (`require.TestingT`, `Helper`, `Context`) when they must also run inside a `rapid` check, so failures shrink.
+- Inside goroutines, including `b.RunParallel`, never call `require`: `FailNow` must run on the test goroutine. Return the error or call `t.Error` and return.
 - Clean up with `t.Cleanup`, not `defer` in helpers. Contexts come from `t.Context()`.
 - Test data comes from `testkit` builders with safe defaults; a test sets only what matters to it.
 - No shared mutable fixtures between tests. `testkit.Postgres(t)` gives each test its own migrated database; `testkit.EmptyPostgres(t)` gives one without migrations.
