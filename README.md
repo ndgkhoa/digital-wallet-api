@@ -28,7 +28,7 @@
 - **Observability:** slog · OpenTelemetry · Prometheus
 - **Testing:** testify · Testcontainers · goleak · Bruno
 - **Ops:** Docker (distroless) · Docker Compose · GitHub Actions · Dependabot
-- **Dev tooling:** golangci-lint · govulncheck · vacuum · oasdiff · squawk · hadolint · actionlint · zizmor · gitleaks · Trivy · commitlint · lefthook
+- **Dev tooling:** golangci-lint · govulncheck · Spectral · oasdiff · squawk · hadolint · actionlint · zizmor · gitleaks · Trivy · commitlint · lefthook
 
 ## Getting started
 

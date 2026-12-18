@@ -3,6 +3,8 @@ GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
 TOOL := go tool -modfile=tools/go.mod
 SQUAWK := npx --yes squawk-cli@2.75.0
 BRU := npx --yes @usebruno/cli@4.4.0
+SPECTRAL := npx --yes @stoplight/spectral-cli@6.17.1
+OASDIFF := docker run --rm -v "$(CURDIR):/repo" -w /repo tufin/oasdiff:v1.46.0
 COMMITLINT := npx --yes -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
@@ -35,10 +37,10 @@ lint: $(GOLANGCI_LINT) ## Run Go linters and formatters
 	$(GOLANGCI_LINT) run
 
 lint-contracts: ## Lint the OpenAPI document and check it for breaking changes against BASE_REF
-	$(TOOL) vacuum lint --ruleset vacuum-ruleset.yaml --fail-severity warn api/openapi.yaml
+	$(SPECTRAL) lint --fail-severity warn api/openapi.yaml
 	@if git cat-file -e $(BASE_REF):api/openapi.yaml 2>/dev/null; then \
 		git show $(BASE_REF):api/openapi.yaml > .openapi-base.yaml; \
-		$(TOOL) oasdiff breaking --fail-on ERR .openapi-base.yaml api/openapi.yaml; status=$$?; \
+		$(OASDIFF) breaking --fail-on ERR .openapi-base.yaml api/openapi.yaml; status=$$?; \
 		rm -f .openapi-base.yaml; exit $$status; \
 	else echo "no api/openapi.yaml on $(BASE_REF); breaking check skipped"; fi
 

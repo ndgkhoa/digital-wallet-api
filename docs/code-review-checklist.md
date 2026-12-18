@@ -52,7 +52,7 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 - [ ] The app's database role still cannot run DDL or change journal and audit rows.
 
 ## 6. API contract
-- [ ] `openapi.yaml` or the proto changed first; vacuum and `buf lint` pass; `oasdiff breaking` and `buf breaking` pass, or the change is a new version.
+- [ ] `openapi.yaml` or the proto changed first; Spectral and `buf lint` pass; `oasdiff breaking` and `buf breaking` pass, or the change is a new version.
 - [ ] Errors are RFC 9457 problems with a documented `code`. Status codes match the table in the spec.
 - [ ] Lists are paginated with a cursor and have a maximum page size.
 - [ ] Every error code returned is in `docs/error-codes.md` and `openapi.yaml`.
