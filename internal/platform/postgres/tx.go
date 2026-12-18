@@ -71,3 +71,13 @@ func wait(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
+
+// InSnapshot runs fn in a read-only transaction that sees one consistent state of the database.
+func (db *DB) InSnapshot(ctx context.Context, fn func(pgx.Tx) error) error {
+	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return fn(tx)
+}
