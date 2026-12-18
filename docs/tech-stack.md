@@ -60,7 +60,9 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 Each tool is pinned to an exact version. No `latest`.
 - Go tools are `tool` lines in `tools/go.mod`, a module of their own so their dependencies never change the service's, run with `go tool -modfile=tools/go.mod <name>`. Dependabot updates them.
 - golangci-lint is the exception: its docs support only the release binary. `make setup` installs it into `bin/`; CI uses `golangci-lint-action`. The version is pinned in both `Makefile` and the workflow and changes in the same commit.
-- npm tools and Docker images (oasdiff) are pinned in `Makefile`; actions and other images in the workflow.
+- Node.js tools (Spectral and its OWASP ruleset, squawk, Bruno CLI, commitlint) are exact versions in `package.json` with `package-lock.json`, installed by `npm ci` and run with `npx --no`; Dependabot updates them. The Node.js version is in `.nvmrc`.
+- gitleaks is a Go tool like the others, so the hook and CI scan with the same version.
+- Docker images (oasdiff) are pinned in `Makefile`; actions and other images in the workflow.
 
 ## Usage rules taken from the docs
 

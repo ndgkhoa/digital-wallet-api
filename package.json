@@ -1,0 +1,13 @@
+{
+  "name": "digital-wallet-api-tools",
+  "private": true,
+  "description": "Pinned Node.js tools for linting and API tests; the service itself is Go.",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@stoplight/spectral-cli": "6.17.1",
+    "@stoplight/spectral-owasp-ruleset": "2.0.1",
+    "@usebruno/cli": "4.4.0",
+    "squawk-cli": "2.75.0"
+  }
+}

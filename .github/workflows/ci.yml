@@ -23,7 +23,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
+          cache: npm
       - name: Check the pull request title
         env:
           TITLE: ${{ github.event.pull_request.title }}
@@ -66,7 +67,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
+          cache: npm
       - name: Lint the OpenAPI document and check breaking changes
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^' }}
@@ -86,7 +88,8 @@ jobs:
             tools/go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
+          cache: npm
       - run: make lint-sql
 
   lint-repo:
@@ -138,11 +141,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
+          cache: npm
       - name: Start the stack from an empty database
         run: make up
       - name: Run the Bruno collection
-        run: cd bruno && npx --yes @usebruno/cli@4.4.0 run --env ci --reporter-junit ../bruno-results.xml
+        run: |
+          npm ci --no-audit --no-fund
+          cd bruno && npx --no -- bru run --env ci --reporter-junit ../bruno-results.xml
       - name: Service logs
         if: failure()
         run: docker compose -f deploy/compose.yaml logs
@@ -165,7 +171,7 @@ jobs:
             tools/go.sum
       - run: make vuln
       - name: gitleaks
-        run: docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.30.1 git --no-banner --redact
+        run: make secrets
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
