@@ -1,0 +1,31 @@
+// Package logkey names log attributes, following OpenTelemetry where it has a name.
+package logkey
+
+const (
+	Service = "service"
+	Version = "version"
+	Env     = "env"
+
+	RequestID = "request_id"
+	TraceID   = "trace_id"
+	SpanID    = "span_id"
+
+	HTTPMethod = "http.request.method"
+	HTTPRoute  = "http.route"
+	HTTPStatus = "http.response.status_code"
+	ClientIP   = "client_ip"
+	DurationMS = "duration_ms"
+
+	Error     = "error"
+	ErrorType = "error.type"
+	Stack     = "stack"
+
+	Addr             = "addr"
+	MigrationVersion = "migration_version"
+	Level            = "level"
+	Check            = "check"
+	Server           = "server"
+	AdminAddr        = "admin_addr"
+	BusinessTimezone = "business_timezone"
+	TracingEnabled   = "tracing_enabled"
+)
