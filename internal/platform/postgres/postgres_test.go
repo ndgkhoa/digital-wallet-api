@@ -125,7 +125,7 @@ func TestSchemaCheck(t *testing.T) {
 		t.Parallel()
 		check := schemaCheck(t, testkit.EmptyPostgres(t))
 
-		require.Error(t, check.Check(t.Context()))
+		require.ErrorIs(t, check.Check(t.Context()), postgres.ErrMigrationsPending)
 	})
 }
 
@@ -144,7 +144,6 @@ func schemaCheck(t *testing.T, database testkit.Database) *postgres.SchemaCheck 
 	t.Helper()
 	check, err := postgres.NewSchemaCheck(database.Connect(t), migrations.FS)
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, check.Close()) })
 	return check
 }
 
