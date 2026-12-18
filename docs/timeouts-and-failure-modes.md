@@ -35,7 +35,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Telemetry collector | Exporters drop data after their queue fills; requests are unaffected | Observability never takes the service down |
 
 ## Readiness and liveness
-- `/livez`: the process is running. No dependency checks.
+- `/livez`: the process is running. No dependency checks. The container health check uses it, so a database outage never restarts healthy containers.
 - `/readyz`: Postgres answers and the schema is at the expected migration version. Redis and the bank are not part of it, for the reasons above.
 
 ## Rules
