@@ -116,13 +116,13 @@ type strictHandler struct {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"lJJNa9tAEIb/yjCnFmQpJS2lupV+QA6FUgI9xIGstGPtktWMmBnFGOP/XtYOpTS99Cb0fjC8zx5xlHkR",
-	"JnbD/nhqMPNOsK//2cPo9ZPDTNhjzFP2UDb7UAr5JiwZ5pDZQ2ZSwwZXLdhjcl+s77ope1qHdpS54zg9",
-	"JgndywY8NRjJRs2LZ2Hs8edZMxCGAFHWodCG2PUAheJE2oNrYNuRGngKDkEJLOwIXEDJ9dBApEUsu0Hg",
-	"CPvsKWrYh2Jb9qSyTgkCDIEfG0hS4sWmtFs5WrvlLX95Ij0AqYpCrjL8+PoJPrx99x4WlaHQfG6FAOZh",
-	"KAQPo0R6aKBkc4qQect3UUbrzh2bqlo7x/tX/zVONxQZurpx94+y1y02WPJIbPQHpW83ty9QyEJssupI",
-	"rejUPYe6OXvd37OXmvx8OQAuBODj9xts8InULmCu2jftVfXXtoqux+v2qr3GBpfg6fn5GGmNYH93/Avs",
-	"bSJIYg7VknkCT9kgyrjOxP775g5P96dfAwA=",
+	"lJJPa9xMDMa/itDpfcFrp6Sl1LfSP5BDoZRAD9lAZI/WM2QsGY2c7bLsdy+zm0JpeunNWI9+zDy/OeKo",
+	"86LC4gX746nBJDvFvv4Xp9Hrp9DM2GNIU3LKmz3lzL6hJcFMSZySsBVscLWMPUb3pfRdNyWP69COOncS",
+	"pseo1L0k4KnBwGW0tHhSwR6/n2cFVIAg6Dpk3rC4HSBzmNh6cCMpO7YCHsmBjKHQjsEVjN0ODQRetCQv",
+	"QBJgnzwGoz3lshWPpusUgWAgeWwgag6XmPFulVDarWzl0xPbAdhMDVIdw7fPH+Dd6zdvYTEdMs9nKhAU",
+	"pyEzPIwa+KGBnIpzgCRbuQs6lu7M2NRpaedw/98/ldMNWYeudtz9BfZ/iw3mNLIU/s3Sl5vbFyp0YSm6",
+	"2sit2tQ9L3Vz8tq/J8918+PlAHAxAO+/3mCDT2zlIuaqfdVe1XylVXU9XrdX7TU2uJDH5+dT2OoK9nfH",
+	"P8TeRoaoxaFGkkzgMRUIOq4zizeQBLKOlJta6lQDarXusI5nwq9Lddjgj00SZxPK2O8oFz7dn34OAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
