@@ -1,0 +1,10 @@
+name: ci
+variables:
+  - name: baseUrl
+    value: http://localhost:8080
+    enabled: true
+    secret: false
+  - name: adminUrl
+    value: http://localhost:8081
+    enabled: true
+    secret: false

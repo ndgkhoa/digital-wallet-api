@@ -1,0 +1,20 @@
+info:
+  name: get readiness
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{adminUrl}}/readyz"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("database is reachable and migrated", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.status).to.equal("ok");
+        });
+
+settings:
+  encodeUrl: true
