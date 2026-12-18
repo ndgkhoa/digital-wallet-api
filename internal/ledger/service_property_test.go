@@ -17,11 +17,11 @@ func TestService_Post_Invariants(t *testing.T) {
 	fees := f.system(t, ledger.FeeRevenue)
 
 	rapid.Check(t, func(rt *rapid.T) {
-		model := map[uuid.UUID]int64{fees: f.balance(t, fees)}
+		model := map[uuid.UUID]int64{fees: f.balance(rt, fees)}
 		accounts := []uuid.UUID{fees}
 		for range rapid.IntRange(2, 4).Draw(rt, "wallets") {
 			opening := rapid.Int64Range(0, 1_000).Draw(rt, "opening")
-			wallet := f.wallet(t, opening)
+			wallet := f.wallet(rt, opening)
 			model[wallet] = opening
 			accounts = append(accounts, wallet)
 		}
@@ -34,14 +34,14 @@ func TestService_Post_Invariants(t *testing.T) {
 				parts[i] = rapid.Int64Range(1, 500).Draw(rt, "part")
 				total += parts[i]
 			}
-			postings := []ledger.Posting{ledger.Debit(picked[0], vnd(t, total))}
+			postings := []ledger.Posting{ledger.Debit(picked[0], vnd(rt, total))}
 			for i, account := range picked[1:] {
-				postings = append(postings, ledger.Credit(account, vnd(t, parts[i])))
+				postings = append(postings, ledger.Credit(account, vnd(rt, parts[i])))
 			}
 			entry, err := ledger.NewEntry(ids.New(), "transfer", ids.New().String(), postings...)
 			require.NoError(rt, err)
 
-			_, err = f.post(t.Context(), entry)
+			_, err = f.post(rt.Context(), entry)
 
 			if picked[0] != fees && model[picked[0]] < total {
 				require.ErrorIs(rt, err, ledger.ErrInsufficientFunds)
@@ -55,8 +55,8 @@ func TestService_Post_Invariants(t *testing.T) {
 		}
 
 		for account, want := range model {
-			require.Equal(rt, want, f.balance(t, account), "account %s", account)
+			require.Equal(rt, want, f.balance(rt, account), "account %s", account)
 		}
-		f.requireConsistent(t)
+		f.requireConsistent(rt)
 	})
 }

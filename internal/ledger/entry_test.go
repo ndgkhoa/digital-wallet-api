@@ -13,7 +13,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
 
-func vnd(tb testing.TB, minor int64) money.Amount {
+func vnd(tb testingT, minor int64) money.Amount {
 	tb.Helper()
 	amount, err := money.New(minor, money.VND)
 	require.NoError(tb, err)
