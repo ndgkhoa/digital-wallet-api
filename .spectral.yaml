@@ -1,0 +1,6 @@
+extends:
+  - spectral:oas
+  - https://unpkg.com/@stoplight/spectral-owasp-ruleset@2.0.1/dist/ruleset.mjs
+rules:
+  # Problem is shared by every operation; turn this back on when the first path is added.
+  oas3-unused-component: off
