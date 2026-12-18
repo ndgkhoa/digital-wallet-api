@@ -1,0 +1,122 @@
+# Architecture and patterns
+
+How the code is shaped, so every domain looks the same. [Code standards](code-standards.md) say how to write a line; this file says where it goes and which pattern it uses.
+
+## Object-oriented design in Go
+
+Go has no classes or inheritance. We still design with objects, the Go way:
+
+| Principle | How we apply it |
+|---|---|
+| Encapsulation | Domain types keep fields unexported. State changes only through methods that check the rules: `transfer.Complete()`, never `t.Status = "completed"`. |
+| Valid on creation | A constructor returns `(T, error)` and rejects invalid input: `money.New(minor, currency)`. A value that exists is valid. |
+| Composition over inheritance | Structs hold other structs as fields. Embedding only for `WorkerDefaults` and generated code, never to reuse behaviour. |
+| Polymorphism | Small interfaces (one to three methods) declared where they are used: `FeePolicy`, `BankClient`, `Clock`. |
+| Single responsibility | One type, one reason to change: the aggregate holds rules, the repository holds SQL, the service holds the order of steps, the handler holds HTTP. |
+| Dependency inversion | A service depends on interfaces for things outside the process (bank, clock, event publisher) and on concrete types for our own code. |
+
+## Layers in each domain
+
+```
+adapters        httpapi, grpcapi, River workers       decode, authorise caller, call service, encode
+application     <domain>/service.go                   one method per use case; transaction boundary
+domain model    <domain>/<aggregate>.go, errors.go     rules and state transitions; no I/O
+persistence     <domain>/repository.go, store/         maps rows to domain types; only place with SQL
+platform        internal/platform/*                    database, telemetry, clock, ids
+```
+
+Dependencies point down. The domain model imports nothing but `money`, `platform/clock` types and the standard library.
+
+## Same files in every domain
+
+```
+internal/transfer/
+  transfer.go           aggregate: Transfer, its states and methods
+  errors.go             domain errors
+  fee.go                FeePolicy interface and its strategies
+  service.go            Service and its use cases
+  repository.go         Repository: load and save aggregates
+  queries.sql           sqlc input
+  store/                sqlc output, never edited
+  events.go             domain events this package emits
+  transfer_test.go      aggregate rules, no database
+  service_test.go       use cases against real Postgres
+```
+
+A domain that does not need one of these files leaves it out. It never adds a different kind of file without updating this list.
+
+## Patterns we use
+
+| Pattern | Problem it solves | Where | Rule |
+|---|---|---|---|
+| **Aggregate** (DDD) | Rules spread over handlers and SQL | `Transfer`, `Withdrawal`, `Hold`, `Account` | Only the aggregate changes its state. One aggregate per transaction, except the ledger posting that goes with it. |
+| **Value object** | Amounts mixed across currencies, overflows | `money.Amount`, `PhoneNumber`, `IdempotencyKey` | Immutable; operations return new values; compared by value. |
+| **State machine** (State pattern, table form) | Illegal status jumps | Transfer, withdrawal, hold, settlement break | Transitions in one table per aggregate; `transition(to)` checks it; the database has a matching `check`. |
+| **Repository** | sqlc row types leaking into the domain | `<domain>/repository.go` | Takes and returns domain types. sqlc types never leave this file. Has `WithTx(tx)` returning a repository bound to the transaction. |
+| **Unit of work** | Several writes that must commit together | `platform/postgres.InTx` | The service opens it; repositories and `ledger.Post` join it. Retries the whole function on serialization failure. |
+| **Application service** | Use case logic in handlers | `<domain>/service.go` | One exported method per use case. Takes a command struct and the actor; returns a domain result. |
+| **Command object** | Long parameter lists, validation in many places | `transfer.CreateCommand` | Plain struct per use case with a `Validate()` method. |
+| **Strategy** | Fee and limit rules that differ by product | `FeePolicy`: flat, percentage, tiered; `LimitPolicy` | Chosen by configuration at start-up, not by `if` chains in the service. |
+| **Domain events + transactional outbox** | Side effects lost or sent for rolled-back changes | `events.go`, River `InsertTx` | Events are recorded inside the transaction; workers deliver them after commit. |
+| **Ports and adapters** | Outside systems shaping our core | `funding.BankClient` interface; `banksim` and HTTP bank adapters | The domain defines the port; adapters live in `internal/funding/bankhttp`. |
+| **Decorator / middleware chain** | Cross-cutting concerns repeated per handler | Gin, gRPC and River middleware; bank client wrapped with retry, circuit breaker and tracing | Each concern one middleware; order set in one place in `app`. |
+| **Idempotency key** | Client retries moving money twice | `platform/idempotency` | Claimed in its own short transaction before the work, so a second request with the key gets 409 while the first runs. Completed in the same transaction as the change, storing the result's ID. A domain error is stored and replayed; any other error releases the key; a claim left by a crash expires. The package stores IDs and codes, never domain types. |
+| **Retry with backoff, circuit breaker** | Bank slow or down | `funding/bankhttp` | Only for operations the bank treats as idempotent. |
+| **Factory function** | Construction with checks | `NewService(deps Deps) (*Service, error)` | Required dependencies in a `Deps` struct; returns an error if one is missing. |
+| **Composition root** | Hidden wiring, globals | `internal/app` | The only place that calls constructors of several packages. No DI container, no `init()` wiring. |
+| **Test data builder** | Unreadable test setup | `internal/testkit` | `testkit.Wallet(t, db).WithBalance(500_000).Build()`; only in tests. |
+
+## Patterns we do not use
+
+| Pattern | Why not |
+|---|---|
+| Inheritance-style base structs | Go has none; embedding to fake it hides behaviour. Use composition. |
+| Generic repository (`Repository[T]`) | Every aggregate loads and locks differently; a generic one ends up as a leaky query builder. |
+| Singleton, global registries | Hidden state, hard tests. The composition root passes what is needed. |
+| DI container (wire, fx) | Wiring fits in one readable file; a container adds magic for no gain at this size. |
+| Interface for every struct | An interface with one implementation is noise. Add it when a second implementation or an outside dependency appears. |
+| Event sourcing | The ledger is already append-only; rebuilding every aggregate from events adds cost without a need here. |
+| CQRS with separate databases | One Postgres is enough. Read models are plain queries. |
+
+## Example: the shape of a use case
+
+```go
+func (s *Service) Create(ctx context.Context, actor identity.Actor, cmd CreateCommand) (Transfer, error) {
+	if err := cmd.Validate(); err != nil {
+		return Transfer{}, err
+	}
+	claim, err := s.idempotency.Claim(ctx, actor.UserID, cmd.Key, cmd.Hash())
+	if err != nil {
+		return Transfer{}, err
+	}
+	if claim.Done() {
+		return s.replay(ctx, actor, claim)
+	}
+	var result Transfer
+	err = s.db.InTx(ctx, func(tx pgx.Tx) error {
+		transfer, err := New(s.ids.New(), actor.UserID, cmd, s.fees.Fee(cmd.Amount), s.clock.Now())
+		if err != nil {
+			return err
+		}
+		if err := s.ledger.Post(ctx, tx, transfer.Entry()); err != nil {
+			return err
+		}
+		if err := transfer.Complete(s.clock.Now()); err != nil {
+			return err
+		}
+		if err := s.repo.WithTx(tx).Save(ctx, transfer, transfer.Events()...); err != nil {
+			return err
+		}
+		result = transfer
+		return claim.Complete(ctx, tx, transfer.ID())
+	})
+	if err != nil {
+		claim.Fail(ctx, err)
+		s.rejections.Record(ctx, actor, cmd, err)
+		return Transfer{}, err
+	}
+	return result, nil
+}
+```
+
+This is the target shape, not final code: validate the command; claim the key in its own short transaction (`ErrKeyInProgress` → 409, `ErrKeyReused` → 422); replay a finished key by loading the stored result; otherwise open one unit of work, build the aggregate, let the aggregate and the ledger enforce rules, save with its events, and complete the key in the same transaction. After a rollback, `claim.Fail` stores a domain error for replay or releases the key, and the rejection is recorded outside the failed transaction.

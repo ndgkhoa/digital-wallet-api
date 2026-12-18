@@ -1,0 +1,143 @@
+# Code standards
+
+Every change follows this file from the first commit, together with:
+- [Architecture and patterns](architecture-and-patterns.md): where code goes and which pattern it uses.
+- [Comment](comment-conventions.md), [testing](testing-conventions.md) and [logging](logging-conventions.md) conventions.
+- [Business rules](business-rules.md): business time, rounding, fees, limits.
+- [Error codes](error-codes.md): every code the API returns.
+- [Timeouts and failure modes](timeouts-and-failure-modes.md): deadlines, retries, behaviour when a dependency is down.
+- [Security and data protection](security-and-data-protection.md): threats, database roles, personal data.
+- [Service level objectives](service-level-objectives.md) and [versioning and compatibility](versioning-and-compatibility.md).
+
+Reviews use [the checklist](code-review-checklist.md); releases use [quality assurance](quality-assurance.md). Library rules are in [tech stack](tech-stack.md). Decisions are recorded as ADRs in `docs/adr/` from [the template](templates/adr.md).
+
+## Project layout
+
+```
+cmd/wallet/            one binary: serve, worker, migrate, reconcile, admin, seed
+cmd/banksim/           simulated bank, only for development and tests
+api/openapi.yaml       public HTTP contract, the source of truth
+api/proto/             internal gRPC contract
+internal/
+  app/                 builds and starts everything; the only place that wires packages together
+  platform/            postgres, redis, telemetry, httpserver, grpcserver, clock, ids, idempotency
+  money/               Amount value object and its arithmetic
+  testkit/             test data builders and the shared Postgres container; tests only
+  ledger/              accounts, journal entries, balances
+  identity/            users, sessions, PIN, roles
+  transfer/            wallet to wallet, fees, limits
+  funding/             deposits and withdrawals through the bank
+  hold/                authorise, capture, release, refund
+  reconcile/           settlement files, matching, breaks
+  audit/               who did what
+  webhook/             outgoing events
+  httpapi/, grpcapi/   thin adapters: decode, call a domain service, encode
+migrations/            goose SQL files, embedded
+bruno/                 API collection with tests
+test/e2e, test/load, test/chaos
+deploy/                Dockerfile, compose.yaml, Grafana and alert rules
+```
+
+- Packages are named after the business area, not the layer. There is no `models`, `utils`, `common`, `helpers`, `services` or `repository` package.
+- A domain package holds its types, its service, its SQL (`queries.sql`) and its generated store (`<domain>/store`). It never imports `httpapi`, `grpcapi`, Gin or gRPC.
+- Domains talk to each other through exported functions that take a `pgx.Tx` when they must share a transaction. `transfer` calls `ledger.Post(ctx, tx, entry)`; it never writes ledger tables itself.
+- Dependency direction: `httpapi`, `grpcapi` → domain → `platform`. `app` imports everything. The linter enforces it with `depguard`.
+- Interfaces are declared by the package that uses them, and only when there are two implementations or a test needs a fake of something outside the process (the bank, the clock). Never for our own Postgres code: tests use a real database.
+- Every domain has the same set of files and uses the patterns in [architecture and patterns](architecture-and-patterns.md).
+
+## Naming and shape conventions
+
+| Thing | Convention | Example |
+|---|---|---|
+| Go files | lowercase `snake_case`, named after the main type or topic | `transfer.go`, `fee_policy.go`, `bank_client.go` |
+| Order inside a file | constants, errors, types, constructor, exported methods, unexported helpers | |
+| Receivers | one or two letters of the type, the same in every method; pointer receivers for types with state | `func (s *Service)`, `func (t *Transfer)` |
+| Constructors | `New` or `NewX`; required dependencies in a `Deps` struct; return an error if one is missing | `transfer.NewService(transfer.Deps{...})` |
+| Use case input | `<Verb>Command` struct with `Validate()` | `CreateCommand`, `CaptureCommand` |
+| Domain errors | `Err<Reason>` for sentinels, `<Reason>Error` for types; API code is `snake_case` of the reason | `ErrInsufficientFunds` → `insufficient_funds` |
+| Events and job kinds | `<domain>.<past_tense_verb>`; never renamed once released | `transfer.completed`, `withdrawal.settle` |
+| Environment variables | `WALLET_<AREA>_<NAME>` | `WALLET_DB_URL`, `WALLET_HTTP_ADDR` |
+| Migrations | goose sequence, `NNNNN_<verb>_<object>.sql` | `00004_create_transfers.sql` |
+| Indexes and constraints | `<table>_<columns>_<idx\|key\|check\|fkey>` | `transfers_sender_id_created_at_idx` |
+| Proto | package `wallet.v1`, services `<Noun>Service`, RPCs `VerbNoun` | `PaymentService.CapturePayment` |
+| OpenAPI | `operationId` in `camelCase` matching the Go method; tags per domain | `createTransfer` |
+| Bruno | one folder per domain, requests named `<verb> <noun>` | `transfers/create transfer.yml` |
+| Make targets | verb or verb-noun, documented by `make help` | `make generate`, `make test-e2e` |
+
+The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
+
+## Go
+
+- Formatting: gofumpt and goimports with the module as local prefix. Never hand-format.
+- Names follow [Effective Go](https://go.dev/doc/effective_go#names): `MixedCaps`, initialisms upper case (`ID`, `URL`, `HTTP`), no `Get` prefix, no stutter (`ledger.Entry`, not `ledger.LedgerEntry`).
+- One concept, one word, everywhere: `account`, `entry`, `posting`, `hold`, `transfer`, `deposit`, `withdrawal`, `settlement`, `break`. Not `txn`, `trx` or `payment` for the same thing.
+- `context.Context` is the first parameter of anything that does I/O. It is never stored in a struct.
+- Constructors take required values as parameters and a config struct for the rest. No functional options unless there are many optional settings.
+- No package-level mutable state. No `init()` except generated code.
+- Time comes from `platform/clock`, so tests control it. Randomness and IDs come from `platform/ids`.
+- Functions stay at cognitive complexity 15 or below. Files stay near 200 lines; split by topic, never only by size.
+- Comments follow [comment conventions](comment-conventions.md): only where the code cannot say it, one line, in English.
+
+## Money
+
+- An amount is `money.Amount{Minor int64, Currency string}`. VND has no minor unit, so `Minor` is đồng. Never `float64`.
+- Arithmetic goes through `money` functions that fail on overflow and on mixed currencies.
+- The ledger is append-only. A mistake is corrected with a reversing entry, never `UPDATE` or `DELETE`. The database role used by the app has no such grant on journal tables.
+- Every journal entry balances to zero per currency. This is checked in Go and again by a deferred constraint trigger.
+- Accounts are locked in ascending ID order inside a transaction, so two transfers cannot deadlock each other.
+- Business time, rounding, fees and limits follow [business rules](business-rules.md).
+
+## Errors
+
+- Domain errors are typed values in the domain package: `ErrInsufficientFunds`, `ErrLimitExceeded`, `*ConflictError`. Callers compare with `errors.Is` and `errors.As`.
+- Wrap with the action, not the function name: `fmt.Errorf("post transfer %s: %w", id, err)`.
+- Return or log, never both. Only the edge (HTTP, gRPC, worker) logs.
+- HTTP errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` with a stable `type` URI and our `code`, listed in [error codes](error-codes.md). gRPC uses status codes with `errdetails`. One table in each adapter maps domain errors; no adapter invents its own.
+- Internal details never reach the client. A 500 response carries only the request ID.
+
+## HTTP API
+
+- Paths are plural nouns under `/v1`: `/v1/transfers`, `/v1/wallets/{id}/balance`. Actions that are not CRUD are sub-resources: `POST /v1/holds/{id}/capture`.
+- JSON fields are `snake_case`. Amounts are strings of minor units (`"150000"`) with a separate `currency`, so JavaScript clients cannot lose precision.
+- Every `POST` that moves money requires `Idempotency-Key`. Same key and same body returns the first result; same key and different body returns 422.
+- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset.
+- Times are RFC 3339 UTC. IDs are UUIDv7 strings.
+- `X-Request-ID` is accepted when it is at most 64 characters of `[A-Za-z0-9-]`, otherwise replaced by a new UUIDv7; it is returned in the response header and in every problem body. `traceparent` is propagated.
+- Bodies are at most 64 KiB, headers 8 KiB. Pages default to 20 items and allow at most 100.
+- Deadlines and retries follow [timeouts and failure modes](timeouts-and-failure-modes.md).
+- A breaking change to `openapi.yaml` or the protos needs a new version path or package; see [versioning and compatibility](versioning-and-compatibility.md).
+
+## SQL
+
+- Tables plural `snake_case`, primary key `id uuid default uuidv7()`, `created_at timestamptz not null default now()`.
+- Constraints in the database for every rule it can hold: `not null`, `check`, foreign keys, unique indexes. Name them: `transfers_amount_positive`.
+- Queries live in `queries.sql` next to the domain and are named `-- name: GetAccountForUpdate :one`. No SQL strings in Go code.
+- The app connects as `wallet_app`, which cannot run DDL or change journal and audit rows; migrations run as `wallet_owner`. See [database roles](security-and-data-protection.md#database-roles).
+- `SELECT ... FOR UPDATE` only inside the transaction helper. Reports and exports set `statement_timeout`.
+- Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass.
+
+## Generated code
+- Output of sqlc, oapi-codegen and buf is committed, so `go build` needs no generators. `make generate` recreates it; CI fails on any diff.
+- It lives in its own packages (`<domain>/store`, `httpapi/gen`, `grpcapi/gen`), is never edited by hand, and is excluded from linters and coverage.
+- `.gitattributes` marks it `linguist-generated=true`, so GitHub folds it in pull requests.
+
+## Local data
+- `wallet seed` (`make seed`) fills a local database: customers with and without balance, a merchant, and one user per staff role. It refuses to run unless `WALLET_ENV` is `local` or `test`.
+- IDs are fixed, so Bruno's `local` environment can use them. Running it twice changes nothing.
+- Balances are created through deposits posted by `ledger.Post`, never by inserting rows, so the invariants hold from the start.
+
+## Logs, metrics, traces
+
+- Logs follow [logging conventions](logging-conventions.md): one canonical line per request, job or bank call, written at the edge; domain code does not log; secrets never appear.
+- Metric names `wallet_<area>_<thing>_<unit>`; labels have a small fixed set of values. No user or account ID labels.
+
+## Tests
+
+Tests follow [testing conventions](testing-conventions.md). In short: real Postgres instead of mocks, a property test for every money rule, exact error checks, no sleeps.
+
+## Commits and branches
+
+- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlint.yaml` when the change belongs to one area: `ledger`, `identity`, `transfer`, `funding`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
+- Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
+- One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
+- Branches: `type/short-description` from `develop`. `develop` merges to `main` for a release. Both are protected; merges need green CI.
