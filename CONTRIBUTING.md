@@ -17,7 +17,7 @@ make up       # Postgres, migrations and the service in Docker
 make test-e2e # the Bruno collection against that stack
 ```
 
-`make help` lists every target.
+`make help` lists every target. The stack's database passwords have local defaults; set `POSTGRES_PASSWORD`, `WALLET_OWNER_PASSWORD`, `WALLET_APP_PASSWORD` and `WALLET_READONLY_PASSWORD` in your shell or in `deploy/.env` to change them.
 
 ## Make a change
 
