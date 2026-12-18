@@ -142,7 +142,7 @@ Tests follow [testing conventions](testing-conventions.md). In short: real Postg
 
 ## Commits and branches
 
-- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlint.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `transfer`, `funding`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
+- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `transfer`, `funding`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
 - Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
 - One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
 - Branches: `type/short-description` from `develop`. `develop` merges to `main` for a release. Both are protected; merges need green CI.

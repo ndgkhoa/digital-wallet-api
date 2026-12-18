@@ -3,6 +3,7 @@ GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
 TOOL := go tool -modfile=tools/go.mod
 SQUAWK := npx --yes squawk-cli@2.75.0
 BRU := npx --yes @usebruno/cli@4.4.0
+COMMITLINT := npx --yes -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
@@ -76,4 +77,4 @@ logs: ## Follow the service logs
 	$(COMPOSE) logs -f wallet
 
 commitlint: ## Check a commit message from stdin
-	$(TOOL) commitlint lint --config .commitlint.yaml
+	$(COMMITLINT)
