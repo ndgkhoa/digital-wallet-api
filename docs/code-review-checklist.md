@@ -7,7 +7,7 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 ## 1. Design
 - [ ] The change is needed now, sits in the right domain package, and is the simplest version that works.
 - [ ] Dependencies follow `docs/code-standards.md`: adapters → domain → platform. A domain package imports no Gin, gRPC or other domain's tables.
-- [ ] A new dependency is maintained, pinned, and worth more than a small amount of own code.
+- [ ] A new dependency or tool is maintained, pinned, worth more than a small amount of own code, and the one most projects use for the job; anything less common needs a reason in `docs/tech-stack.md`.
 - [ ] A decision in `docs/` or the plan is not reversed without asking the owner.
 - [ ] The domain has the standard files from `docs/architecture-and-patterns.md`, and each holds only its own kind of code.
 - [ ] Aggregates keep fields unexported and change state only through methods that check the rules. Constructors reject invalid input.

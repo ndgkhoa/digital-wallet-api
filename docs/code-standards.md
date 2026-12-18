@@ -64,7 +64,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Bruno | one folder per domain, requests named `<verb> <noun>` | `transfers/create transfer.yml` |
 | Make targets | verb or verb-noun, documented by `make help` | `make generate`, `make test-e2e` |
 
-The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
+The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver`, which only measures durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
 
 ## Go
 
@@ -72,7 +72,9 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - Names follow [Effective Go](https://go.dev/doc/effective_go#names): `MixedCaps`, initialisms upper case (`ID`, `URL`, `HTTP`), no `Get` prefix, no stutter (`ledger.Entry`, not `ledger.LedgerEntry`).
 - One concept, one word, everywhere: `account`, `entry`, `posting`, `hold`, `transfer`, `deposit`, `withdrawal`, `settlement`, `break`. Not `txn`, `trx` or `payment` for the same thing.
 - `context.Context` is the first parameter of anything that does I/O. It is never stored in a struct.
-- Constructors take required values as parameters and a config struct for the rest. No functional options unless there are many optional settings.
+- Services take their collaborators in a `Deps` struct and their settings in a `Config` struct, and fail if a required one is missing. Small helpers take plain parameters. No functional options unless there are many optional settings.
+- Enumerations are a named string type with constants and a validity check; `exhaustive` makes every `switch` on them complete.
+- Every goroutine has an owner that waits for it, usually an `errgroup`, and stops with its context. No fire-and-forget goroutines.
 - No package-level mutable state. No `init()` except generated code.
 - Time comes from `platform/clock`, so tests control it. Randomness and IDs come from `platform/ids`.
 - Functions stay at cognitive complexity 15 or below. Files stay near 200 lines; split by topic, never only by size.
