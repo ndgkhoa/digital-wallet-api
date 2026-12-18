@@ -1,0 +1,144 @@
+version: "2"
+formatters:
+  enable: [gofumpt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/ndgkhoa/digital-wallet-api]
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - depguard
+    - dupword
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - gocognit
+    - gocritic
+    - godot
+    - gosec
+    - intrange
+    - misspell
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - perfsprint
+    - revive
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - testifylint
+    - thelper
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+  settings:
+    depguard:
+      rules:
+        assertions:
+          deny:
+            - pkg: github.com/alecthomas/assert
+              desc: use github.com/stretchr/testify
+            - pkg: github.com/instana/testify
+              desc: use github.com/stretchr/testify
+        production:
+          files: ["!$test", "!**/internal/testkit/**"]
+          deny:
+            - pkg: github.com/stretchr/testify
+              desc: only for tests
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/testkit
+              desc: only for tests
+            - pkg: github.com/testcontainers/testcontainers-go
+              desc: only for tests
+        domain:
+          files:
+            - "**/internal/money/**"
+            - "**/internal/ledger/**"
+            - "**/internal/identity/**"
+            - "**/internal/transfer/**"
+            - "**/internal/funding/**"
+            - "**/internal/hold/**"
+            - "**/internal/reconcile/**"
+            - "**/internal/audit/**"
+            - "**/internal/webhook/**"
+          deny:
+            - pkg: github.com/gin-gonic/gin
+              desc: domain packages do not know about HTTP; adapters live in internal/httpapi
+            - pkg: google.golang.org/grpc
+              desc: domain packages do not know about gRPC; adapters live in internal/grpcapi
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/httpapi
+              desc: dependencies point from adapters to domains
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/grpcapi
+              desc: dependencies point from adapters to domains
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/app
+              desc: only cmd uses the composition root
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.Now$
+          msg: take time from platform/clock so tests control it
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: write logs with slog; only cmd prints
+        - pattern: ^log\.(Print|Fatal|Panic)(f|ln)?$
+          msg: write logs with slog
+        - pattern: ^slog\.(Debug|Info|Warn|Error|Log)$
+          msg: use a logger passed in, with a context
+    gocognit:
+      min-complexity: 15
+    godot:
+      scope: toplevel
+    gosec:
+      excludes: [G104, G115, G404]
+    sloglint:
+      no-mixed-args: true
+      attr-only: true
+      no-global: all
+      context: all
+      static-msg: true
+      msg-style: lowercased
+      no-raw-keys: true
+      forbidden-keys: [time, level, msg, source]
+    testifylint:
+      enable-all: true
+      disable: [require-error]
+    revive:
+      rules:
+        - name: blank-imports
+        - name: comment-spacings
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: if-return
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: superfluous-else
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-naming
+  exclusions:
+    generated: strict
+    rules:
+      - path: internal/platform/
+        linters: [forbidigo]
+        text: time\.Now
+      - path: cmd/
+        linters: [forbidigo]
+        text: fmt\.Print
+      - path: _test\.go|internal/testkit/
+        linters: [gocognit, gosec, unparam, dupword]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Development-only database passwords for local containers"
+paths = ['''deploy/postgres/initdb/01-create-roles\.sql''', '''deploy/compose\.yaml''', '''\.env\.example''']

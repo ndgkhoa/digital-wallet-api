@@ -1,0 +1,3 @@
+* text=auto eol=lf
+internal/httpapi/gen/** linguist-generated=true
+**/store/*.go linguist-generated=true
