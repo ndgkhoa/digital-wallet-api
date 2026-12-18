@@ -4,6 +4,7 @@ COMMITLINT := go run github.com/conventionalcommit/commitlint@v0.13.0
 LEFTHOOK := go run github.com/evilmartians/lefthook/v2@v2.3.3
 VACUUM := go run github.com/daveshanley/vacuum@v0.43.2
 OASDIFF := go run github.com/oasdiff/oasdiff@v1.46.0
+SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 SQUAWK := npx --yes squawk-cli@2.75.0
 BRU := npx --yes @usebruno/cli@4.4.0
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -20,8 +21,9 @@ help: ## Show the targets
 setup: ## Install the Git hooks
 	$(LEFTHOOK) install
 
-generate: ## Regenerate code from the OpenAPI document
+generate: ## Regenerate code from the OpenAPI document and the SQL queries
 	go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
+	$(SQLC) generate
 
 tidy: ## Fail if go.mod or go.sum need tidying
 	go mod tidy -diff
@@ -37,8 +39,10 @@ lint-contracts: ## Lint the OpenAPI document and check it for breaking changes a
 		rm -f .openapi-base.yaml; exit $$status; \
 	else echo "no api/openapi.yaml on $(BASE_REF); breaking check skipped"; fi
 
-lint-sql: ## Lint migrations
+lint-sql: ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql
+	$(SQLC) vet
+	$(SQLC) diff
 
 test: ## Run all tests with the race detector and coverage
 	go test -race -timeout 10m -coverprofile=coverage.out -covermode=atomic ./...

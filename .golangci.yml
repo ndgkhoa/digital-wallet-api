@@ -54,6 +54,11 @@ linters:
               desc: only for tests
             - pkg: github.com/testcontainers/testcontainers-go
               desc: only for tests
+        store:
+          files: ["$all", "!**/repository.go", "!**/store/**"]
+          deny:
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/ledger/store
+              desc: generated queries stay behind the domain's repository.go
         domain:
           files:
             - "**/internal/money/**"
