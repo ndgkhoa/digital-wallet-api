@@ -20,8 +20,9 @@ ON CONFLICT (kind, reference) DO NOTHING
 RETURNING created_at;
 
 -- name: InsertPostings :exec
-INSERT INTO postings (entry_id, account_id, amount, currency)
-SELECT @entry_id::uuid, unnest(@account_ids::uuid[]), unnest(@amounts::bigint[]), unnest(@currencies::text[]);
+INSERT INTO postings (entry_id, account_id, amount, currency, balance_after, account_version)
+SELECT @entry_id::uuid, unnest(@account_ids::uuid[]), unnest(@amounts::bigint[]), unnest(@currencies::text[]),
+  unnest(@balances_after::bigint[]), unnest(@account_versions::bigint[]);
 
 -- name: SaveBalances :exec
 UPDATE ledger_accounts AS a
@@ -39,6 +40,9 @@ LEFT JOIN postings AS p ON p.account_id = a.id
 GROUP BY a.id
 HAVING a.debits <> coalesce(sum(p.amount) FILTER (WHERE p.amount > 0), 0)
     OR a.credits <> coalesce(-sum(p.amount) FILTER (WHERE p.amount < 0), 0)
+    OR a.version <> count(p.id)
+    OR coalesce((array_agg(p.balance_after ORDER BY p.account_version DESC))[1], 0)
+      <> CASE WHEN a.type IN ('asset', 'expense') THEN a.debits - a.credits ELSE a.credits - a.debits END
 ORDER BY a.id;
 
 -- name: ListUnbalancedEntries :many

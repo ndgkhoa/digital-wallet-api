@@ -107,15 +107,18 @@ func (q *Queries) InsertEntry(ctx context.Context, arg InsertEntryParams) (time.
 }
 
 const insertPostings = `-- name: InsertPostings :exec
-INSERT INTO postings (entry_id, account_id, amount, currency)
-SELECT $1::uuid, unnest($2::uuid[]), unnest($3::bigint[]), unnest($4::text[])
+INSERT INTO postings (entry_id, account_id, amount, currency, balance_after, account_version)
+SELECT $1::uuid, unnest($2::uuid[]), unnest($3::bigint[]), unnest($4::text[]),
+  unnest($5::bigint[]), unnest($6::bigint[])
 `
 
 type InsertPostingsParams struct {
-	EntryID    uuid.UUID
-	AccountIds []uuid.UUID
-	Amounts    []int64
-	Currencies []string
+	EntryID         uuid.UUID
+	AccountIds      []uuid.UUID
+	Amounts         []int64
+	Currencies      []string
+	BalancesAfter   []int64
+	AccountVersions []int64
 }
 
 func (q *Queries) InsertPostings(ctx context.Context, arg InsertPostingsParams) error {
@@ -124,6 +127,8 @@ func (q *Queries) InsertPostings(ctx context.Context, arg InsertPostingsParams) 
 		arg.AccountIds,
 		arg.Amounts,
 		arg.Currencies,
+		arg.BalancesAfter,
+		arg.AccountVersions,
 	)
 	return err
 }
@@ -135,6 +140,9 @@ LEFT JOIN postings AS p ON p.account_id = a.id
 GROUP BY a.id
 HAVING a.debits <> coalesce(sum(p.amount) FILTER (WHERE p.amount > 0), 0)
     OR a.credits <> coalesce(-sum(p.amount) FILTER (WHERE p.amount < 0), 0)
+    OR a.version <> count(p.id)
+    OR coalesce((array_agg(p.balance_after ORDER BY p.account_version DESC))[1], 0)
+      <> CASE WHEN a.type IN ('asset', 'expense') THEN a.debits - a.credits ELSE a.credits - a.debits END
 ORDER BY a.id
 `
 

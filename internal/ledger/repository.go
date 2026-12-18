@@ -87,12 +87,19 @@ func (r *Repository) InsertEntry(ctx context.Context, e Entry) (time.Time, error
 	return createdAt, nil
 }
 
-func (r *Repository) InsertPostings(ctx context.Context, e Entry) error {
+func (r *Repository) InsertPostings(ctx context.Context, e Entry, accounts map[uuid.UUID]*Account) error {
 	params := store.InsertPostingsParams{EntryID: e.id}
 	for _, p := range e.postings {
+		account := accounts[p.accountID]
+		balance, err := account.Balance()
+		if err != nil {
+			return err
+		}
 		params.AccountIds = append(params.AccountIds, p.accountID)
 		params.Amounts = append(params.Amounts, p.Signed())
 		params.Currencies = append(params.Currencies, string(p.amount.Currency()))
+		params.BalancesAfter = append(params.BalancesAfter, balance.Minor())
+		params.AccountVersions = append(params.AccountVersions, account.version)
 	}
 	if err := r.q.InsertPostings(ctx, params); err != nil {
 		return fmt.Errorf("insert postings: %w", err)
