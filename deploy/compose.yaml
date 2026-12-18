@@ -1,0 +1,44 @@
+name: digital-wallet-api
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: wallet
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wallet"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ${WALLET_IMAGE:-digital-wallet-api:local}
+    command: ["migrate"]
+    environment:
+      WALLET_ENV: local
+      WALLET_DB_MIGRATE_URL: postgres://wallet_owner:wallet_owner@postgres:5432/wallet?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  wallet:
+    image: ${WALLET_IMAGE:-digital-wallet-api:local}
+    command: ["serve"]
+    environment:
+      WALLET_ENV: local
+      WALLET_DB_URL: postgres://wallet_app:wallet_app@postgres:5432/wallet?sslmode=disable
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
