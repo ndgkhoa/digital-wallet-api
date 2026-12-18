@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -109,6 +110,15 @@ func TestMigrate_ConcurrentInstancesApplyEachMigrationOnce(t *testing.T) {
 	files, err := fs.Glob(migrations.FS, "*.sql")
 	require.NoError(t, err)
 	require.Len(t, files, applied)
+}
+
+func TestNewSchemaCheck_RejectsUnversionedMigration(t *testing.T) {
+	t.Parallel()
+	migrations := fstest.MapFS{"create_ledger.sql": {Data: []byte("SELECT 1;")}}
+
+	_, err := postgres.NewSchemaCheck(nil, migrations)
+
+	require.ErrorContains(t, err, "migration create_ledger.sql")
 }
 
 func TestSchemaCheck(t *testing.T) {
