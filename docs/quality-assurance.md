@@ -1,0 +1,101 @@
+# Quality assurance
+
+Quality assurance (QA) is the process that stops defects from being made. Quality control (QC) is the checking that finds the ones that got through. Both apply from the first commit.
+
+## QA: how work is done
+
+### Definition of ready
+A task starts only when:
+- [ ] The behaviour is written as examples, including what happens on retry, timeout and concurrent use.
+- [ ] Affected money flows are drawn as journal entries (which accounts, which direction, which state).
+- [ ] The API or proto change is sketched, with error codes.
+- [ ] Open questions are answered or listed in the plan.
+
+### Definition of done
+A change is done only when:
+- [ ] It follows [code standards](code-standards.md) and passes [the review checklist](code-review-checklist.md).
+- [ ] Tests exist at the right level (see the test strategy below) and fail without the change.
+- [ ] `make check` is green locally and every CI job is green.
+- [ ] `openapi.yaml`, protos, Bruno, README, `docs/` and `.env.example` are updated in the same pull request.
+- [ ] Metrics, logs and alerts cover the new failure modes.
+- [ ] The commit history is clean: conventional, scoped, one change per commit.
+
+### Test strategy
+
+| Level | Scope | Tools | Runs |
+|---|---|---|---|
+| Unit | Pure functions: money maths, fee rules, state machines, parsers | testing, testify | Every commit |
+| Property | Ledger invariants under random operations | rapid | Every commit |
+| Integration | One domain against real Postgres and Redis | testcontainers | Every pull request |
+| Contract | HTTP and gRPC against the spec: every status code in the spec is reached | Bruno, buf, kin-openapi response validation | Every pull request |
+| End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection, Go e2e tests | Every pull request |
+| Concurrency | Many goroutines on one account; the invariant checker after | go test -race | Every pull request |
+| Fault | Kill the process during transfers, bank timeouts, duplicate callbacks, database restart | Go chaos tests, Toxiproxy | Nightly and before release |
+| Load | Throughput and latency targets, hot accounts | k6 | Before release |
+| Fuzz | Settlement file parser, request decoding | go test -fuzz | Nightly |
+
+Coverage is reported to Codecov. Targets: 80% overall, 90% for `ledger`, `transfer`, `hold` and `funding`. A coverage number never replaces the invariant tests.
+
+### Automated gates
+
+Pull requests cannot merge until all of these pass:
+
+| Gate | Checks |
+|---|---|
+| `commits` | Every commit message and the PR title (commitlint) |
+| `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff |
+| `lint-contracts` | vacuum on OpenAPI, `oasdiff breaking` and `buf breaking` against `main`, `buf lint` |
+| `lint-sql` | squawk on new migrations, `sqlc vet`, `sqlc diff` |
+| `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
+| `test` | Unit, property and integration tests with `-race`, coverage upload |
+| `e2e` | Compose stack, migrations from empty, Bruno collection, Go e2e tests |
+| `security` | govulncheck, gitleaks, trivy filesystem scan |
+| `build` | Docker image builds for amd64 and arm64; trivy image scan, no high or critical findings |
+
+Local hooks (lefthook) run formatting, the fast linters and commitlint before each commit, so CI rarely fails on style.
+
+## QC: checking the product
+
+### Money scenarios
+Run by the e2e suite on every pull request. Each row ends with the invariant checker: every entry balances, every wallet balance equals the sum of its postings, and the bank simulator's totals match our settlement accounts.
+
+| # | Scenario | Expected |
+|---|---|---|
+| 1 | Transfer with enough balance | Both balances change by the amount; fee to the fee account |
+| 2 | Transfer more than the available balance | 422 `insufficient_funds`, nothing posted |
+| 3 | Same request twice with the same key | One transfer, same response twice |
+| 4 | Same key with a different amount | 422 `idempotency_key_reused` |
+| 5 | 200 concurrent transfers out of one wallet | Exactly the affordable ones succeed; no negative balance |
+| 6 | Two users transfer to each other at the same time, many times | No deadlock errors reach the client |
+| 7 | Monthly limit reached | 422 `limit_exceeded` at the right total |
+| 8 | Deposit, bank confirms | Balance rises once |
+| 9 | Deposit, bank callback arrives twice | Balance rises once |
+| 10 | Withdrawal, bank times out | Stays `pending`; status check later settles it |
+| 11 | Withdrawal, bank rejects after the hold | Hold released, balance restored |
+| 12 | Hold, partial capture, release the rest | Captured amount moves; the rest returns |
+| 13 | Hold expires | Released by the worker; event sent |
+| 14 | Refund more than was captured | 422, nothing posted |
+| 15 | Process killed during a transfer | After restart: either fully posted or not at all |
+| 16 | Settlement file with a missing, an extra and a wrong amount | Three breaks, each with a reason |
+| 17 | Wrong PIN five times | PIN locked; audit record written |
+| 18 | User A reads user B's wallet | 404 |
+
+### Release checklist
+Before merging the release pull request:
+- [ ] All gates green on `develop`, including nightly fault and fuzz runs from the last 24 hours.
+- [ ] k6 run on the release candidate meets the latency objectives in `docs/service-level-objectives.md` and the numbers are added to the release notes.
+- [ ] Upgrade test: start the previous release with data, run the new migrations, run the new image beside the old one, then the Bruno collection. Nothing fails.
+- [ ] Backup and restore: dump, restore into an empty database, the invariant checker passes.
+- [ ] trivy finds no high or critical issue in the image; govulncheck is clean.
+- [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
+- [ ] README, runbook and `.env.example` match the release.
+- [ ] The personal-data table in `docs/security-and-data-protection.md` matches the schema, and its check against Decree 356/2025 is recorded in an ADR.
+
+After the release workflow:
+- [ ] The tag, GitHub release, image and signature exist; `cosign verify` passes for the published digest.
+- [ ] `docker compose up` with the published image passes the Bruno smoke folder.
+
+### Defects
+- Every bug gets a failing test before the fix.
+- Money bugs and security bugs get a write-up in `docs/incidents/` from [the template](templates/incident-report.md): what happened, why tests missed it, what now prevents it.
+- A bug in a released version is fixed on `develop` and released as a patch; there is no hot-fixing of tags.

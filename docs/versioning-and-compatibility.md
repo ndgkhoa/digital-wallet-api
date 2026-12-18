@@ -1,0 +1,27 @@
+# Versioning and compatibility
+
+The service is versioned with [Semantic Versioning](https://semver.org/). release-please reads the commit types and proposes the next version; before `1.0.0`, a breaking change raises the minor number.
+
+## What each number means
+
+| Bump | When |
+|---|---|
+| Major | A breaking change to anything others depend on: the HTTP API (`/v1` → `/v2`), the gRPC package (`wallet.v1` → `wallet.v2`), webhook payloads, environment variables removed or renamed, a migration that needs downtime |
+| Minor | A new endpoint, field, event, error code or configuration with a safe default |
+| Patch | Fixes and internal changes with no visible contract change |
+
+## Contracts
+- **Additive changes only** within a version: new optional request fields, new response fields, new endpoints, new enum values. Clients must ignore unknown fields and handle unknown enum values; the API guide says so.
+- **Breaking** includes: removing or renaming a field, making an optional field required, changing a type or format, changing the meaning of a status code or error code.
+- `buf breaking` checks the protos against `main`; an OpenAPI diff check (`oasdiff breaking`) does the same for `openapi.yaml`. Both run in CI.
+- Webhook events carry `type` and `version`; a breaking payload change adds a new version and sends both during the deprecation period.
+
+## Deprecation
+- Mark it in the contract (`deprecated: true` in OpenAPI, `deprecated = true` in proto) and in the changelog.
+- Responses of a deprecated endpoint carry the `Deprecation` header ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) and `Sunset` ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)).
+- Keep it working for at least 90 days and two minor releases, then remove it in the next major version.
+
+## Database and rolling upgrades
+- Version N and N+1 of the app run against the same schema during a rolling upgrade. Migrations follow expand, migrate, contract over separate releases (see the SQL rules in [code standards](code-standards.md)).
+- Migrations are forward-only. A rollback means deploying the previous image, which must still work with the new schema.
+- The upgrade test in the [release checklist](quality-assurance.md#release-checklist) runs the previous release beside the new one on the new schema before every release.
