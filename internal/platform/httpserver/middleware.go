@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -63,6 +64,9 @@ func Recover(logger *slog.Logger) gin.HandlerFunc {
 			recovered := recover()
 			if recovered == nil {
 				return
+			}
+			if err, ok := recovered.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+				panic(recovered)
 			}
 			logger.ErrorContext(c.Request.Context(), "panic recovered",
 				slog.String(logkey.Error, fmt.Sprint(recovered)),
@@ -130,7 +134,16 @@ func NewMetrics(registerer prometheus.Registerer) *Metrics {
 	return m
 }
 
+// knownMethods bounds the method label; anything else is counted as _OTHER, as OpenTelemetry does.
+var knownMethods = map[string]bool{
+	http.MethodGet: true, http.MethodHead: true, http.MethodPost: true, http.MethodPut: true, http.MethodPatch: true,
+	http.MethodDelete: true, http.MethodConnect: true, http.MethodOptions: true, http.MethodTrace: true,
+}
+
 func (m *Metrics) observe(method, route string, status int, elapsed time.Duration) {
+	if !knownMethods[method] {
+		method = "_OTHER"
+	}
 	code := strconv.Itoa(status)
 	m.requests.WithLabelValues(method, route, code).Inc()
 	m.duration.WithLabelValues(method, route, code).Observe(elapsed.Seconds())

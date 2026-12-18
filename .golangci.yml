@@ -136,7 +136,7 @@ linters:
   exclusions:
     generated: strict
     rules:
-      - path: internal/platform/
+      - path: internal/platform/(clock|httpserver)/
         linters: [forbidigo]
         text: time\.Now
       - path: cmd/

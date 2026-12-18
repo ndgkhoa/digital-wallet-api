@@ -33,23 +33,23 @@ func TestRequestID(t *testing.T) {
 		{name: "id with other characters is replaced", incoming: "abc<script>"},
 		{name: "id longer than 64 characters is replaced", incoming: strings.Repeat("a", 65)},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var seen string
 			router := newRouter(RequestID())
 			router.GET("/", func(c *gin.Context) { seen = telemetry.RequestID(c.Request.Context()) })
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-			if test.incoming != "" {
-				request.Header.Set(RequestIDHeader, test.incoming)
+			if tt.incoming != "" {
+				request.Header.Set(RequestIDHeader, tt.incoming)
 			}
 
 			response := serve(router, request)
 
 			got := response.Header().Get(RequestIDHeader)
 			require.Equal(t, got, seen)
-			if test.keep {
-				require.Equal(t, test.incoming, got)
+			if tt.keep {
+				require.Equal(t, tt.incoming, got)
 			} else {
 				require.Regexp(t, `^[0-9a-f-]{36}$`, got)
 			}
@@ -139,6 +139,26 @@ func TestRequestLog_ClientErrorIsInfo(t *testing.T) {
 	line := decodeLines(t, &logs)[0]
 	require.Equal(t, "INFO", line[slog.LevelKey])
 	require.Equal(t, unmatchedRoute, line[logkey.HTTPRoute])
+}
+
+func TestRecover_LetsAbortHandlerThrough(t *testing.T) {
+	t.Parallel()
+	router := newRouter(Recover(slog.New(slog.DiscardHandler)))
+	router.GET("/", func(*gin.Context) { panic(http.ErrAbortHandler) })
+
+	require.PanicsWithValue(t, http.ErrAbortHandler, func() {
+		serve(router, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+	})
+}
+
+func TestRequestLog_UnknownMethodIsOther(t *testing.T) {
+	t.Parallel()
+	metrics := NewMetrics(prometheus.NewRegistry())
+	router := newRouter(RequestLog(slog.New(slog.DiscardHandler), metrics))
+
+	serve(router, httptest.NewRequestWithContext(t.Context(), "BREW", "/", nil))
+
+	require.InDelta(t, 1, testutil.ToFloat64(metrics.requests.WithLabelValues("_OTHER", unmatchedRoute, "404")), 0)
 }
 
 func newRouter(middleware ...gin.HandlerFunc) *gin.Engine {
