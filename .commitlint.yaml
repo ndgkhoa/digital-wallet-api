@@ -21,7 +21,7 @@ settings:
   type-enum:
     argument: [feat, fix, perf, refactor, test, docs, build, ci, chore, revert]
   scope-enum:
-    argument: [ledger, identity, transfer, funding, hold, reconcile, audit, webhook, api, grpc, platform, app, cli, banksim, db, test, bruno, docker, release, deps]
+    argument: [money, ledger, identity, transfer, funding, hold, reconcile, audit, webhook, api, grpc, platform, app, cli, banksim, db, test, bruno, docker, release, deps]
     flags:
       allow-empty: true
   description-empty: {}
