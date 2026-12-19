@@ -1,0 +1,43 @@
+-- name: InsertUser :one
+INSERT INTO users (phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
+VALUES (@phone_number, @full_name, @password_hash, @role, @privacy_policy_version, @consented_at)
+RETURNING id, created_at;
+
+-- name: InsertWallet :one
+INSERT INTO wallets (user_id, account_id, currency)
+VALUES (@user_id, @account_id, @currency)
+RETURNING id;
+
+-- name: GetCredentials :one
+SELECT id, password_hash, role
+FROM users
+WHERE phone_number = @phone_number AND status = 'active';
+
+-- name: GetProfile :one
+SELECT u.id, u.phone_number, u.full_name, u.role, u.status, u.created_at, w.id AS wallet_id
+FROM users u
+JOIN wallets w ON w.user_id = u.id AND w.currency = 'VND'
+WHERE u.id = @id;
+
+-- name: InsertSession :exec
+INSERT INTO sessions (id, user_id, expires_at)
+VALUES (@id, @user_id, @expires_at);
+
+-- name: InsertRefreshToken :exec
+INSERT INTO refresh_tokens (session_id, token_hash)
+VALUES (@session_id, @token_hash);
+
+-- name: LockRefreshToken :one
+SELECT rt.id, rt.used_at, s.id AS session_id, s.user_id, s.expires_at, s.revoked_at, u.role
+FROM refresh_tokens rt
+JOIN sessions s ON s.id = rt.session_id
+JOIN users u ON u.id = s.user_id
+WHERE rt.token_hash = @token_hash
+FOR UPDATE OF s, rt;
+
+-- name: MarkRefreshTokenUsed :exec
+UPDATE refresh_tokens SET used_at = @used_at WHERE id = @id;
+
+-- name: RevokeSession :exec
+UPDATE sessions SET revoked_at = @revoked_at, revoke_reason = @revoke_reason
+WHERE id = @id AND revoked_at IS NULL;
