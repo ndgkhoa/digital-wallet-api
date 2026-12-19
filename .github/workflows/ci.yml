@@ -145,6 +145,8 @@ jobs:
           cache: npm
       - name: Start the stack from an empty database
         run: make up
+      - name: Seed sample users
+        run: make seed
       - name: Run the Bruno collection
         run: |
           npm ci --no-audit --no-fund

@@ -26,7 +26,7 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand())
+	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand(), newSeedCommand())
 	return root
 }
 
@@ -56,6 +56,21 @@ func newMigrateCommand() *cobra.Command {
 				return err
 			}
 			return app.Migrate(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
+		},
+	}
+}
+
+func newSeedCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "seed",
+		Short: "Create sample customers and one user per staff role, in local and test only",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := app.LoadConfig()
+			if err != nil {
+				return err
+			}
+			return app.Seed(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
 		},
 	}
 }

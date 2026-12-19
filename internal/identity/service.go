@@ -52,10 +52,18 @@ func NewService(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool()), decoy: decoy}, nil
 }
 
-// Register creates the user and their VND wallet, a liability account in the ledger.
+// Register creates a customer and their VND wallet, a liability account in the ledger.
 func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, error) {
+	return s.CreateUser(ctx, cmd, RoleCustomer)
+}
+
+// CreateUser is Register with any role; only the seed command and future staff tooling call it.
+func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role) (Profile, error) {
 	if err := cmd.Validate(); err != nil {
 		return Profile{}, err
+	}
+	if !role.Valid() {
+		return Profile{}, fmt.Errorf("%w: role %q", ErrInvalidRegistration, role)
 	}
 	if cmd.PrivacyPolicyVersion != s.cfg.PrivacyPolicyVersion {
 		return Profile{}, ErrPrivacyPolicyOutdated
@@ -73,7 +81,7 @@ func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, e
 			phoneNumber:          phone,
 			fullName:             cmd.FullName,
 			passwordHash:         hash,
-			role:                 RoleCustomer,
+			role:                 role,
 			privacyPolicyVersion: cmd.PrivacyPolicyVersion,
 			consentedAt:          s.deps.Clock.Now(),
 		})

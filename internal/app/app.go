@@ -70,14 +70,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 	defer func() { err = errors.Join(err, shutdownTracing(context.WithoutCancel(ctx))) }()
 
-	db, err := postgres.Connect(ctx, postgres.Config{
-		URL:                    cfg.DB.URL,
-		MaxConns:               cfg.DB.MaxConns,
-		ConnectTimeout:         cfg.DB.ConnectTimeout,
-		StatementTimeout:       cfg.DB.StatementTimeout,
-		LockTimeout:            cfg.DB.LockTimeout,
-		IdleInTxSessionTimeout: cfg.DB.IdleInTxSessionTimeout,
-	})
+	db, err := connect(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -99,6 +92,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 			Logger:       logger,
 			Metrics:      httpserver.NewMetrics(registry),
 			Identity:     deps.identity,
+			Ledger:       deps.ledger,
 			AccessTokens: deps.accessTokens,
 			Limiter:      deps.limiter,
 		},

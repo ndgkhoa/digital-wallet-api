@@ -22,6 +22,7 @@ type domain struct {
 	limiter      *ratelimit.Limiter
 	accessTokens *identity.AccessTokens
 	identity     *identity.Service
+	ledger       *ledger.Service
 }
 
 func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer) (*domain, error) {
@@ -54,7 +55,7 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
-	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
+	d.ledger, err = ledger.NewService(ledger.Deps{DB: db})
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
@@ -64,7 +65,7 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	}
 	d.identity, err = identity.NewService(ctx,
 		identity.Config{PrivacyPolicyVersion: cfg.PrivacyPolicy, SessionTTL: cfg.Auth.SessionTTL},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, AccessTokens: d.accessTokens, Clock: d.clock},
+		identity.Deps{DB: db, Ledger: d.ledger, Hasher: hasher, AccessTokens: d.accessTokens, Clock: d.clock},
 	)
 	if err != nil {
 		return nil, d.closeAfter(err)
