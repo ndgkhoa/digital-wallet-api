@@ -41,3 +41,23 @@ UPDATE refresh_tokens SET used_at = @used_at WHERE id = @id;
 -- name: RevokeSession :exec
 UPDATE sessions SET revoked_at = @revoked_at, revoke_reason = @revoke_reason
 WHERE id = @id AND revoked_at IS NULL;
+
+-- name: GetPasswordHash :one
+SELECT password_hash FROM users WHERE id = @id AND status = 'active';
+
+-- name: UpsertPIN :exec
+INSERT INTO transaction_pins (user_id, pin_hash)
+VALUES (@user_id, @pin_hash)
+ON CONFLICT (user_id) DO UPDATE
+SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now();
+
+-- name: LockPIN :one
+SELECT pin_hash, failed_attempts, locked_until
+FROM transaction_pins
+WHERE user_id = @user_id
+FOR UPDATE;
+
+-- name: SavePINAttempts :exec
+UPDATE transaction_pins
+SET failed_attempts = @failed_attempts, locked_until = @locked_until, updated_at = now()
+WHERE user_id = @user_id;

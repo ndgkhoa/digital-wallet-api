@@ -31,6 +31,17 @@ func (q *Queries) GetCredentials(ctx context.Context, phoneNumber *string) (GetC
 	return i, err
 }
 
+const getPasswordHash = `-- name: GetPasswordHash :one
+SELECT password_hash FROM users WHERE id = $1 AND status = 'active'
+`
+
+func (q *Queries) GetPasswordHash(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getPasswordHash, id)
+	var password_hash string
+	err := row.Scan(&password_hash)
+	return password_hash, err
+}
+
 const getProfile = `-- name: GetProfile :one
 SELECT u.id, u.phone_number, u.full_name, u.role, u.status, u.created_at, w.id AS wallet_id
 FROM users u
@@ -142,6 +153,26 @@ func (q *Queries) InsertWallet(ctx context.Context, arg InsertWalletParams) (uui
 	return id, err
 }
 
+const lockPIN = `-- name: LockPIN :one
+SELECT pin_hash, failed_attempts, locked_until
+FROM transaction_pins
+WHERE user_id = $1
+FOR UPDATE
+`
+
+type LockPINRow struct {
+	PinHash        string
+	FailedAttempts int64
+	LockedUntil    *time.Time
+}
+
+func (q *Queries) LockPIN(ctx context.Context, userID uuid.UUID) (LockPINRow, error) {
+	row := q.db.QueryRow(ctx, lockPIN, userID)
+	var i LockPINRow
+	err := row.Scan(&i.PinHash, &i.FailedAttempts, &i.LockedUntil)
+	return i, err
+}
+
 const lockRefreshToken = `-- name: LockRefreshToken :one
 SELECT rt.id, rt.used_at, s.id AS session_id, s.user_id, s.expires_at, s.revoked_at, u.role
 FROM refresh_tokens rt
@@ -198,5 +229,34 @@ type RevokeSessionParams struct {
 
 func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) error {
 	_, err := q.db.Exec(ctx, revokeSession, arg.RevokedAt, arg.RevokeReason, arg.ID)
+	return err
+}
+
+const savePINAttempts = `-- name: SavePINAttempts :exec
+UPDATE transaction_pins
+SET failed_attempts = $1, locked_until = $2, updated_at = now()
+WHERE user_id = $3
+`
+
+type SavePINAttemptsParams struct {
+	FailedAttempts int64
+	LockedUntil    *time.Time
+	UserID         uuid.UUID
+}
+
+func (q *Queries) SavePINAttempts(ctx context.Context, arg SavePINAttemptsParams) error {
+	_, err := q.db.Exec(ctx, savePINAttempts, arg.FailedAttempts, arg.LockedUntil, arg.UserID)
+	return err
+}
+
+const upsertPIN = `-- name: UpsertPIN :exec
+INSERT INTO transaction_pins (user_id, pin_hash)
+VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE
+SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now()
+`
+
+func (q *Queries) UpsertPIN(ctx context.Context, userID uuid.UUID, pinHash string) error {
+	_, err := q.db.Exec(ctx, upsertPIN, userID, pinHash)
 	return err
 }
