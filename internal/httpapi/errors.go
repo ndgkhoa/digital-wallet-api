@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 )
 
@@ -34,6 +35,8 @@ var domainErrors = []struct {
 	{identity.ErrInvalidPhoneNumber, httpserver.CodeValidationFailed, "The phone number is not a Vietnamese mobile number.", nil},
 	{identity.ErrInvalidRegistration, httpserver.CodeValidationFailed, "", nil},
 	{identity.ErrPasswordIncorrect, codePasswordIncorrect, "The password is wrong.", nil},
+	{ledger.ErrAccountNotFound, httpserver.CodeNotFound, "", nil},
+	{errInvalidCursor, httpserver.CodeValidationFailed, "The cursor is not one this API returned.", []httpserver.FieldError{{Field: "query.cursor", Code: "invalid"}}},
 	{identity.ErrBalanceNotZero, codeBalanceNotZero, "Withdraw or transfer the remaining balance before closing the account.", nil},
 	{identity.ErrInvalidPIN, httpserver.CodeValidationFailed, "The PIN must be 6 digits.", []httpserver.FieldError{{Field: "pin", Code: "pattern"}}},
 	{identity.ErrPINTooSimple, httpserver.CodeValidationFailed, "The PIN must not repeat or count through digits.", []httpserver.FieldError{{Field: "pin", Code: "too_simple"}}},
