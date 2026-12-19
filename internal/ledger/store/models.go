@@ -40,3 +40,43 @@ type Posting struct {
 	AccountVersion int64
 	CreatedAt      time.Time
 }
+
+type RefreshToken struct {
+	ID        uuid.UUID
+	SessionID uuid.UUID
+	TokenHash []byte
+	UsedAt    *time.Time
+	CreatedAt time.Time
+}
+
+type Session struct {
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	ExpiresAt    time.Time
+	RevokedAt    *time.Time
+	RevokeReason *string
+	CreatedAt    time.Time
+}
+
+type User struct {
+	ID                   uuid.UUID
+	PhoneNumber          *string
+	FullName             string
+	PasswordHash         string
+	Role                 string
+	Status               string
+	PrivacyPolicyVersion string
+	ConsentedAt          time.Time
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type Wallet struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	AccountID uuid.UUID
+	Currency  string
+	Status    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
