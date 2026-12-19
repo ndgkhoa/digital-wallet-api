@@ -12,6 +12,42 @@ import (
 	"github.com/google/uuid"
 )
 
+const closeUser = `-- name: CloseUser :exec
+UPDATE users
+SET phone_number = NULL, full_name = 'Closed user', password_hash = '!', status = 'closed', updated_at = now()
+WHERE id = $1
+`
+
+func (q *Queries) CloseUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, closeUser, id)
+	return err
+}
+
+const closeWallet = `-- name: CloseWallet :exec
+UPDATE wallets SET status = 'closed', updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) CloseWallet(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, closeWallet, id)
+	return err
+}
+
+const getConsent = `-- name: GetConsent :one
+SELECT privacy_policy_version, consented_at FROM users WHERE id = $1
+`
+
+type GetConsentRow struct {
+	PrivacyPolicyVersion string
+	ConsentedAt          time.Time
+}
+
+func (q *Queries) GetConsent(ctx context.Context, id uuid.UUID) (GetConsentRow, error) {
+	row := q.db.QueryRow(ctx, getConsent, id)
+	var i GetConsentRow
+	err := row.Scan(&i.PrivacyPolicyVersion, &i.ConsentedAt)
+	return i, err
+}
+
 const getCredentials = `-- name: GetCredentials :one
 SELECT id, password_hash, role
 FROM users
@@ -70,6 +106,31 @@ func (q *Queries) GetProfile(ctx context.Context, id uuid.UUID) (GetProfileRow, 
 		&i.Status,
 		&i.CreatedAt,
 		&i.WalletID,
+	)
+	return i, err
+}
+
+const getWallet = `-- name: GetWallet :one
+SELECT id, account_id, currency, status, created_at FROM wallets WHERE user_id = $1 AND currency = 'VND'
+`
+
+type GetWalletRow struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	Currency  string
+	Status    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) GetWallet(ctx context.Context, userID uuid.UUID) (GetWalletRow, error) {
+	row := q.db.QueryRow(ctx, getWallet, userID)
+	var i GetWalletRow
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Currency,
+		&i.Status,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -153,6 +214,48 @@ func (q *Queries) InsertWallet(ctx context.Context, arg InsertWalletParams) (uui
 	return id, err
 }
 
+const listSessions = `-- name: ListSessions :many
+SELECT id, created_at, expires_at, revoked_at, revoke_reason
+FROM sessions
+WHERE user_id = $1
+ORDER BY id DESC
+LIMIT 1000
+`
+
+type ListSessionsRow struct {
+	ID           uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	RevokedAt    *time.Time
+	RevokeReason *string
+}
+
+func (q *Queries) ListSessions(ctx context.Context, userID uuid.UUID) ([]ListSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listSessions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionsRow{}
+	for rows.Next() {
+		var i ListSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.RevokeReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPIN = `-- name: LockPIN :one
 SELECT pin_hash, failed_attempts, locked_until
 FROM transaction_pins
@@ -207,6 +310,22 @@ func (q *Queries) LockRefreshToken(ctx context.Context, tokenHash []byte) (LockR
 	return i, err
 }
 
+const lockWallet = `-- name: LockWallet :one
+SELECT id, account_id FROM wallets WHERE user_id = $1 AND currency = 'VND' FOR UPDATE
+`
+
+type LockWalletRow struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) LockWallet(ctx context.Context, userID uuid.UUID) (LockWalletRow, error) {
+	row := q.db.QueryRow(ctx, lockWallet, userID)
+	var i LockWalletRow
+	err := row.Scan(&i.ID, &i.AccountID)
+	return i, err
+}
+
 const markRefreshTokenUsed = `-- name: MarkRefreshTokenUsed :exec
 UPDATE refresh_tokens SET used_at = $1 WHERE id = $2
 `
@@ -229,6 +348,16 @@ type RevokeSessionParams struct {
 
 func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) error {
 	_, err := q.db.Exec(ctx, revokeSession, arg.RevokedAt, arg.RevokeReason, arg.ID)
+	return err
+}
+
+const revokeUserSessions = `-- name: RevokeUserSessions :exec
+UPDATE sessions SET revoked_at = $1, revoke_reason = 'account_closed'
+WHERE user_id = $2 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeUserSessions(ctx context.Context, revokedAt *time.Time, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeUserSessions, revokedAt, userID)
 	return err
 }
 

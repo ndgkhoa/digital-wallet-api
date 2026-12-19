@@ -219,3 +219,63 @@ func (r *repository) SavePINAttempts(ctx context.Context, userID uuid.UUID, fail
 	}
 	return nil
 }
+
+func (r *repository) Consent(ctx context.Context, userID uuid.UUID) (string, time.Time, error) {
+	row, err := r.q.GetConsent(ctx, userID)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("get consent: %w", err)
+	}
+	return row.PrivacyPolicyVersion, row.ConsentedAt.UTC(), nil
+}
+
+func (r *repository) Wallet(ctx context.Context, userID uuid.UUID) (ExportedWallet, error) {
+	row, err := r.q.GetWallet(ctx, userID)
+	if err != nil {
+		return ExportedWallet{}, fmt.Errorf("get wallet: %w", err)
+	}
+	return ExportedWallet{ID: row.ID, Currency: row.Currency, Status: row.Status, CreatedAt: row.CreatedAt.UTC()}, nil
+}
+
+func (r *repository) Sessions(ctx context.Context, userID uuid.UUID) ([]ExportedSession, error) {
+	rows, err := r.q.ListSessions(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	sessions := make([]ExportedSession, len(rows))
+	for i, row := range rows {
+		sessions[i] = ExportedSession{ID: row.ID, CreatedAt: row.CreatedAt.UTC(), ExpiresAt: row.ExpiresAt.UTC()}
+		if row.RevokedAt != nil {
+			revokedAt := row.RevokedAt.UTC()
+			sessions[i].RevokedAt = &revokedAt
+		}
+		if row.RevokeReason != nil {
+			sessions[i].RevokeReason = *row.RevokeReason
+		}
+	}
+	return sessions, nil
+}
+
+func (r *repository) LockWallet(ctx context.Context, userID uuid.UUID) (walletID, accountID uuid.UUID, err error) {
+	row, err := r.q.LockWallet(ctx, userID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("lock wallet: %w", err)
+	}
+	return row.ID, row.AccountID, nil
+}
+
+func (r *repository) CloseUser(ctx context.Context, userID, walletID uuid.UUID) error {
+	if err := r.q.CloseUser(ctx, userID); err != nil {
+		return fmt.Errorf("pseudonymise user: %w", err)
+	}
+	if err := r.q.CloseWallet(ctx, walletID); err != nil {
+		return fmt.Errorf("close wallet: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	if err := r.q.RevokeUserSessions(ctx, &at, userID); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	return nil
+}

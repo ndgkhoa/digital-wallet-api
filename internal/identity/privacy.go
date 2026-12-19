@@ -1,0 +1,105 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrBalanceNotZero = errors.New("wallet balance must be zero to close the account")
+
+// Export is every piece of personal data held about a user, for the right of access.
+type Export struct {
+	Profile              Profile
+	PrivacyPolicyVersion string
+	ConsentedAt          time.Time
+	Wallet               ExportedWallet
+	Sessions             []ExportedSession
+}
+
+type ExportedWallet struct {
+	ID        uuid.UUID
+	Currency  string
+	Status    string
+	CreatedAt time.Time
+}
+
+type ExportedSession struct {
+	ID           uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	RevokedAt    *time.Time
+	RevokeReason string
+}
+
+type CloseCommand struct {
+	Password string
+}
+
+func (s *Service) Export(ctx context.Context, actor Actor) (Export, error) {
+	var export Export
+	err := s.deps.DB.InSnapshot(ctx, func(tx pgx.Tx) error {
+		repo := s.repo.WithTx(tx)
+		var err error
+		if export.Profile, err = repo.Profile(ctx, actor.UserID); err != nil {
+			return err
+		}
+		if export.PrivacyPolicyVersion, export.ConsentedAt, err = repo.Consent(ctx, actor.UserID); err != nil {
+			return err
+		}
+		if export.Wallet, err = repo.Wallet(ctx, actor.UserID); err != nil {
+			return err
+		}
+		export.Sessions, err = repo.Sessions(ctx, actor.UserID)
+		return err
+	})
+	if err != nil {
+		return Export{}, fmt.Errorf("export user data: %w", err)
+	}
+	return export, nil
+}
+
+// Close pseudonymises the profile and ends every session; the ledger keeps only IDs, as accounting law requires.
+func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) error {
+	hash, err := s.repo.PasswordHash(ctx, actor.UserID)
+	if err != nil {
+		return err
+	}
+	ok, err := s.deps.Hasher.Verify(ctx, cmd.Password, hash)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrPasswordIncorrect
+	}
+	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		repo := s.repo.WithTx(tx)
+		walletID, accountID, err := repo.LockWallet(ctx, actor.UserID)
+		if err != nil {
+			return err
+		}
+		account, err := s.deps.Ledger.LockAccount(ctx, tx, accountID)
+		if err != nil {
+			return err
+		}
+		balance, err := account.Balance()
+		if err != nil {
+			return err
+		}
+		if !balance.IsZero() {
+			return ErrBalanceNotZero
+		}
+		if err := repo.CloseUser(ctx, actor.UserID, walletID); err != nil {
+			return err
+		}
+		return repo.RevokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now())
+	})
+	if err != nil {
+		return fmt.Errorf("close account: %w", err)
+	}
+	return nil
+}

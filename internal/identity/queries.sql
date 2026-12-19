@@ -61,3 +61,31 @@ FOR UPDATE;
 UPDATE transaction_pins
 SET failed_attempts = @failed_attempts, locked_until = @locked_until, updated_at = now()
 WHERE user_id = @user_id;
+
+-- name: GetConsent :one
+SELECT privacy_policy_version, consented_at FROM users WHERE id = @id;
+
+-- name: GetWallet :one
+SELECT id, account_id, currency, status, created_at FROM wallets WHERE user_id = @user_id AND currency = 'VND';
+
+-- name: ListSessions :many
+SELECT id, created_at, expires_at, revoked_at, revoke_reason
+FROM sessions
+WHERE user_id = @user_id
+ORDER BY id DESC
+LIMIT 1000;
+
+-- name: LockWallet :one
+SELECT id, account_id FROM wallets WHERE user_id = @user_id AND currency = 'VND' FOR UPDATE;
+
+-- name: CloseUser :exec
+UPDATE users
+SET phone_number = NULL, full_name = 'Closed user', password_hash = '!', status = 'closed', updated_at = now()
+WHERE id = @id;
+
+-- name: CloseWallet :exec
+UPDATE wallets SET status = 'closed', updated_at = now() WHERE id = @id;
+
+-- name: RevokeUserSessions :exec
+UPDATE sessions SET revoked_at = @revoked_at, revoke_reason = 'account_closed'
+WHERE user_id = @user_id AND revoked_at IS NULL;
