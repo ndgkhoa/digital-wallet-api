@@ -244,6 +244,78 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me/export:
+    get:
+      operationId: exportPersonalData
+      tags: [identity]
+      summary: Export the caller's personal data
+      description: Everything held about the caller, for the right of access under Law 91/2025/QH15.
+      x-roles: [customer, support, operator, admin]
+      responses:
+        '200':
+          description: The caller's data.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalDataExport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me/closure:
+    post:
+      operationId: closeAccount
+      tags: [identity]
+      summary: Close the caller's account
+      description: |-
+        Needs the password and an empty wallet. The profile is pseudonymised and every session ends;
+        the ledger keeps the user and wallet IDs for the accounting records.
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseAccountRequest'
+      responses:
+        '204':
+          description: The account is closed.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -451,6 +523,117 @@ components:
           minLength: 6
           maxLength: 6
           example: '482917'
+    CloseAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+          description: The user's password, asked again.
+          minLength: 1
+          maxLength: 128
+          example: correct horse battery
+    PersonalDataExport:
+      type: object
+      additionalProperties: false
+      required: [profile, consent, wallet, sessions]
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
+        consent:
+          $ref: '#/components/schemas/ExportedConsent'
+        wallet:
+          $ref: '#/components/schemas/ExportedWallet'
+        sessions:
+          type: array
+          maxItems: 1000
+          description: Logins, newest first, at most 1000.
+          items:
+            $ref: '#/components/schemas/ExportedSession'
+    ExportedConsent:
+      type: object
+      additionalProperties: false
+      description: The privacy policy the user accepted.
+      required: [privacy_policy_version, consented_at]
+      properties:
+        privacy_policy_version:
+          type: string
+          description: Version accepted at registration.
+          pattern: '^[A-Za-z0-9.-]+$'
+          maxLength: 32
+          example: '2026-01'
+        consented_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it was accepted.
+          example: '2026-12-19T08:00:00Z'
+    ExportedWallet:
+      type: object
+      additionalProperties: false
+      description: The user's wallet.
+      required: [id, currency, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Wallet ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        status:
+          type: string
+          enum: [active, frozen, closed]
+          description: Whether money can move.
+          example: active
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the wallet was opened.
+          example: '2026-12-19T08:00:00Z'
+    ExportedSession:
+      type: object
+      additionalProperties: false
+      description: One login.
+      required: [id, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Session ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a79
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the user logged in.
+          example: '2026-12-19T08:00:00Z'
+        expires_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the session ends.
+          example: '2027-01-18T08:00:00Z'
+        revoked_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the session was revoked, if it was.
+          example: '2026-12-20T08:00:00Z'
+        revoke_reason:
+          type: string
+          enum: [logout, refresh_reuse, account_closed]
+          description: Why it was revoked.
+          example: logout
     CreateSessionRequest:
       type: object
       additionalProperties: false

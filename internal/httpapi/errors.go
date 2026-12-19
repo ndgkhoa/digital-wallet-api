@@ -15,6 +15,7 @@ var (
 	codeInvalidCredentials    = httpserver.ErrorCode{Status: http.StatusUnauthorized, Code: "invalid_credentials", Title: "Invalid credentials"}
 	codePhoneNumberTaken      = httpserver.ErrorCode{Status: http.StatusConflict, Code: "phone_number_taken", Title: "Phone number taken"}
 	codePrivacyPolicyOutdated = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "privacy_policy_outdated", Title: "Privacy policy outdated"}
+	codeBalanceNotZero        = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "balance_not_zero", Title: "Balance not zero"}
 	codePasswordIncorrect     = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "password_incorrect", Title: "Password incorrect"}
 )
 
@@ -33,6 +34,7 @@ var domainErrors = []struct {
 	{identity.ErrInvalidPhoneNumber, httpserver.CodeValidationFailed, "The phone number is not a Vietnamese mobile number.", nil},
 	{identity.ErrInvalidRegistration, httpserver.CodeValidationFailed, "", nil},
 	{identity.ErrPasswordIncorrect, codePasswordIncorrect, "The password is wrong.", nil},
+	{identity.ErrBalanceNotZero, codeBalanceNotZero, "Withdraw or transfer the remaining balance before closing the account.", nil},
 	{identity.ErrInvalidPIN, httpserver.CodeValidationFailed, "The PIN must be 6 digits.", []httpserver.FieldError{{Field: "pin", Code: "pattern"}}},
 	{identity.ErrPINTooSimple, httpserver.CodeValidationFailed, "The PIN must not repeat or count through digits.", []httpserver.FieldError{{Field: "pin", Code: "too_simple"}}},
 	{context.DeadlineExceeded, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.", nil},
