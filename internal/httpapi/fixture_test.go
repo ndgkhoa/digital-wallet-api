@@ -22,6 +22,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
@@ -35,6 +36,8 @@ const (
 type api struct {
 	router *gin.Engine
 	tokens *identity.AccessTokens
+	ledger *ledger.Service
+	db     *postgres.DB
 	logs   *syncBuffer
 }
 
@@ -85,11 +88,11 @@ func newAPIWithRedis(t *testing.T, rdb *goredis.Client) api {
 		RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10},
 		RouterDeps{
 			Logger: logger, Metrics: httpserver.NewMetrics(registry),
-			Identity: service, AccessTokens: tokens, Limiter: limiter,
+			Identity: service, Ledger: ledgerService, AccessTokens: tokens, Limiter: limiter,
 		},
 	)
 	require.NoError(t, err)
-	return api{router: router, tokens: tokens, logs: logs}
+	return api{router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs}
 }
 
 func newTokensForTest(t *testing.T, clk *testkit.Clock) *identity.AccessTokens {
