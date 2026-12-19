@@ -22,6 +22,28 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 | Vulnerable or tampered dependencies | pinned versions, govulncheck, trivy, Dependabot, SBOM, cosign signature | CI gates |
 | Denial of service | timeouts, body and header limits, max page size, rate limits | load tests |
 
+## Authentication
+
+- Passwords are 8 to 128 characters (OWASP ASVS 5). They are hashed with argon2id at the second recommended setting of RFC 9106: 64 MiB, 3 passes, 4 lanes, 16-byte salt. The PHC string stores the setting, so raising it later keeps old hashes valid. Hashes run at most `GOMAXPROCS / 4` at a time, so a burst of logins cannot exhaust memory.
+- A login with an unknown phone number still verifies a decoy hash, so the response time does not reveal which numbers are registered. Both cases answer `invalid_credentials`.
+- Access tokens are EdDSA JWTs valid for 15 minutes, with `iss`, `aud`, `sub` (user), `sid` (session), `role`, `iat`, `nbf`, `exp` and `jti`. The parser accepts only `EdDSA` and requires issuer, audience and expiry, as RFC 8725 advises.
+- Signing keys come from `WALLET_AUTH_SIGNING_KEYS` as `key-ID:seed` pairs made by `wallet keygen`; `WALLET_AUTH_ACTIVE_KEY_ID` picks the one that signs. To rotate, add the new key, make it active, and remove the old one after 15 minutes. Staging and production refuse the all-zero local key.
+- A session lasts 30 days from login. Each refresh returns a new refresh token and marks the old one used; presenting a used one revokes the session, and every other refresh token of it stops working. Refresh tokens are 256 random bits, stored as SHA-256 digests.
+- Logout revokes the session, so its refresh token stops working. Its access token stays valid until it expires, at most 15 minutes; this is the price of not reading the database on every request.
+- Each operation in `api/openapi.yaml` declares its security and its allowed roles in `x-roles`. The request validator enforces both, so an operation cannot be added without them; a test walks the document and calls every secured operation without a valid token.
+
+## Rate limits
+
+Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a 429 adds `Retry-After`.
+
+| Rule | Key | Limit | Redis down |
+|---|---|---|---|
+| `ip` | client IP | 600 a minute, every request | let through, counted in `wallet_ratelimit_bypassed_total` |
+| `register-ip` | client IP | 20 an hour | let through |
+| `login-ip` | client IP | 20 a minute | 503 |
+| `login-phone` | phone number | 5 in 15 minutes | 503 |
+| `refresh-ip` | client IP | 60 a minute | 503 |
+
 ## Database roles
 
 | Role | Used by | Rights |
