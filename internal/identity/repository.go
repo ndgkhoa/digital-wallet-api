@@ -1,0 +1,170 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity/store"
+	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+)
+
+const (
+	uniqueViolation     = "23505"
+	phoneNumberKey      = "users_phone_number_key"
+	revokedOnLogout     = "logout"
+	revokedOnTokenReuse = "refresh_reuse"
+)
+
+type repository struct {
+	q *store.Queries
+}
+
+type credentials struct {
+	userID       uuid.UUID
+	passwordHash string
+	role         Role
+}
+
+type refreshTokenState struct {
+	id        uuid.UUID
+	used      bool
+	sessionID uuid.UUID
+	userID    uuid.UUID
+	role      Role
+	expiresAt time.Time
+	revoked   bool
+}
+
+type newUser struct {
+	phoneNumber          PhoneNumber
+	fullName             string
+	passwordHash         string
+	role                 Role
+	privacyPolicyVersion string
+	consentedAt          time.Time
+}
+
+func newRepository(db store.DBTX) *repository {
+	return &repository{q: store.New(db)}
+}
+
+func (r *repository) WithTx(tx pgx.Tx) *repository {
+	return &repository{q: r.q.WithTx(tx)}
+}
+
+func (r *repository) InsertUser(ctx context.Context, u newUser) (uuid.UUID, error) {
+	phone := u.phoneNumber.String()
+	row, err := r.q.InsertUser(ctx, store.InsertUserParams{
+		PhoneNumber:          &phone,
+		FullName:             u.fullName,
+		PasswordHash:         u.passwordHash,
+		Role:                 string(u.role),
+		PrivacyPolicyVersion: u.privacyPolicyVersion,
+		ConsentedAt:          u.consentedAt,
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == phoneNumberKey {
+		return uuid.Nil, ErrPhoneNumberTaken
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert user: %w", err)
+	}
+	return row.ID, nil
+}
+
+func (r *repository) InsertWallet(ctx context.Context, userID, accountID uuid.UUID, currency money.Currency) (uuid.UUID, error) {
+	id, err := r.q.InsertWallet(ctx, store.InsertWalletParams{UserID: userID, AccountID: accountID, Currency: string(currency)})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert wallet: %w", err)
+	}
+	return id, nil
+}
+
+func (r *repository) Credentials(ctx context.Context, phone PhoneNumber) (credentials, error) {
+	p := phone.String()
+	row, err := r.q.GetCredentials(ctx, &p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return credentials{}, ErrUserNotFound
+	}
+	if err != nil {
+		return credentials{}, fmt.Errorf("get credentials: %w", err)
+	}
+	return credentials{userID: row.ID, passwordHash: row.PasswordHash, role: Role(row.Role)}, nil
+}
+
+func (r *repository) Profile(ctx context.Context, userID uuid.UUID) (Profile, error) {
+	row, err := r.q.GetProfile(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Profile{}, ErrUserNotFound
+	}
+	if err != nil {
+		return Profile{}, fmt.Errorf("get profile %s: %w", userID, err)
+	}
+	var phone PhoneNumber
+	if row.PhoneNumber != nil {
+		phone = PhoneNumber(*row.PhoneNumber)
+	}
+	return Profile{
+		UserID:      row.ID,
+		PhoneNumber: phone,
+		FullName:    row.FullName,
+		Role:        Role(row.Role),
+		Status:      UserStatus(row.Status),
+		WalletID:    row.WalletID,
+		CreatedAt:   row.CreatedAt.UTC(),
+	}, nil
+}
+
+func (r *repository) InsertSession(ctx context.Context, id, userID uuid.UUID, expiresAt time.Time) error {
+	if err := r.q.InsertSession(ctx, store.InsertSessionParams{ID: id, UserID: userID, ExpiresAt: expiresAt}); err != nil {
+		return fmt.Errorf("insert session: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) InsertRefreshToken(ctx context.Context, sessionID uuid.UUID, digest []byte) error {
+	if err := r.q.InsertRefreshToken(ctx, sessionID, digest); err != nil {
+		return fmt.Errorf("insert refresh token: %w", err)
+	}
+	return nil
+}
+
+// LockRefreshToken locks the token and its session, so refreshes of one session run one at a time.
+func (r *repository) LockRefreshToken(ctx context.Context, digest []byte) (refreshTokenState, error) {
+	row, err := r.q.LockRefreshToken(ctx, digest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refreshTokenState{}, ErrInvalidRefreshToken
+	}
+	if err != nil {
+		return refreshTokenState{}, fmt.Errorf("lock refresh token: %w", err)
+	}
+	return refreshTokenState{
+		id:        row.ID,
+		used:      row.UsedAt != nil,
+		sessionID: row.SessionID,
+		userID:    row.UserID,
+		role:      Role(row.Role),
+		expiresAt: row.ExpiresAt.UTC(),
+		revoked:   row.RevokedAt != nil,
+	}, nil
+}
+
+func (r *repository) MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID, at time.Time) error {
+	if err := r.q.MarkRefreshTokenUsed(ctx, &at, id); err != nil {
+		return fmt.Errorf("mark refresh token used: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) RevokeSession(ctx context.Context, id uuid.UUID, reason string, at time.Time) error {
+	if err := r.q.RevokeSession(ctx, store.RevokeSessionParams{ID: id, RevokedAt: &at, RevokeReason: &reason}); err != nil {
+		return fmt.Errorf("revoke session %s: %w", id, err)
+	}
+	return nil
+}
