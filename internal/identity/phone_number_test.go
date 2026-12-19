@@ -26,10 +26,12 @@ func TestParsePhoneNumber(t *testing.T) {
 	}
 }
 
+const phoneKey = "phone"
+
 func TestPhoneNumber_IsMaskedInLogs(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	slog.New(slog.NewJSONHandler(&buf, nil)).InfoContext(t.Context(), "user", slog.Any("phone", identity.PhoneNumber("+84912345678")))
+	slog.New(slog.NewJSONHandler(&buf, nil)).InfoContext(t.Context(), "user", slog.Any(phoneKey, identity.PhoneNumber("+84912345678")))
 
 	require.Contains(t, buf.String(), `"phone":"+8491*****678"`)
 	require.NotContains(t, buf.String(), "912345678")
