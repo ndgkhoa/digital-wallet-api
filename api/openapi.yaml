@@ -18,10 +18,466 @@ servers:
   - url: /
     description: The host serving this document, in local, staging or production
     x-internal: false
-tags: []
-paths: {}
+security:
+  - bearerAuth: []
+tags:
+  - name: identity
+    description: Registration, sessions and the caller's own profile.
+paths:
+  /v1/users:
+    post:
+      operationId: registerUser
+      tags: [identity]
+      summary: Register a user
+      description: Creates a customer with an empty VND wallet. The privacy policy version is recorded as consent.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterUserRequest'
+      responses:
+        '201':
+          description: The user and their wallet.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/sessions:
+    post:
+      operationId: createSession
+      tags: [identity]
+      summary: Log in
+      description: Exchanges a phone number and password for an access token and a refresh token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionRequest'
+      responses:
+        '201':
+          description: A new session.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/sessions/refresh:
+    post:
+      operationId: refreshSession
+      tags: [identity]
+      summary: Refresh a session
+      description: |-
+        Exchanges a refresh token for a new pair. Each refresh token works once; presenting a used one
+        revokes the whole session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshSessionRequest'
+      responses:
+        '200':
+          description: The session with new tokens.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/sessions/current:
+    delete:
+      operationId: deleteCurrentSession
+      tags: [identity]
+      summary: Log out
+      description: Revokes the caller's session, so its refresh token stops working. The access token expires on its own.
+      x-roles: [customer, support, operator, admin]
+      responses:
+        '204':
+          description: The session is revoked.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me:
+    get:
+      operationId: getProfile
+      tags: [identity]
+      summary: Get the caller's profile
+      description: The caller's own user and wallet.
+      x-roles: [customer, support, operator, admin]
+      responses:
+        '200':
+          description: The caller's profile.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |-
+        EdDSA JWT access token from createSession or refreshSession, valid for 15 minutes. Tokens follow
+        RFC8725: the algorithm is fixed, and issuer, audience and expiry are always checked.
+  headers:
+    RateLimit-Limit:
+      description: Requests allowed in the current window.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 100000
+    RateLimit-Remaining:
+      description: Requests left in the current window.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 100000
+    RateLimit-Reset:
+      description: Seconds until the window is full again.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 86400
+    Retry-After:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 86400
+  responses:
+    BadRequest:
+      description: The request breaks the API contract.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: No valid access token, or wrong credentials.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+        WWW-Authenticate:
+          description: The authentication scheme, Bearer.
+          schema:
+            type: string
+            pattern: '^Bearer'
+            maxLength: 128
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The request conflicts with the current state.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: The body is not application/json.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: The request is well formed but breaks a business rule.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Too many requests; retry after the given number of seconds.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A dependency is down or the request ran out of time; nothing was changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalError:
+      description: A bug; only the request ID is returned.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
+    PhoneNumber:
+      type: string
+      description: Vietnamese mobile number, national (0912345678) or E.164 (+84912345678). Responses use E.164.
+      pattern: '^(0|\+84)[35789][0-9]{8}$'
+      minLength: 10
+      maxLength: 12
+      example: '+84912345678'
+    Password:
+      type: string
+      format: password
+      description: Between 8 and 128 characters.
+      minLength: 8
+      maxLength: 128
+      example: correct horse battery
+    RegisterUserRequest:
+      type: object
+      additionalProperties: false
+      required: [phone_number, full_name, password, privacy_policy_version]
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        full_name:
+          type: string
+          description: Name shown to people sending money to this user.
+          pattern: '^[^<>]*$'
+          minLength: 1
+          maxLength: 100
+          example: Nguyễn Văn An
+        password:
+          $ref: '#/components/schemas/Password'
+        privacy_policy_version:
+          type: string
+          description: Version of the privacy policy the user accepted; must be the current one.
+          pattern: '^[A-Za-z0-9.-]+$'
+          maxLength: 32
+          example: '2026-01'
+    CreateSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [phone_number, password]
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        password:
+          type: string
+          format: password
+          description: The user's password.
+          minLength: 1
+          maxLength: 128
+          example: correct horse battery
+    RefreshSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          description: The refresh token from the last login or refresh.
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 64
+          example: 3q2-7w8Jc1oG0pA9k5c8n0m2Yh7d0Q2x4v6b8n1m3k5
+    Session:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in, refresh_token, refresh_token_expires_at]
+      properties:
+        access_token:
+          type: string
+          description: 'JWT to send in the Authorization header: Bearer <token>.'
+          pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+          maxLength: 2048
+          example: eyJhbGciOiJFZERTQSIsImtpZCI6ImsxIn0.e30.c2ln
+        token_type:
+          type: string
+          enum: [Bearer]
+          description: Always Bearer.
+          example: Bearer
+        expires_in:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 86400
+          description: Seconds until the access token expires.
+          example: 900
+        refresh_token:
+          type: string
+          description: Single-use token for refreshSession.
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 64
+          example: 3q2-7w8Jc1oG0pA9k5c8n0m2Yh7d0Q2x4v6b8n1m3k5
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the session ends and the user must log in again.
+          example: '2027-01-18T08:00:00Z'
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [id, phone_number, full_name, role, status, wallet_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: User ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        full_name:
+          type: string
+          description: Name shown to people sending money to this user.
+          pattern: '^[^<>]*$'
+          maxLength: 100
+          example: Nguyễn Văn An
+        role:
+          type: string
+          enum: [customer, support, operator, admin]
+          description: What the user may do.
+          example: customer
+        status:
+          type: string
+          enum: [active, closed]
+          description: Closed users cannot log in.
+          example: active
+        wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The user's VND wallet.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the user registered.
+          example: '2026-12-19T08:00:00Z'
     Problem:
       type: object
       description: RFC 9457 problem details.

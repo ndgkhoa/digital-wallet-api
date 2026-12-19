@@ -6,19 +6,335 @@ package gen
 import (
 	"bytes"
 	"compress/flate"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for ProfileRole.
+const (
+	Admin    ProfileRole = "admin"
+	Customer ProfileRole = "customer"
+	Operator ProfileRole = "operator"
+	Support  ProfileRole = "support"
+)
+
+// Valid indicates whether the value is a known member of the ProfileRole enum.
+func (e ProfileRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Customer:
+		return true
+	case Operator:
+		return true
+	case Support:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProfileStatus.
+const (
+	Active ProfileStatus = "active"
+	Closed ProfileStatus = "closed"
+)
+
+// Valid indicates whether the value is a known member of the ProfileStatus enum.
+func (e ProfileStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionTokenType.
+const (
+	Bearer SessionTokenType = "Bearer"
+)
+
+// Valid indicates whether the value is a known member of the SessionTokenType enum.
+func (e SessionTokenType) Valid() bool {
+	switch e {
+	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// CreateSessionRequest defines model for CreateSessionRequest.
+type CreateSessionRequest struct {
+	// Password The user's password.
+	//
+	// Example: correct horse battery
+	Password string `json:"password"`
+
+	// PhoneNumber Vietnamese mobile number, national (0912345678) or E.164 (+84912345678). Responses use E.164.
+	//
+	// Example: +84912345678
+	PhoneNumber PhoneNumber `json:"phone_number"`
+}
+
+// FieldError One field that failed validation.
+//
+// Example: {"code":"pattern","field":"amount"}
+type FieldError struct {
+	// Code What is wrong with the field.
+	//
+	// Example: pattern
+	Code string `json:"code"`
+
+	// Field Path of the field in the request.
+	//
+	// Example: amount
+	Field string `json:"field"`
+}
+
+// Password Between 8 and 128 characters.
+//
+// Example: correct horse battery
+type Password = string
+
+// PhoneNumber Vietnamese mobile number, national (0912345678) or E.164 (+84912345678). Responses use E.164.
+//
+// Example: +84912345678
+type PhoneNumber = string
+
+// Problem RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type Problem struct {
+	// Code Stable machine-readable error code. Apps choose their message by this value.
+	//
+	// Example: not_found
+	Code string `json:"code"`
+
+	// Detail English explanation of this occurrence, for developers.
+	//
+	// Example: The wallet does not exist.
+	Detail *string `json:"detail,omitempty"`
+
+	// Errors Fields that failed validation. Present only with validation_failed.
+	//
+	// Example: [{"code":"pattern","field":"amount"}]
+	Errors *[]FieldError `json:"errors,omitempty"`
+
+	// RequestId The request ID, also sent in the X-Request-ID header.
+	//
+	// Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+	RequestId string `json:"request_id"`
+
+	// Status HTTP status code.
+	//
+	// Example: 404
+	Status int32 `json:"status"`
+
+	// Title Short English summary of the error code, for developers.
+	//
+	// Example: Not found
+	Title string `json:"title"`
+
+	// Type Link to the documentation of the error code.
+	//
+	// Example: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#not_found
+	Type string `json:"type"`
+}
+
+// Profile defines model for Profile.
+type Profile struct {
+	// CreatedAt When the user registered.
+	//
+	// Example: 2026-12-19T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// FullName Name shown to people sending money to this user.
+	//
+	// Example: Nguyễn Văn An
+	FullName string `json:"full_name"`
+
+	// Id User ID.
+	//
+	// Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+	Id openapi_types.UUID `json:"id"`
+
+	// PhoneNumber Vietnamese mobile number, national (0912345678) or E.164 (+84912345678). Responses use E.164.
+	//
+	// Example: +84912345678
+	PhoneNumber PhoneNumber `json:"phone_number"`
+
+	// Role What the user may do.
+	//
+	// Example: customer
+	Role ProfileRole `json:"role"`
+
+	// Status Closed users cannot log in.
+	//
+	// Example: active
+	Status ProfileStatus `json:"status"`
+
+	// WalletId The user's VND wallet.
+	//
+	// Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+	WalletId openapi_types.UUID `json:"wallet_id"`
+}
+
+// ProfileRole What the user may do.
+//
+// Example: customer
+type ProfileRole string
+
+// ProfileStatus Closed users cannot log in.
+//
+// Example: active
+type ProfileStatus string
+
+// RefreshSessionRequest defines model for RefreshSessionRequest.
+type RefreshSessionRequest struct {
+	// RefreshToken The refresh token from the last login or refresh.
+	//
+	// Example: 3q2-7w8Jc1oG0pA9k5c8n0m2Yh7d0Q2x4v6b8n1m3k5
+	RefreshToken string `json:"refresh_token"`
+}
+
+// RegisterUserRequest defines model for RegisterUserRequest.
+type RegisterUserRequest struct {
+	// FullName Name shown to people sending money to this user.
+	//
+	// Example: Nguyễn Văn An
+	FullName string `json:"full_name"`
+
+	// Password Between 8 and 128 characters.
+	//
+	// Example: correct horse battery
+	Password Password `json:"password"`
+
+	// PhoneNumber Vietnamese mobile number, national (0912345678) or E.164 (+84912345678). Responses use E.164.
+	//
+	// Example: +84912345678
+	PhoneNumber PhoneNumber `json:"phone_number"`
+
+	// PrivacyPolicyVersion Version of the privacy policy the user accepted; must be the current one.
+	//
+	// Example: 2026-01
+	PrivacyPolicyVersion string `json:"privacy_policy_version"`
+}
+
+// Session defines model for Session.
+type Session struct {
+	// AccessToken JWT to send in the Authorization header: Bearer <token>.
+	//
+	// Example: eyJhbGciOiJFZERTQSIsImtpZCI6ImsxIn0.e30.c2ln
+	AccessToken string `json:"access_token"`
+
+	// ExpiresIn Seconds until the access token expires.
+	//
+	// Example: 900
+	ExpiresIn int32 `json:"expires_in"`
+
+	// RefreshToken Single-use token for refreshSession.
+	//
+	// Example: 3q2-7w8Jc1oG0pA9k5c8n0m2Yh7d0Q2x4v6b8n1m3k5
+	RefreshToken string `json:"refresh_token"`
+
+	// RefreshTokenExpiresAt When the session ends and the user must log in again.
+	//
+	// Example: 2027-01-18T08:00:00Z
+	RefreshTokenExpiresAt time.Time `json:"refresh_token_expires_at"`
+
+	// TokenType Always Bearer.
+	//
+	// Example: Bearer
+	TokenType SessionTokenType `json:"token_type"`
+}
+
+// SessionTokenType Always Bearer.
+//
+// Example: Bearer
+type SessionTokenType string
+
+// BadRequest RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type BadRequest = Problem
+
+// Conflict RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type Conflict = Problem
+
+// InternalError RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type InternalError = Problem
+
+// ServiceUnavailable RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type ServiceUnavailable = Problem
+
+// TooManyRequests RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type TooManyRequests = Problem
+
+// Unauthorized RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type Unauthorized = Problem
+
+// UnprocessableEntity RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type UnprocessableEntity = Problem
+
+// UnsupportedMediaType RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type UnsupportedMediaType = Problem
+
+// CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
+type CreateSessionJSONRequestBody = CreateSessionRequest
+
+// RefreshSessionJSONRequestBody defines body for RefreshSession for application/json ContentType.
+type RefreshSessionJSONRequestBody = RefreshSessionRequest
+
+// RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
+type RegisterUserJSONRequestBody = RegisterUserRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetProfile Get the caller's profile
+	// (GET /v1/me)
+	GetProfile(c *gin.Context)
+	// CreateSession Log in
+	// (POST /v1/sessions)
+	CreateSession(c *gin.Context)
+	// DeleteCurrentSession Log out
+	// (DELETE /v1/sessions/current)
+	DeleteCurrentSession(c *gin.Context)
+	// RefreshSession Refresh a session
+	// (POST /v1/sessions/refresh)
+	RefreshSession(c *gin.Context)
+	// RegisterUser Register a user
+	// (POST /v1/users)
+	RegisterUser(c *gin.Context)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -29,6 +345,71 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// GetProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetProfile(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfile(c)
+}
+
+// CreateSession operation middleware
+func (siw *ServerInterfaceWrapper) CreateSession(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateSession(c)
+}
+
+// DeleteCurrentSession operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCurrentSession(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteCurrentSession(c)
+}
+
+// RefreshSession operation middleware
+func (siw *ServerInterfaceWrapper) RefreshSession(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RefreshSession(c)
+}
+
+// RegisterUser operation middleware
+func (siw *ServerInterfaceWrapper) RegisterUser(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RegisterUser(c)
+}
 
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
@@ -44,11 +425,1453 @@ func RegisterHandlers(router gin.IRouter, si ServerInterface) {
 
 // RegisterHandlersWithOptions creates http.Handler with additional options
 func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options GinServerOptions) {
+	errorHandler := options.ErrorHandler
+	if errorHandler == nil {
+		errorHandler = func(c *gin.Context, err error, statusCode int) {
+			c.JSON(statusCode, gin.H{"msg": err.Error()})
+		}
+	}
 
+	wrapper := ServerInterfaceWrapper{
+		Handler:            si,
+		HandlerMiddlewares: options.Middlewares,
+		ErrorHandler:       errorHandler,
+	}
+
+	router.POST(options.BaseURL+"/v1/users", wrapper.RegisterUser)
+	router.POST(options.BaseURL+"/v1/sessions", wrapper.CreateSession)
+	router.POST(options.BaseURL+"/v1/sessions/refresh", wrapper.RefreshSession)
+	router.DELETE(options.BaseURL+"/v1/sessions/current", wrapper.DeleteCurrentSession)
+	router.GET(options.BaseURL+"/v1/me", wrapper.GetProfile)
+}
+
+type BadRequestResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+type BadRequestApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers BadRequestResponseHeaders
+}
+
+type ConflictResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+type ConflictApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers ConflictResponseHeaders
+}
+
+type InternalErrorApplicationProblemPlusJSONResponse Problem
+
+type ServiceUnavailableApplicationProblemPlusJSONResponse Problem
+
+type TooManyRequestsResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+	RetryAfter         *int32
+}
+type TooManyRequestsApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers TooManyRequestsResponseHeaders
+}
+
+type UnauthorizedResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+	WWWAuthenticate    *string
+}
+type UnauthorizedApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers UnauthorizedResponseHeaders
+}
+
+type UnprocessableEntityResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+type UnprocessableEntityApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers UnprocessableEntityResponseHeaders
+}
+
+type UnsupportedMediaTypeResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+type UnsupportedMediaTypeApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers UnsupportedMediaTypeResponseHeaders
+}
+
+type GetProfileRequestObject struct {
+}
+
+type GetProfileResponseObject interface {
+	VisitGetProfileResponse(w http.ResponseWriter) error
+}
+
+type GetProfile200ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type GetProfile200JSONResponse struct {
+	Body    Profile
+	Headers GetProfile200ResponseHeaders
+}
+
+func (response GetProfile200JSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile400ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile401ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile429ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile500ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile503ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionRequestObject struct {
+	Body *CreateSessionJSONRequestBody
+}
+
+type CreateSessionResponseObject interface {
+	VisitCreateSessionResponse(w http.ResponseWriter) error
+}
+
+type CreateSession201ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type CreateSession201JSONResponse struct {
+	Body    Session
+	Headers CreateSession201ResponseHeaders
+}
+
+func (response CreateSession201JSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSession400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession400ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSession401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession401ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSession415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession415ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSession429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession429ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSession500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession500ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSession503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSession503ApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSessionRequestObject struct {
+}
+
+type DeleteCurrentSessionResponseObject interface {
+	VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error
+}
+
+type DeleteCurrentSession204ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type DeleteCurrentSession204Response struct {
+	Headers DeleteCurrentSession204ResponseHeaders
+}
+
+func (response DeleteCurrentSession204Response) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCurrentSession400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteCurrentSession400ApplicationProblemPlusJSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSession401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteCurrentSession401ApplicationProblemPlusJSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSession429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteCurrentSession429ApplicationProblemPlusJSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSession500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteCurrentSession500ApplicationProblemPlusJSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCurrentSession503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteCurrentSession503ApplicationProblemPlusJSONResponse) VisitDeleteCurrentSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSessionRequestObject struct {
+	Body *RefreshSessionJSONRequestBody
+}
+
+type RefreshSessionResponseObject interface {
+	VisitRefreshSessionResponse(w http.ResponseWriter) error
+}
+
+type RefreshSession200ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type RefreshSession200JSONResponse struct {
+	Body    Session
+	Headers RefreshSession200ResponseHeaders
+}
+
+func (response RefreshSession200JSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSession400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshSession400ApplicationProblemPlusJSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSession401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshSession401ApplicationProblemPlusJSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSession415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshSession415ApplicationProblemPlusJSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSession429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshSession429ApplicationProblemPlusJSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSession500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshSession500ApplicationProblemPlusJSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSession503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response RefreshSession503ApplicationProblemPlusJSONResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUserRequestObject struct {
+	Body *RegisterUserJSONRequestBody
+}
+
+type RegisterUserResponseObject interface {
+	VisitRegisterUserResponse(w http.ResponseWriter) error
+}
+
+type RegisterUser201ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type RegisterUser201JSONResponse struct {
+	Body    Profile
+	Headers RegisterUser201ResponseHeaders
+}
+
+func (response RegisterUser201JSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser400ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser409ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser415ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser422ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser429ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser500ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterUser503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterUser503ApplicationProblemPlusJSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetProfile Get the caller's profile
+	// (GET /v1/me)
+	GetProfile(ctx context.Context, request GetProfileRequestObject) (GetProfileResponseObject, error)
+	// CreateSession Log in
+	// (POST /v1/sessions)
+	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
+	// DeleteCurrentSession Log out
+	// (DELETE /v1/sessions/current)
+	DeleteCurrentSession(ctx context.Context, request DeleteCurrentSessionRequestObject) (DeleteCurrentSessionResponseObject, error)
+	// RefreshSession Refresh a session
+	// (POST /v1/sessions/refresh)
+	RefreshSession(ctx context.Context, request RefreshSessionRequestObject) (RefreshSessionResponseObject, error)
+	// RegisterUser Register a user
+	// (POST /v1/users)
+	RegisterUser(ctx context.Context, request RegisterUserRequestObject) (RegisterUserResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -111,18 +1934,240 @@ type strictHandler struct {
 	options     StrictGinServerOptions
 }
 
+// GetProfile operation middleware
+func (sh *strictHandler) GetProfile(ctx *gin.Context) {
+	var request GetProfileRequestObject
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetProfile(ctx, request.(GetProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProfile")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetProfileResponseObject); ok {
+		if err := validResponse.VisitGetProfileResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSession operation middleware
+func (sh *strictHandler) CreateSession(ctx *gin.Context) {
+	var request CreateSessionRequestObject
+
+	var body CreateSessionJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateSession(ctx, request.(CreateSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSession")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateSessionResponseObject); ok {
+		if err := validResponse.VisitCreateSessionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCurrentSession operation middleware
+func (sh *strictHandler) DeleteCurrentSession(ctx *gin.Context) {
+	var request DeleteCurrentSessionRequestObject
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteCurrentSession(ctx, request.(DeleteCurrentSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCurrentSession")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteCurrentSessionResponseObject); ok {
+		if err := validResponse.VisitDeleteCurrentSessionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshSession operation middleware
+func (sh *strictHandler) RefreshSession(ctx *gin.Context) {
+	var request RefreshSessionRequestObject
+
+	var body RefreshSessionJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RefreshSession(ctx, request.(RefreshSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshSession")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RefreshSessionResponseObject); ok {
+		if err := validResponse.VisitRefreshSessionResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterUser operation middleware
+func (sh *strictHandler) RegisterUser(ctx *gin.Context) {
+	var request RegisterUserRequestObject
+
+	var body RegisterUserJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RegisterUser(ctx, request.(RegisterUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterUser")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RegisterUserResponseObject); ok {
+		if err := validResponse.VisitRegisterUserResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

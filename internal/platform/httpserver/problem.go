@@ -23,9 +23,12 @@ type ErrorCode struct {
 
 var (
 	CodeValidationFailed     = ErrorCode{http.StatusBadRequest, "validation_failed", "Validation failed"}
+	CodeUnauthenticated      = ErrorCode{http.StatusUnauthorized, "unauthenticated", "Unauthenticated"}
+	CodeForbidden            = ErrorCode{http.StatusForbidden, "forbidden", "Forbidden"}
 	CodeNotFound             = ErrorCode{http.StatusNotFound, "not_found", "Not found"}
 	CodePayloadTooLarge      = ErrorCode{http.StatusRequestEntityTooLarge, "payload_too_large", "Payload too large"}
 	CodeUnsupportedMediaType = ErrorCode{http.StatusUnsupportedMediaType, "unsupported_media_type", "Unsupported media type"}
+	CodeRateLimited          = ErrorCode{http.StatusTooManyRequests, "rate_limited", "Rate limited"}
 	CodeServiceUnavailable   = ErrorCode{http.StatusServiceUnavailable, "service_unavailable", "Service unavailable"}
 	CodeInternalError        = ErrorCode{http.StatusInternalServerError, "internal_error", "Internal error"}
 )
@@ -49,6 +52,9 @@ type FieldError struct {
 func AbortWithProblem(c *gin.Context, code ErrorCode, detail string, fieldErrors ...FieldError) {
 	c.Set(problemCodeKey, code.Code)
 	c.Header("Content-Type", ProblemContentType)
+	if code.Status == http.StatusUnauthorized {
+		c.Header("WWW-Authenticate", "Bearer")
+	}
 	c.AbortWithStatusJSON(code.Status, Problem{
 		Type:      problemTypeBase + code.Code,
 		Title:     code.Title,
