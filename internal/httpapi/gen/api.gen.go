@@ -269,6 +269,19 @@ type Session struct {
 // Example: Bearer
 type SessionTokenType string
 
+// SetTransactionPinRequest defines model for SetTransactionPinRequest.
+type SetTransactionPinRequest struct {
+	// Password The user's password, asked again.
+	//
+	// Example: correct horse battery
+	Password string `json:"password"`
+
+	// Pin Six digits; one repeated digit and runs such as 123456 are refused.
+	//
+	// Example: 482917
+	Pin string `json:"pin"`
+}
+
 // BadRequest RFC 9457 problem details.
 //
 // Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
@@ -278,6 +291,11 @@ type BadRequest = Problem
 //
 // Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
 type Conflict = Problem
+
+// Forbidden RFC 9457 problem details.
+//
+// Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
+type Forbidden = Problem
 
 // InternalError RFC 9457 problem details.
 //
@@ -309,6 +327,9 @@ type UnprocessableEntity = Problem
 // Example: {"code":"validation_failed","detail":"The request does not match the API contract.","errors":[{"code":"pattern","field":"amount"}],"request_id":"0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77","status":400,"title":"Validation failed","type":"https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed"}
 type UnsupportedMediaType = Problem
 
+// SetTransactionPinJSONRequestBody defines body for SetTransactionPin for application/json ContentType.
+type SetTransactionPinJSONRequestBody = SetTransactionPinRequest
+
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody = CreateSessionRequest
 
@@ -323,6 +344,9 @@ type ServerInterface interface {
 	// GetProfile Get the caller's profile
 	// (GET /v1/me)
 	GetProfile(c *gin.Context)
+	// SetTransactionPin Set the transaction PIN
+	// (PUT /v1/me/pin)
+	SetTransactionPin(c *gin.Context)
 	// CreateSession Log in
 	// (POST /v1/sessions)
 	CreateSession(c *gin.Context)
@@ -357,6 +381,19 @@ func (siw *ServerInterfaceWrapper) GetProfile(c *gin.Context) {
 	}
 
 	siw.Handler.GetProfile(c)
+}
+
+// SetTransactionPin operation middleware
+func (siw *ServerInterfaceWrapper) SetTransactionPin(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetTransactionPin(c)
 }
 
 // CreateSession operation middleware
@@ -443,6 +480,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v1/sessions/refresh", wrapper.RefreshSession)
 	router.DELETE(options.BaseURL+"/v1/sessions/current", wrapper.DeleteCurrentSession)
 	router.GET(options.BaseURL+"/v1/me", wrapper.GetProfile)
+	router.PUT(options.BaseURL+"/v1/me/pin", wrapper.SetTransactionPin)
 }
 
 type BadRequestResponseHeaders struct {
@@ -465,6 +503,17 @@ type ConflictApplicationProblemPlusJSONResponse struct {
 	Body Problem
 
 	Headers ConflictResponseHeaders
+}
+
+type ForbiddenResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+type ForbiddenApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers ForbiddenResponseHeaders
 }
 
 type InternalErrorApplicationProblemPlusJSONResponse Problem
@@ -742,6 +791,364 @@ type GetProfile503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetProfile503ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPinRequestObject struct {
+	Body *SetTransactionPinJSONRequestBody
+}
+
+type SetTransactionPinResponseObject interface {
+	VisitSetTransactionPinResponse(w http.ResponseWriter) error
+}
+
+type SetTransactionPin204ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type SetTransactionPin204Response struct {
+	Headers SetTransactionPin204ResponseHeaders
+}
+
+func (response SetTransactionPin204Response) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetTransactionPin400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin400ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin401ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin403ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin415ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin422ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin429ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin500ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionPin503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response SetTransactionPin503ApplicationProblemPlusJSONResponse) VisitSetTransactionPinResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
@@ -1860,6 +2267,9 @@ type StrictServerInterface interface {
 	// GetProfile Get the caller's profile
 	// (GET /v1/me)
 	GetProfile(ctx context.Context, request GetProfileRequestObject) (GetProfileResponseObject, error)
+	// SetTransactionPin Set the transaction PIN
+	// (PUT /v1/me/pin)
+	SetTransactionPin(ctx context.Context, request SetTransactionPinRequestObject) (SetTransactionPinResponseObject, error)
 	// CreateSession Log in
 	// (POST /v1/sessions)
 	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
@@ -1951,6 +2361,48 @@ func (sh *strictHandler) GetProfile(ctx *gin.Context) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetProfileResponseObject); ok {
 		if err := validResponse.VisitGetProfileResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetTransactionPin operation middleware
+func (sh *strictHandler) SetTransactionPin(ctx *gin.Context) {
+	var request SetTransactionPinRequestObject
+
+	var body SetTransactionPinJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SetTransactionPin(ctx, request.(SetTransactionPinRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetTransactionPin")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SetTransactionPinResponseObject); ok {
+		if err := validResponse.VisitSetTransactionPinResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -2113,61 +2565,65 @@ func (sh *strictHandler) RegisterUser(ctx *gin.Context) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
