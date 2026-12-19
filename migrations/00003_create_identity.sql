@@ -37,6 +37,16 @@ CREATE TABLE wallets (
     REFERENCES ledger_accounts (id, currency)
 );
 
+CREATE TABLE transaction_pins (
+  user_id uuid PRIMARY KEY REFERENCES users (id),
+  pin_hash text NOT NULL,
+  failed_attempts bigint NOT NULL DEFAULT 0,
+  locked_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT transaction_pins_failed_attempts_check CHECK (failed_attempts BETWEEN 0 AND 5)
+);
+
 CREATE TABLE sessions (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   user_id uuid NOT NULL REFERENCES users (id),
@@ -60,8 +70,9 @@ CREATE TABLE refresh_tokens (
 );
 CREATE INDEX refresh_tokens_session_id_idx ON refresh_tokens (session_id);
 
-REVOKE UPDATE ON users, wallets, sessions, refresh_tokens FROM wallet_app;
+REVOKE UPDATE ON users, wallets, transaction_pins, sessions, refresh_tokens FROM wallet_app;
 GRANT UPDATE (phone_number, full_name, password_hash, status, updated_at) ON users TO wallet_app;
 GRANT UPDATE (status, updated_at) ON wallets TO wallet_app;
+GRANT UPDATE (pin_hash, failed_attempts, locked_until, updated_at) ON transaction_pins TO wallet_app;
 GRANT UPDATE (revoked_at, revoke_reason) ON sessions TO wallet_app;
 GRANT UPDATE (used_at) ON refresh_tokens TO wallet_app;

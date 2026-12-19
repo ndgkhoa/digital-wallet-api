@@ -41,6 +41,12 @@ type refreshTokenState struct {
 	revoked   bool
 }
 
+type pinState struct {
+	hash           string
+	failedAttempts int
+	lockedUntil    time.Time
+}
+
 type newUser struct {
 	phoneNumber          PhoneNumber
 	fullName             string
@@ -165,6 +171,51 @@ func (r *repository) MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID, at 
 func (r *repository) RevokeSession(ctx context.Context, id uuid.UUID, reason string, at time.Time) error {
 	if err := r.q.RevokeSession(ctx, store.RevokeSessionParams{ID: id, RevokedAt: &at, RevokeReason: &reason}); err != nil {
 		return fmt.Errorf("revoke session %s: %w", id, err)
+	}
+	return nil
+}
+
+func (r *repository) PasswordHash(ctx context.Context, userID uuid.UUID) (string, error) {
+	hash, err := r.q.GetPasswordHash(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrUserNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("get password hash: %w", err)
+	}
+	return hash, nil
+}
+
+func (r *repository) UpsertPIN(ctx context.Context, userID uuid.UUID, pinHash string) error {
+	if err := r.q.UpsertPIN(ctx, userID, pinHash); err != nil {
+		return fmt.Errorf("save PIN: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) LockPIN(ctx context.Context, userID uuid.UUID) (pinState, error) {
+	row, err := r.q.LockPIN(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pinState{}, ErrPINNotSet
+	}
+	if err != nil {
+		return pinState{}, fmt.Errorf("lock PIN: %w", err)
+	}
+	state := pinState{hash: row.PinHash, failedAttempts: int(row.FailedAttempts)}
+	if row.LockedUntil != nil {
+		state.lockedUntil = row.LockedUntil.UTC()
+	}
+	return state, nil
+}
+
+// SavePINAttempts stores the count and the lock; a zero until clears the lock.
+func (r *repository) SavePINAttempts(ctx context.Context, userID uuid.UUID, failed int, until time.Time) error {
+	params := store.SavePINAttemptsParams{UserID: userID, FailedAttempts: int64(failed)}
+	if !until.IsZero() {
+		params.LockedUntil = &until
+	}
+	if err := r.q.SavePINAttempts(ctx, params); err != nil {
+		return fmt.Errorf("save PIN attempts: %w", err)
 	}
 	return nil
 }
