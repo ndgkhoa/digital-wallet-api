@@ -24,12 +24,22 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 |---|---|---|---|---|
 | `validation_failed` | 400 | `INVALID_ARGUMENT` | no | The body, query or headers break the schema |
 | `idempotency_key_missing` | 400 | `INVALID_ARGUMENT` | no | A money-moving request has no `Idempotency-Key` |
-| `unauthenticated` | 401 | `UNAUTHENTICATED` | after login | No token, or a token that is invalid or expired |
+| `unauthenticated` | 401 | `UNAUTHENTICATED` | after login | No token, a token that is invalid or expired, or a refresh token that is unknown, used or revoked |
 | `forbidden` | 403 | `PERMISSION_DENIED` | no | The role may not do this |
 | `not_found` | 404 | `NOT_FOUND` | no | Missing, or owned by someone else |
 | `payload_too_large` | 413 | `RESOURCE_EXHAUSTED` | no | Body above the size limit |
 | `unsupported_media_type` | 415 | `INVALID_ARGUMENT` | no | Not `application/json` |
 | `rate_limited` | 429 | `RESOURCE_EXHAUSTED` | after `Retry-After` | Too many requests |
+
+## Identity
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `invalid_credentials` | 401 | `UNAUTHENTICATED` | with the right password | Wrong phone number or password; the two cases are not told apart |
+| `phone_number_taken` | 409 | `ALREADY_EXISTS` | no | Another user registered this phone number |
+| `privacy_policy_outdated` | 422 | `FAILED_PRECONDITION` | after accepting the current policy | The client sent an old privacy policy version |
+
+Every 401 carries `WWW-Authenticate: Bearer`.
 
 ## Idempotency
 
