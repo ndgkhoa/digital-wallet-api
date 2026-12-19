@@ -63,6 +63,17 @@ func (s *Server) GetProfile(ctx context.Context, _ gen.GetProfileRequestObject) 
 	return gen.GetProfile200JSONResponse{Body: toProfile(profile)}, nil
 }
 
+func (s *Server) SetTransactionPin(ctx context.Context, request gen.SetTransactionPinRequestObject) (gen.SetTransactionPinResponseObject, error) {
+	actor, err := actorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.identity.SetPIN(ctx, actor, identity.SetPINCommand{Password: request.Body.Password, PIN: request.Body.Pin}); err != nil {
+		return nil, err
+	}
+	return gen.SetTransactionPin204Response{}, nil
+}
+
 func toProfile(p identity.Profile) gen.Profile {
 	return gen.Profile{
 		Id:          p.UserID,

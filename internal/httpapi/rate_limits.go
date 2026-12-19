@@ -23,6 +23,7 @@ var (
 	loginPerIP     = ratelimit.Rule{Name: "login-ip", Limit: redis_rate.PerMinute(20), FailClosed: true}
 	loginPerPhone  = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
 	refreshPerIP   = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
+	pinPerUser     = ratelimit.Rule{Name: "pin-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
 	errRateLimited = errors.New("rate limit reached")
 )
 
@@ -60,6 +61,10 @@ func (r rateLimiter) perOperation(f gen.StrictHandlerFunc, _ string) gen.StrictH
 			checks = []check{{loginPerIP, c.ClientIP()}, {loginPerPhone, phone}}
 		case gen.RefreshSessionRequestObject:
 			checks = []check{{refreshPerIP, c.ClientIP()}}
+		case gen.SetTransactionPinRequestObject:
+			if actor, ok := identity.ActorFrom(c.Request.Context()); ok {
+				checks = []check{{pinPerUser, actor.UserID.String()}}
+			}
 		}
 		for _, ch := range checks {
 			if !r.enforce(c, ch) {
