@@ -30,6 +30,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 - Signing keys come from `WALLET_AUTH_SIGNING_KEYS` as `key-ID:seed` pairs made by `wallet keygen`; `WALLET_AUTH_ACTIVE_KEY_ID` picks the one that signs. To rotate, add the new key, make it active, and remove the old one after 15 minutes. Staging and production refuse the all-zero local key.
 - A session lasts 30 days from login. Each refresh returns a new refresh token and marks the old one used; presenting a used one revokes the session, and every other refresh token of it stops working. Refresh tokens are 256 random bits, stored as SHA-256 digests.
 - Logout revokes the session, so its refresh token stops working. Its access token stays valid until it expires, at most 15 minutes; this is the price of not reading the database on every request.
+- The transaction PIN is six digits; one repeated digit and runs such as 123456 are refused. Setting it asks for the password again. It is hashed like the password. Each check counts the attempt before comparing, so parallel guesses cannot pass the limit; the fifth wrong PIN locks it for 15 minutes, and a right one resets the count.
 - Each operation in `api/openapi.yaml` declares its security and its allowed roles in `x-roles`. The request validator enforces both, so an operation cannot be added without them; a test walks the document and calls every secured operation without a valid token.
 
 ## Rate limits
@@ -43,6 +44,7 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 | `login-ip` | client IP | 20 a minute | 503 |
 | `login-phone` | phone number | 5 in 15 minutes | 503 |
 | `refresh-ip` | client IP | 60 a minute | 503 |
+| `pin-user` | user | 5 in 15 minutes, setting the PIN | 503 |
 
 ## Database roles
 
