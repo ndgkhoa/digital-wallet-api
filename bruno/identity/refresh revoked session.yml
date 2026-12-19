@@ -1,0 +1,27 @@
+info:
+  name: refresh revoked session
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions/refresh"
+  body:
+    type: json
+    data: |-
+      {
+        "refresh_token": "{{refreshToken}}"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses the token of a logged-out session", function() {
+          expect(res.status).to.equal(401);
+          expect(res.body.code).to.equal("unauthenticated");
+          expect(res.headers["www-authenticate"]).to.equal("Bearer");
+        });
+
+settings:
+  encodeUrl: true

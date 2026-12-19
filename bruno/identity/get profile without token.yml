@@ -1,0 +1,20 @@
+info:
+  name: get profile without token
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/me"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("asks for a bearer token", function() {
+          expect(res.status).to.equal(401);
+          expect(res.body.code).to.equal("unauthenticated");
+        });
+
+settings:
+  encodeUrl: true
