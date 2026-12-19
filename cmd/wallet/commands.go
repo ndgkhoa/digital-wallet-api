@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"os"
@@ -10,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/app"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 )
 
 const healthcheckTimeout = 3 * time.Second
@@ -22,7 +26,7 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand())
+	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand())
 	return root
 }
 
@@ -82,5 +86,22 @@ func newHealthcheckCommand() *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&url, "url", "http://127.0.0.1:8081/livez", "liveness URL to call")
+	return command
+}
+
+func newKeygenCommand() *cobra.Command {
+	var keyID string
+	command := &cobra.Command{
+		Use:   "keygen",
+		Short: "Print a new token signing key as key-ID:seed, for WALLET_AUTH_SIGNING_KEYS",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			seed := make([]byte, ed25519.SeedSize)
+			_, _ = rand.Read(seed)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s:%s\n", keyID, base64.StdEncoding.EncodeToString(seed))
+			return err
+		},
+	}
+	command.Flags().StringVar(&keyID, "id", "k"+clock.System{}.Now().Format("20060102"), "key ID sent in the token header")
 	return command
 }

@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 )
 
 func TestHealthcheckCommand(t *testing.T) {
@@ -36,4 +40,20 @@ func TestHealthcheckCommand(t *testing.T) {
 			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+func TestKeygenCommand_PrintsAKeyTheServiceAccepts(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	command := newKeygenCommand()
+	command.SetArgs([]string{"--id", "k1"})
+	command.SetOut(&out)
+
+	require.NoError(t, command.Execute())
+
+	id, seed, ok := strings.Cut(strings.TrimSpace(out.String()), ":")
+	require.True(t, ok)
+	require.Equal(t, "k1", id)
+	_, err := identity.ParseSigningKey(seed)
+	require.NoError(t, err)
 }

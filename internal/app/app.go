@@ -48,7 +48,7 @@ func Migrate(ctx context.Context, cfg Config, info Info) error {
 }
 
 func Serve(ctx context.Context, cfg Config, info Info) (err error) {
-	if err := cfg.requireDatabaseURL(); err != nil {
+	if err := cfg.requireServeSettings(); err != nil {
 		return err
 	}
 	logger, level := newLogger(cfg, info)
@@ -88,9 +88,20 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 
 	registry := telemetry.NewRegistry()
+	deps, err := newDomain(ctx, cfg, db, registry)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, deps.close()) }()
 	router, err := httpapi.NewRouter( //nolint:contextcheck // handlers use each request's own context
 		httpapi.RouterConfig{TrustedProxies: cfg.HTTP.TrustedProxies, RequestTimeout: cfg.HTTP.RequestTimeout, BodyLimit: cfg.HTTP.BodyLimit},
-		httpapi.RouterDeps{Logger: logger, Metrics: httpserver.NewMetrics(registry)},
+		httpapi.RouterDeps{
+			Logger:       logger,
+			Metrics:      httpserver.NewMetrics(registry),
+			Identity:     deps.identity,
+			AccessTokens: deps.accessTokens,
+			Limiter:      deps.limiter,
+		},
 	)
 	if err != nil {
 		return err

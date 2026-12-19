@@ -1,0 +1,82 @@
+package app
+
+import (
+	"context"
+	"runtime"
+
+	"github.com/prometheus/client_golang/prometheus"
+	goredis "github.com/redis/go-redis/v9"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/redis"
+)
+
+// domain holds the services every adapter shares.
+type domain struct {
+	clock        clock.Clock
+	redis        *goredis.Client
+	limiter      *ratelimit.Limiter
+	accessTokens *identity.AccessTokens
+	identity     *identity.Service
+}
+
+func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer) (*domain, error) {
+	d := &domain{clock: clock.System{}}
+	var err error
+	d.redis, err = redis.NewClient(redis.Config{
+		URL:          cfg.Redis.URL,
+		DialTimeout:  cfg.Redis.DialTimeout,
+		ReadTimeout:  cfg.Redis.ReadTimeout,
+		WriteTimeout: cfg.Redis.WriteTimeout,
+		PoolTimeout:  cfg.Redis.PoolTimeout,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if d.limiter, err = ratelimit.New(d.redis, registry, "wallet:"); err != nil {
+		return nil, d.closeAfter(err)
+	}
+	keys, err := cfg.Auth.signingKeys()
+	if err != nil {
+		return nil, d.closeAfter(err)
+	}
+	d.accessTokens, err = identity.NewAccessTokens(identity.TokenConfig{
+		Issuer:      cfg.Auth.Issuer,
+		Audience:    cfg.Auth.Audience,
+		TTL:         cfg.Auth.AccessTokenTTL,
+		Keys:        keys,
+		ActiveKeyID: cfg.Auth.ActiveKeyID,
+	}, d.clock)
+	if err != nil {
+		return nil, d.closeAfter(err)
+	}
+	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
+	if err != nil {
+		return nil, d.closeAfter(err)
+	}
+	hasher, err := identity.NewPasswordHasher(identity.RFC9106Params, max(1, runtime.GOMAXPROCS(0)/int(identity.RFC9106Params.Parallelism)))
+	if err != nil {
+		return nil, d.closeAfter(err)
+	}
+	d.identity, err = identity.NewService(ctx,
+		identity.Config{PrivacyPolicyVersion: cfg.PrivacyPolicy, SessionTTL: cfg.Auth.SessionTTL},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, AccessTokens: d.accessTokens, Clock: d.clock},
+	)
+	if err != nil {
+		return nil, d.closeAfter(err)
+	}
+	return d, nil
+}
+
+func (d *domain) close() error {
+	return d.redis.Close()
+}
+
+func (d *domain) closeAfter(err error) error {
+	_ = d.redis.Close()
+	return err
+}
