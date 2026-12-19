@@ -1,7 +1,7 @@
 info:
   name: refresh revoked session
   type: http
-  seq: 6
+  seq: 7
 
 http:
   method: POST
