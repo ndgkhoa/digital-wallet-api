@@ -163,3 +163,35 @@ func toAccount(row store.LedgerAccount) (*Account, error) {
 	}
 	return account, nil
 }
+
+func (r *Repository) Postings(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]PostingLine, error) {
+	rows, err := r.q.ListPostings(ctx, store.ListPostingsParams{AccountID: accountID, BeforeID: before, RowLimit: int32(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("list postings of %s: %w", accountID, err)
+	}
+	lines := make([]PostingLine, len(rows))
+	for i, row := range rows {
+		currency, err := money.ParseCurrency(row.Currency)
+		if err != nil {
+			return nil, err
+		}
+		magnitude := row.Amount
+		if magnitude < 0 {
+			magnitude = -magnitude
+		}
+		amount, err := money.New(magnitude, currency)
+		if err != nil {
+			return nil, err
+		}
+		balanceAfter, err := money.New(row.BalanceAfter, currency)
+		if err != nil {
+			return nil, err
+		}
+		lines[i] = PostingLine{
+			ID: row.ID, EntryID: row.EntryID, EntryKind: row.Kind, EntryReference: row.Reference,
+			Amount: amount, Debit: row.Amount > 0, BalanceAfter: balanceAfter,
+			AccountVersion: row.AccountVersion, CreatedAt: row.CreatedAt.UTC(),
+		}
+	}
+	return lines, nil
+}
