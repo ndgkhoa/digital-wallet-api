@@ -48,6 +48,19 @@ func (s *Service) Account(ctx context.Context, id uuid.UUID) (*Account, error) {
 	return s.repo.Account(ctx, id)
 }
 
+// LockAccount holds the account until the caller's transaction ends, so its balance cannot change meanwhile.
+func (s *Service) LockAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Account, error) {
+	locked, err := s.repo.WithTx(tx).LockAccounts(ctx, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
+	}
+	account, ok := locked[id]
+	if !ok {
+		return nil, fmt.Errorf("account %s: %w", id, ErrAccountNotFound)
+	}
+	return account, nil
+}
+
 func (s *Service) SystemAccount(ctx context.Context, code SystemAccount, currency money.Currency) (*Account, error) {
 	return s.repo.SystemAccount(ctx, code, currency)
 }
