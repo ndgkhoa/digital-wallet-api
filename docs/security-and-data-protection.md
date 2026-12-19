@@ -31,6 +31,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 - A session lasts 30 days from login. Each refresh returns a new refresh token and marks the old one used; presenting a used one revokes the session, and every other refresh token of it stops working. Refresh tokens are 256 random bits, stored as SHA-256 digests.
 - Logout revokes the session, so its refresh token stops working. Its access token stays valid until it expires, at most 15 minutes; this is the price of not reading the database on every request.
 - The transaction PIN is six digits; one repeated digit and runs such as 123456 are refused. Setting it asks for the password again. It is hashed like the password. Each check counts the attempt before comparing, so parallel guesses cannot pass the limit; the fifth wrong PIN locks it for 15 minutes, and a right one resets the count.
+- Staff roles read through `/v1/admin`: `support`, `operator` and `admin` may read any ledger account and its postings; customers get 403. Staff users are created by `wallet seed` in local and test; production provisioning comes with the operator tooling.
 - Each operation in `api/openapi.yaml` declares its security and its allowed roles in `x-roles`. The request validator enforces both, so an operation cannot be added without them; a test walks the document and calls every secured operation without a valid token.
 
 ## Rate limits

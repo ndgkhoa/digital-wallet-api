@@ -13,8 +13,9 @@ git clone https://github.com/ndgkhoa/digital-wallet-api.git
 cd digital-wallet-api
 make setup    # golangci-lint binary and Git hooks: format, lint, secrets and commit message checks
 make check    # linters, all tests with the race detector, govulncheck
-make up       # Postgres, migrations and the service in Docker
-make test-e2e # the Bruno collection against that stack
+make up       # Postgres, Redis, migrations and the service in Docker
+make seed     # sample users 0900000001 to 0900000006, password seed-password-1
+make test-e2e # seeds, then runs the Bruno collection against that stack
 ```
 
 `make help` lists every target. The stack's database passwords have local defaults; set `POSTGRES_PASSWORD`, `WALLET_OWNER_PASSWORD`, `WALLET_APP_PASSWORD` and `WALLET_READONLY_PASSWORD` in your shell or in `deploy/.env` to change them.

@@ -35,7 +35,8 @@
 ```bash
 # prerequisites: Go 1.27+, Docker, Node.js 24
 make setup      # Git hooks
-make up         # Postgres, migrations and the service
+make up         # Postgres, Redis, migrations and the service
+make seed       # sample customers and one user per staff role
 make test-e2e   # Bruno collection against the stack
 make down
 ```

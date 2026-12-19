@@ -102,7 +102,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - Paths are plural nouns under `/v1`: `/v1/transfers`, `/v1/wallets/{id}/balance`. Actions that are not CRUD are sub-resources: `POST /v1/holds/{id}/capture`.
 - JSON fields are `snake_case`. Amounts are strings of minor units (`"150000"`) with a separate `currency`, so JavaScript clients cannot lose precision.
 - Every `POST` that moves money requires `Idempotency-Key`. Same key and same body returns the first result; same key and different body returns 422.
-- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset. The cursor is opaque to clients: base64url of the last row's UUIDv7, with rows ordered by `id`. A cursor that does not decode is `validation_failed`; the last page has no `next_cursor`.
+- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset. The cursor is opaque to clients: base64url of the last row's UUIDv7, with rows ordered by `id`. A cursor that does not decode to a UUIDv7 is `validation_failed`; the last page has no `next_cursor`.
 - An optional field without a value is left out of the response, never sent as `null`. It follows `required` in `openapi.yaml`; the generated types already omit unset optional fields.
 - Times are RFC 3339 UTC. IDs are UUIDv7 strings.
 - `X-Request-ID` is accepted when it is at most 64 characters of `[A-Za-z0-9-]`, otherwise replaced by a new UUIDv7; it is returned in the response header and in every problem body. `traceparent` is propagated.
