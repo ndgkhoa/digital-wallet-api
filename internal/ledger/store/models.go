@@ -58,6 +58,15 @@ type Session struct {
 	CreatedAt    time.Time
 }
 
+type TransactionPin struct {
+	UserID         uuid.UUID
+	PinHash        string
+	FailedAttempts int64
+	LockedUntil    *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type User struct {
 	ID                   uuid.UUID
 	PhoneNumber          *string
