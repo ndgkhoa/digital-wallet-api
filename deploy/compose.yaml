@@ -20,6 +20,15 @@ services:
       timeout: 3s
       retries: 30
 
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   migrate:
     image: ${WALLET_IMAGE:-digital-wallet-api:local}
     command: ["migrate"]
@@ -36,12 +45,18 @@ services:
     environment:
       WALLET_ENV: local
       WALLET_DB_URL: postgres://wallet_app:${WALLET_APP_PASSWORD:-app-local}@postgres:5432/wallet?sslmode=disable
+      WALLET_REDIS_URL: redis://redis:6379/0
+      # The all-zero key is for local runs only; staging and production refuse it.
+      WALLET_AUTH_SIGNING_KEYS: ${WALLET_AUTH_SIGNING_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      WALLET_AUTH_ACTIVE_KEY_ID: ${WALLET_AUTH_ACTIVE_KEY_ID:-local-1}
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8081:8081"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   postgres-data:
