@@ -1,7 +1,7 @@
 info:
   name: get profile without token
   type: http
-  seq: 7
+  seq: 8
 
 http:
   method: GET
