@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "oapi-codegen embeds the OpenAPI document as compressed base64, which looks like a key"
+paths = ['''^internal/httpapi/gen/api\.gen\.go$''']
