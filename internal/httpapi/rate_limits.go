@@ -1,0 +1,98 @@
+package httpapi
+
+import (
+	"errors"
+	"log/slog"
+	"math"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis_rate/v10"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
+)
+
+var (
+	perClientIP    = ratelimit.Rule{Name: "ip", Limit: redis_rate.PerMinute(600)}
+	registerPerIP  = ratelimit.Rule{Name: "register-ip", Limit: redis_rate.PerHour(20)}
+	loginPerIP     = ratelimit.Rule{Name: "login-ip", Limit: redis_rate.PerMinute(20), FailClosed: true}
+	loginPerPhone  = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
+	refreshPerIP   = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
+	errRateLimited = errors.New("rate limit reached")
+)
+
+type check struct {
+	rule ratelimit.Rule
+	key  string
+}
+
+type rateLimiter struct {
+	limiter *ratelimit.Limiter
+	logger  *slog.Logger
+}
+
+// perIP runs before authentication, so every response carries the rate limit headers.
+func (r rateLimiter) perIP() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if r.enforce(c, check{perClientIP, c.ClientIP()}) {
+			c.Next()
+		}
+	}
+}
+
+// perOperation adds the stricter limits of the operations that take credentials; the last check's headers win.
+func (r rateLimiter) perOperation(f gen.StrictHandlerFunc, _ string) gen.StrictHandlerFunc {
+	return func(c *gin.Context, request any) (any, error) {
+		var checks []check
+		switch req := request.(type) {
+		case gen.RegisterUserRequestObject:
+			checks = []check{{registerPerIP, c.ClientIP()}}
+		case gen.CreateSessionRequestObject:
+			phone := req.Body.PhoneNumber
+			if parsed, err := identity.ParsePhoneNumber(phone); err == nil {
+				phone = parsed.String()
+			}
+			checks = []check{{loginPerIP, c.ClientIP()}, {loginPerPhone, phone}}
+		case gen.RefreshSessionRequestObject:
+			checks = []check{{refreshPerIP, c.ClientIP()}}
+		}
+		for _, ch := range checks {
+			if !r.enforce(c, ch) {
+				return nil, errRateLimited
+			}
+		}
+		return f(c, request)
+	}
+}
+
+// enforce writes the headers of the check and answers 429 or 503 when the request must stop.
+func (r rateLimiter) enforce(c *gin.Context, ch check) bool {
+	res, err := r.limiter.Allow(c.Request.Context(), ch.rule, ch.key)
+	if err != nil {
+		_ = c.Error(err)
+		httpserver.AbortWithProblem(c, httpserver.CodeServiceUnavailable, "Sign-in is unavailable for a moment. Retry later.")
+		return false
+	}
+	if res.Bypassed {
+		r.logger.WarnContext(c.Request.Context(), "rate limit bypassed", slog.String(logkey.RateLimitRule, ch.rule.Name))
+		return true
+	}
+	c.Header("RateLimit-Limit", strconv.Itoa(res.Limit))
+	c.Header("RateLimit-Remaining", strconv.Itoa(res.Remaining))
+	c.Header("RateLimit-Reset", seconds(res.ResetAfter))
+	if !res.Allowed {
+		c.Header("Retry-After", seconds(res.RetryAfter))
+		httpserver.AbortWithProblem(c, httpserver.CodeRateLimited, "Too many requests. Retry after the time in Retry-After.")
+		return false
+	}
+	return true
+}
+
+func seconds(d time.Duration) string {
+	return strconv.Itoa(int(math.Ceil(d.Seconds())))
+}

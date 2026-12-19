@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,7 +11,9 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 )
 
 const serviceName = "digital-wallet-api"
@@ -24,28 +25,35 @@ type RouterConfig struct {
 }
 
 type RouterDeps struct {
-	Logger  *slog.Logger
-	Metrics *httpserver.Metrics
+	Logger       *slog.Logger
+	Metrics      *httpserver.Metrics
+	Identity     *identity.Service
+	AccessTokens *identity.AccessTokens
+	Limiter      *ratelimit.Limiter
 }
 
-type Server struct{}
+type Server struct {
+	identity *identity.Service
+}
 
 var _ gen.StrictServerInterface = (*Server)(nil)
 
 func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
-	if deps.Logger == nil || deps.Metrics == nil {
-		return nil, errors.New("router needs a logger and metrics")
+	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.AccessTokens == nil || deps.Limiter == nil {
+		return nil, errors.New("router needs a logger, metrics, the identity service, access tokens and a rate limiter")
 	}
 	spec, err := gen.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("load OpenAPI document: %w", err)
 	}
-	validate, err := ValidateRequests(spec)
+	validate, err := ValidateRequests(spec, authenticate(deps.AccessTokens))
 	if err != nil {
 		return nil, err
 	}
 
+	limits := rateLimiter{limiter: deps.Limiter, logger: deps.Logger}
 	router := gin.New()
+	router.ContextWithFallback = true
 	if err := router.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, fmt.Errorf("set trusted proxies: %w", err)
 	}
@@ -56,28 +64,20 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 		httpserver.RequestLog(deps.Logger, deps.Metrics),
 		httpserver.Recover(deps.Logger),
 		httpserver.Deadline(cfg.RequestTimeout),
+		httpserver.NoStore(),
+		limits.perIP(),
 		httpserver.BodyLimit(cfg.BodyLimit),
 		validate,
 	)
 	router.NoRoute(func(c *gin.Context) { httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "") })
 
-	handler := gen.NewStrictHandlerWithOptions(&Server{}, nil, gen.StrictGinServerOptions{
+	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  abortWith(httpserver.CodeValidationFailed, "The request body could not be read."),
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: abortWith(httpserver.CodeInternalError, ""),
 	})
 	gen.RegisterHandlers(router, handler)
 	return router, nil
-}
-
-// handlerError answers 503 when the request deadline ran out, because its transaction rolled back and a retry is safe.
-func handlerError(c *gin.Context, err error) {
-	_ = c.Error(err)
-	if errors.Is(err, context.DeadlineExceeded) {
-		httpserver.AbortWithProblem(c, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.")
-		return
-	}
-	httpserver.AbortWithProblem(c, httpserver.CodeInternalError, "")
 }
 
 func abortWith(code httpserver.ErrorCode, detail string) func(*gin.Context, error) {

@@ -28,4 +28,5 @@ const (
 	AdminAddr        = "admin_addr"
 	BusinessTimezone = "business_timezone"
 	TracingEnabled   = "tracing_enabled"
+	RateLimitRule    = "rate_limit.rule"
 )

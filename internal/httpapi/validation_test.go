@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
@@ -136,7 +137,7 @@ func contractRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	spec, err := openapi3.NewLoader().LoadFromData([]byte(contractUnderTest))
 	require.NoError(t, err)
-	validate, err := ValidateRequests(spec)
+	validate, err := ValidateRequests(spec, openapi3filter.NoopAuthenticationFunc)
 	require.NoError(t, err)
 	router := gin.New()
 	router.Use(validate)
