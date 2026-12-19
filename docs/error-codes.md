@@ -37,6 +37,7 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 |---|---|---|---|---|
 | `invalid_credentials` | 401 | `UNAUTHENTICATED` | with the right password | Wrong phone number or password; the two cases are not told apart |
 | `phone_number_taken` | 409 | `ALREADY_EXISTS` | no | Another user registered this phone number |
+| `balance_not_zero` | 422 | `FAILED_PRECONDITION` | after emptying the wallet | An account with money in its wallet cannot be closed |
 | `password_incorrect` | 422 | `FAILED_PRECONDITION` | with the right password | A signed-in user confirmed an action with the wrong password |
 | `privacy_policy_outdated` | 422 | `FAILED_PRECONDITION` | after accepting the current policy | The client sent an old privacy policy version |
 

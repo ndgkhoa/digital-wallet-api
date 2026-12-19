@@ -44,7 +44,7 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 | `login-ip` | client IP | 20 a minute | 503 |
 | `login-phone` | phone number | 5 in 15 minutes | 503 |
 | `refresh-ip` | client IP | 60 a minute | 503 |
-| `pin-user` | user | 5 in 15 minutes, setting the PIN | 503 |
+| `reauth-user` | user | 5 in 15 minutes, for setting the PIN and closing the account, which ask for the password | 503 |
 
 ## Database roles
 
