@@ -59,6 +59,8 @@ linters:
           deny:
             - pkg: github.com/ndgkhoa/digital-wallet-api/internal/ledger/store
               desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/identity/store
+              desc: generated queries stay behind the domain's repository.go
         domain:
           files:
             - "**/internal/money/**"

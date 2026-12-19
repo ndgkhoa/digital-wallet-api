@@ -5,15 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
@@ -26,11 +23,7 @@ func TestMain(m *testing.M) {
 
 func TestNewRouter_UnknownRouteIsProblemWithRequestID(t *testing.T) {
 	t.Parallel()
-	router, err := NewRouter(
-		RouterConfig{RequestTimeout: time.Second, BodyLimit: 1024},
-		RouterDeps{Logger: slog.New(slog.DiscardHandler), Metrics: httpserver.NewMetrics(prometheus.NewRegistry())},
-	)
-	require.NoError(t, err)
+	router := newAPI(t).router
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/nothing-here", nil)
 	request.Header.Set(httpserver.RequestIDHeader, "trace-me-1")
 	response := httptest.NewRecorder()
@@ -74,5 +67,5 @@ func TestNewRouter_RequiresDependencies(t *testing.T) {
 	t.Parallel()
 	_, err := NewRouter(RouterConfig{}, RouterDeps{})
 
-	require.ErrorContains(t, err, "router needs a logger and metrics")
+	require.ErrorContains(t, err, "router needs a logger, metrics")
 }

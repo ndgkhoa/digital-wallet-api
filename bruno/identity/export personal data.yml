@@ -1,0 +1,25 @@
+info:
+  name: export personal data
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/me/export"
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns profile, consent, wallet and sessions", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.consent.privacy_policy_version).to.equal("2026-01");
+          expect(res.body.wallet.status).to.equal("active");
+          expect(res.body.sessions).to.have.lengthOf(1);
+        });
+
+settings:
+  encodeUrl: true

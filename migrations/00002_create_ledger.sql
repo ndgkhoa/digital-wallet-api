@@ -51,6 +51,7 @@ CREATE TABLE postings (
   CONSTRAINT postings_account_id_currency_fkey FOREIGN KEY (account_id, currency)
     REFERENCES ledger_accounts (id, currency)
 );
+CREATE INDEX postings_account_id_id_idx ON postings (account_id, id);
 
 -- +goose StatementBegin
 CREATE FUNCTION reject_journal_change() RETURNS trigger LANGUAGE plpgsql AS $$

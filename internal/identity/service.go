@@ -1,0 +1,198 @@
+// Package identity holds users, their wallets, sessions and roles.
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+)
+
+type Config struct {
+	PrivacyPolicyVersion string
+	SessionTTL           time.Duration
+}
+
+type Deps struct {
+	DB           *postgres.DB
+	Ledger       *ledger.Service
+	Hasher       *PasswordHasher
+	AccessTokens *AccessTokens
+	Clock        clock.Clock
+}
+
+type Service struct {
+	cfg  Config
+	deps Deps
+	repo *repository
+	// decoy is verified when the phone number is unknown, so a login takes as long either way.
+	decoy string
+}
+
+func NewService(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
+	if deps.DB == nil || deps.Ledger == nil || deps.Hasher == nil || deps.AccessTokens == nil || deps.Clock == nil {
+		return nil, errors.New("identity service needs a database, the ledger, a hasher, access tokens and a clock")
+	}
+	if cfg.PrivacyPolicyVersion == "" || cfg.SessionTTL <= 0 {
+		return nil, errors.New("identity service needs a privacy policy version and a session TTL")
+	}
+	decoy, err := deps.Hasher.Hash(ctx, ids.New().String())
+	if err != nil {
+		return nil, err
+	}
+	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool()), decoy: decoy}, nil
+}
+
+// Register creates a customer and their VND wallet, a liability account in the ledger.
+func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, error) {
+	return s.CreateUser(ctx, cmd, RoleCustomer)
+}
+
+// CreateUser is Register with any role; only the seed command and future staff tooling call it.
+func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role) (Profile, error) {
+	if err := cmd.Validate(); err != nil {
+		return Profile{}, err
+	}
+	if !role.Valid() {
+		return Profile{}, fmt.Errorf("%w: role %q", ErrInvalidRegistration, role)
+	}
+	if cmd.PrivacyPolicyVersion != s.cfg.PrivacyPolicyVersion {
+		return Profile{}, ErrPrivacyPolicyOutdated
+	}
+	phone, _ := ParsePhoneNumber(cmd.PhoneNumber)
+	hash, err := s.deps.Hasher.Hash(ctx, cmd.Password)
+	if err != nil {
+		return Profile{}, err
+	}
+	var userID uuid.UUID
+	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		repo := s.repo.WithTx(tx)
+		var err error
+		userID, err = repo.InsertUser(ctx, newUser{
+			phoneNumber:          phone,
+			fullName:             cmd.FullName,
+			passwordHash:         hash,
+			role:                 role,
+			privacyPolicyVersion: cmd.PrivacyPolicyVersion,
+			consentedAt:          s.deps.Clock.Now(),
+		})
+		if err != nil {
+			return err
+		}
+		account, err := s.deps.Ledger.OpenAccount(ctx, tx, ledger.OpenAccountCommand{Type: ledger.Liability, Currency: money.VND})
+		if err != nil {
+			return err
+		}
+		_, err = repo.InsertWallet(ctx, userID, account.ID(), money.VND)
+		return err
+	})
+	if err != nil {
+		return Profile{}, fmt.Errorf("register user: %w", err)
+	}
+	return s.repo.Profile(ctx, userID)
+}
+
+func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) {
+	creds, err := s.credentials(ctx, cmd.PhoneNumber)
+	if errors.Is(err, ErrUserNotFound) {
+		_, _ = s.deps.Hasher.Verify(ctx, cmd.Password, s.decoy)
+		return Session{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	ok, err := s.deps.Hasher.Verify(ctx, cmd.Password, creds.passwordHash)
+	if err != nil {
+		return Session{}, err
+	}
+	if !ok {
+		return Session{}, ErrInvalidCredentials
+	}
+	actor := Actor{UserID: creds.userID, SessionID: ids.New(), Role: creds.role}
+	expiresAt := s.deps.Clock.Now().Add(s.cfg.SessionTTL)
+	refresh, digest := newRefreshToken()
+	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		repo := s.repo.WithTx(tx)
+		if err := repo.InsertSession(ctx, actor.SessionID, actor.UserID, expiresAt); err != nil {
+			return err
+		}
+		return repo.InsertRefreshToken(ctx, actor.SessionID, digest)
+	})
+	if err != nil {
+		return Session{}, fmt.Errorf("start session: %w", err)
+	}
+	return s.session(actor, refresh, expiresAt)
+}
+
+// Refresh swaps a refresh token for a new pair; reusing an old one revokes the whole session.
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, error) {
+	var (
+		actor     Actor
+		expiresAt time.Time
+		reused    bool
+	)
+	next, digest := newRefreshToken()
+	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		repo := s.repo.WithTx(tx)
+		state, err := repo.LockRefreshToken(ctx, refreshTokenDigest(refreshToken))
+		if err != nil {
+			return err
+		}
+		now := s.deps.Clock.Now()
+		if state.revoked || !now.Before(state.expiresAt) {
+			return ErrInvalidRefreshToken
+		}
+		if reused = state.used; reused {
+			return repo.RevokeSession(ctx, state.sessionID, revokedOnTokenReuse, now)
+		}
+		if err := repo.MarkRefreshTokenUsed(ctx, state.id, now); err != nil {
+			return err
+		}
+		actor = Actor{UserID: state.userID, SessionID: state.sessionID, Role: state.role}
+		expiresAt = state.expiresAt
+		return repo.InsertRefreshToken(ctx, state.sessionID, digest)
+	})
+	switch {
+	case err != nil:
+		return Session{}, fmt.Errorf("refresh session: %w", err)
+	case reused:
+		return Session{}, ErrRefreshTokenReused
+	}
+	return s.session(actor, next, expiresAt)
+}
+
+func (s *Service) Logout(ctx context.Context, actor Actor) error {
+	if err := s.repo.RevokeSession(ctx, actor.SessionID, revokedOnLogout, s.deps.Clock.Now()); err != nil {
+		return fmt.Errorf("log out: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) Profile(ctx context.Context, actor Actor) (Profile, error) {
+	return s.repo.Profile(ctx, actor.UserID)
+}
+
+func (s *Service) credentials(ctx context.Context, phoneNumber string) (credentials, error) {
+	phone, err := ParsePhoneNumber(phoneNumber)
+	if err != nil {
+		return credentials{}, ErrUserNotFound
+	}
+	return s.repo.Credentials(ctx, phone)
+}
+
+func (s *Service) session(actor Actor, refreshToken string, expiresAt time.Time) (Session, error) {
+	access, err := s.deps.AccessTokens.Issue(actor)
+	if err != nil {
+		return Session{}, err
+	}
+	return Session{ID: actor.SessionID, AccessToken: access, RefreshToken: refreshToken, ExpiresAt: expiresAt}, nil
+}

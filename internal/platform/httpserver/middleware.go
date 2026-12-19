@@ -47,6 +47,14 @@ func Deadline(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
+// NoStore keeps tokens and personal data out of shared and browser caches.
+func NoStore() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.Next()
+	}
+}
+
 func BodyLimit(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.ContentLength > maxBytes {

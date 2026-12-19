@@ -166,6 +166,63 @@ func (q *Queries) ListBalanceMismatches(ctx context.Context) ([]uuid.UUID, error
 	return items, nil
 }
 
+const listPostings = `-- name: ListPostings :many
+SELECT p.id, p.entry_id, e.kind, e.reference, p.amount, p.currency, p.balance_after, p.account_version, p.created_at
+FROM postings p
+JOIN journal_entries e ON e.id = p.entry_id
+WHERE p.account_id = $1 AND ($2::uuid IS NULL OR p.id < $2::uuid)
+ORDER BY p.id DESC
+LIMIT $3
+`
+
+type ListPostingsParams struct {
+	AccountID uuid.UUID
+	BeforeID  *uuid.UUID
+	RowLimit  int32
+}
+
+type ListPostingsRow struct {
+	ID             uuid.UUID
+	EntryID        uuid.UUID
+	Kind           string
+	Reference      string
+	Amount         int64
+	Currency       string
+	BalanceAfter   int64
+	AccountVersion int64
+	CreatedAt      time.Time
+}
+
+func (q *Queries) ListPostings(ctx context.Context, arg ListPostingsParams) ([]ListPostingsRow, error) {
+	rows, err := q.db.Query(ctx, listPostings, arg.AccountID, arg.BeforeID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostingsRow{}
+	for rows.Next() {
+		var i ListPostingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.Kind,
+			&i.Reference,
+			&i.Amount,
+			&i.Currency,
+			&i.BalanceAfter,
+			&i.AccountVersion,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnbalancedEntries = `-- name: ListUnbalancedEntries :many
 SELECT DISTINCT entry_id
 FROM postings

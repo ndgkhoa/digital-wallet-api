@@ -1,0 +1,29 @@
+info:
+  name: set transaction pin
+  type: http
+  seq: 6
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/me/pin"
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "password": "{{password}}",
+        "pin": "482917"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("sets the PIN", function() {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true

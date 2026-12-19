@@ -1,0 +1,23 @@
+info:
+  name: get unknown ledger account
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/admin/ledger/accounts/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77"
+  auth:
+    type: bearer
+    token: "{{staffToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("answers 404 for an account that does not exist", function() {
+          expect(res.status).to.equal(404);
+          expect(res.body.code).to.equal("not_found");
+        });
+
+settings:
+  encodeUrl: true

@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Identity and access"
-status: pending
+status: in-progress
 priority: P1
 dependencies: [1]
 ---
@@ -34,6 +34,10 @@ Users, sessions and roles, so every money endpoint knows who is calling and what
 4. OpenAPI for auth and profile; Bruno requests with tests.
 5. Tests: brute force, refresh reuse, expired and tampered tokens, cross-user access on every endpoint.
 
+## Progress (2026-12-19, PR #3)
+- Done: registration with consent, login, refresh rotation with reuse revocation, logout, `/v1/me`; argon2id; EdDSA tokens with `kid` rotation and `wallet keygen`; spec-driven auth with `x-roles`; Redis rate limits (fail closed for credentials); transaction PIN with lockout; export and closure; admin ledger read API with cursor pagination; `wallet seed`; Redis 8 in compose; Bruno flows.
+- Moved to phase 04, where they are first used: wallet limits per transaction, day and month; per-user limits on money endpoints; PIN check on money endpoints (`identity.VerifyPIN` is ready).
+
 ## Success criteria
-- [ ] Every operation in `openapi.yaml` declares its security and roles. A test walks the spec and checks that unauthenticated calls get 401.
-- [ ] No token, password or PIN appears in logs. A test captures logs and searches for them.
+- [x] Every operation in `openapi.yaml` declares its security and roles. A test walks the spec and checks that unauthenticated calls get 401.
+- [x] No token, password or PIN appears in logs. A test captures logs and searches for them.

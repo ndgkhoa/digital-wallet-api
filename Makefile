@@ -14,7 +14,7 @@ COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/main
 
 .DEFAULT_GOAL := help
-.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e vuln secrets check binary image up down logs commitlint
+.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e seed vuln secrets check binary image up down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -55,12 +55,12 @@ lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are cu
 	$(TOOL) sqlc diff
 
 test: ## Run all tests with the race detector and coverage
-	go test -race -timeout 10m -coverprofile=coverage.out -covermode=atomic ./...
+	go test -race -timeout 10m -coverpkg=./... -coverprofile=coverage.out -covermode=atomic ./...
 
 test-short: ## Run tests that need no containers
 	go test -short -race ./...
 
-test-e2e: $(NODE_DEPS) ## Run the Bruno collection against the stack started by make up
+test-e2e: $(NODE_DEPS) seed ## Run the Bruno collection against the stack started by make up
 	cd bruno && $(BRU) run --env local --bail
 
 vuln: ## Check dependencies for known vulnerabilities
@@ -79,6 +79,9 @@ image: ## Build the container image
 
 up: image ## Start Postgres, migrate and serve
 	$(COMPOSE) up -d --wait
+
+seed: ## Create sample users in the stack started by make up
+	$(COMPOSE) run --rm --no-deps wallet seed
 
 down: ## Stop the stack and delete its data
 	$(COMPOSE) down -v

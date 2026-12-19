@@ -1,0 +1,23 @@
+info:
+  name: list postings as customer
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/admin/ledger/accounts/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77/postings"
+  auth:
+    type: bearer
+    token: "{{customerToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("keeps customers out of the admin API", function() {
+          expect(res.status).to.equal(403);
+          expect(res.body.code).to.equal("forbidden");
+        });
+
+settings:
+  encodeUrl: true

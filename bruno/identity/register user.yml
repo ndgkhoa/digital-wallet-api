@@ -1,0 +1,39 @@
+info:
+  name: register user
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/users"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "{{phoneNumber}}",
+        "full_name": "Nguyễn Văn An",
+        "password": "{{password}}",
+        "privacy_policy_version": "2026-01"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const digits = String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+        bru.setVar("phoneNumber", "09" + digits);
+        bru.setVar("password", "bruno-password-" + digits);
+    - type: tests
+      code: |-
+        test("creates the user with a wallet", function() {
+          expect(res.status).to.equal(201);
+          expect(res.body.phone_number).to.equal("+84" + bru.getVar("phoneNumber").slice(1));
+          expect(res.body.role).to.equal("customer");
+          expect(res.body.wallet_id).to.be.a("string");
+        });
+        test("sends rate limit headers", function() {
+          expect(res.headers["ratelimit-remaining"]).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true

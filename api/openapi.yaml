@@ -18,10 +18,963 @@ servers:
   - url: /
     description: The host serving this document, in local, staging or production
     x-internal: false
-tags: []
-paths: {}
+security:
+  - bearerAuth: []
+tags:
+  - name: identity
+    description: Registration, sessions and the caller's own profile.
+  - name: ledger
+    description: Read-only views of the double-entry ledger, for staff.
+paths:
+  /v1/users:
+    post:
+      operationId: registerUser
+      tags: [identity]
+      summary: Register a user
+      description: Creates a customer with an empty VND wallet. The privacy policy version is recorded as consent.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterUserRequest'
+      responses:
+        '201':
+          description: The user and their wallet.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/sessions:
+    post:
+      operationId: createSession
+      tags: [identity]
+      summary: Log in
+      description: Exchanges a phone number and password for an access token and a refresh token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionRequest'
+      responses:
+        '201':
+          description: A new session.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/sessions/refresh:
+    post:
+      operationId: refreshSession
+      tags: [identity]
+      summary: Refresh a session
+      description: |-
+        Exchanges a refresh token for a new pair. Each refresh token works once; presenting a used one
+        revokes the whole session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshSessionRequest'
+      responses:
+        '200':
+          description: The session with new tokens.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/sessions/current:
+    delete:
+      operationId: deleteCurrentSession
+      tags: [identity]
+      summary: Log out
+      description: Revokes the caller's session, so its refresh token stops working. The access token expires on its own.
+      x-roles: [customer, support, operator, admin]
+      responses:
+        '204':
+          description: The session is revoked.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me:
+    get:
+      operationId: getProfile
+      tags: [identity]
+      summary: Get the caller's profile
+      description: The caller's own user and wallet.
+      x-roles: [customer, support, operator, admin]
+      responses:
+        '200':
+          description: The caller's profile.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me/pin:
+    put:
+      operationId: setTransactionPin
+      tags: [identity]
+      summary: Set the transaction PIN
+      description: |-
+        Sets or replaces the 6-digit PIN that transfers and withdrawals require. The password is asked
+        again, so a stolen access token alone cannot set it. Five wrong PINs lock it for 15 minutes.
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTransactionPinRequest'
+      responses:
+        '204':
+          description: The PIN is set.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me/export:
+    get:
+      operationId: exportPersonalData
+      tags: [identity]
+      summary: Export the caller's personal data
+      description: Everything held about the caller, for the right of access under Law 91/2025/QH15.
+      x-roles: [customer, support, operator, admin]
+      responses:
+        '200':
+          description: The caller's data.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalDataExport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me/closure:
+    post:
+      operationId: closeAccount
+      tags: [identity]
+      summary: Close the caller's account
+      description: |-
+        Needs the password and an empty wallet. The profile is pseudonymised and every session ends;
+        the ledger keeps the user and wallet IDs for the accounting records.
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseAccountRequest'
+      responses:
+        '204':
+          description: The account is closed.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/ledger/accounts/{account_id}:
+    get:
+      operationId: getLedgerAccount
+      tags: [ledger]
+      summary: Get a ledger account
+      description: Totals, balance and version of any ledger account, for staff.
+      x-roles: [support, operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: The account.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerAccount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/ledger/accounts/{account_id}/postings:
+    get:
+      operationId: listLedgerPostings
+      tags: [ledger]
+      summary: List an account's postings
+      description: Postings of one ledger account, newest first, with the balance after each.
+      x-roles: [support, operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of postings.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostingPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
+  parameters:
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      description: Ledger account ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Items per page.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The next_cursor of the previous page.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{22}$'
+        maxLength: 22
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |-
+        EdDSA JWT access token from createSession or refreshSession, valid for 15 minutes. Tokens follow
+        RFC8725: the algorithm is fixed, and issuer, audience and expiry are always checked.
+  headers:
+    RateLimit-Limit:
+      description: Requests allowed in the current window.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 100000
+    RateLimit-Remaining:
+      description: Requests left in the current window.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 100000
+    RateLimit-Reset:
+      description: Seconds until the window is full again.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 86400
+    Retry-After:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 86400
+  responses:
+    BadRequest:
+      description: The request breaks the API contract.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: No valid access token, or wrong credentials.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+        WWW-Authenticate:
+          description: The authentication scheme, Bearer.
+          schema:
+            type: string
+            pattern: '^Bearer'
+            maxLength: 128
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The caller's role may not do this.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The resource does not exist, or belongs to someone else.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The request conflicts with the current state.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: The body is not application/json.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: The request is well formed but breaks a business rule.
+      headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Too many requests; retry after the given number of seconds.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A dependency is down or the request ran out of time; nothing was changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalError:
+      description: A bug; only the request ID is returned.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
+    PhoneNumber:
+      type: string
+      description: Vietnamese mobile number, national (0912345678) or E.164 (+84912345678). Responses use E.164.
+      pattern: '^(0|\+84)[35789][0-9]{8}$'
+      minLength: 10
+      maxLength: 12
+      example: '+84912345678'
+    Password:
+      type: string
+      format: password
+      description: Between 8 and 128 characters.
+      minLength: 8
+      maxLength: 128
+      example: correct horse battery
+    RegisterUserRequest:
+      type: object
+      additionalProperties: false
+      required: [phone_number, full_name, password, privacy_policy_version]
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        full_name:
+          type: string
+          description: Name shown to people sending money to this user.
+          pattern: '^[^<>]*$'
+          minLength: 1
+          maxLength: 100
+          example: Nguyễn Văn An
+        password:
+          $ref: '#/components/schemas/Password'
+        privacy_policy_version:
+          type: string
+          description: Version of the privacy policy the user accepted; must be the current one.
+          pattern: '^[A-Za-z0-9.-]+$'
+          maxLength: 32
+          example: '2026-01'
+    SetTransactionPinRequest:
+      type: object
+      additionalProperties: false
+      required: [password, pin]
+      properties:
+        password:
+          type: string
+          format: password
+          description: The user's password, asked again.
+          minLength: 1
+          maxLength: 128
+          example: correct horse battery
+        pin:
+          type: string
+          format: password
+          description: Six digits; one repeated digit and runs such as 123456 are refused.
+          pattern: '^[0-9]{6}$'
+          minLength: 6
+          maxLength: 6
+          example: '482917'
+    CloseAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+          description: The user's password, asked again.
+          minLength: 1
+          maxLength: 128
+          example: correct horse battery
+    PersonalDataExport:
+      type: object
+      additionalProperties: false
+      required: [profile, consent, wallet, sessions]
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
+        consent:
+          $ref: '#/components/schemas/ExportedConsent'
+        wallet:
+          $ref: '#/components/schemas/ExportedWallet'
+        sessions:
+          type: array
+          maxItems: 1000
+          description: Logins, newest first, at most 1000.
+          items:
+            $ref: '#/components/schemas/ExportedSession'
+    ExportedConsent:
+      type: object
+      additionalProperties: false
+      description: The privacy policy the user accepted.
+      required: [privacy_policy_version, consented_at]
+      properties:
+        privacy_policy_version:
+          type: string
+          description: Version accepted at registration.
+          pattern: '^[A-Za-z0-9.-]+$'
+          maxLength: 32
+          example: '2026-01'
+        consented_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it was accepted.
+          example: '2026-12-19T08:00:00Z'
+    ExportedWallet:
+      type: object
+      additionalProperties: false
+      description: The user's wallet.
+      required: [id, currency, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Wallet ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        status:
+          type: string
+          enum: [active, frozen, closed]
+          description: Whether money can move.
+          example: active
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the wallet was opened.
+          example: '2026-12-19T08:00:00Z'
+    ExportedSession:
+      type: object
+      additionalProperties: false
+      description: One login.
+      required: [id, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Session ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a79
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the user logged in.
+          example: '2026-12-19T08:00:00Z'
+        expires_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the session ends.
+          example: '2027-01-18T08:00:00Z'
+        revoked_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the session was revoked, if it was.
+          example: '2026-12-20T08:00:00Z'
+        revoke_reason:
+          type: string
+          enum: [logout, refresh_reuse, account_closed]
+          description: Why it was revoked.
+          example: logout
+    MinorUnits:
+      type: string
+      description: Amount in minor units of the currency; VND has none, so this is whole đồng.
+      pattern: '^-?[0-9]{1,19}$'
+      maxLength: 20
+      example: '150000'
+    LedgerAccount:
+      type: object
+      additionalProperties: false
+      required: [id, type, currency, debits, credits, balance, version, allow_negative]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Ledger account ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a80
+        code:
+          type: string
+          description: Name of a system account; absent for wallets.
+          pattern: '^[a-z_]+$'
+          maxLength: 64
+          example: bank_settlement
+        type:
+          type: string
+          enum: [asset, liability, revenue, expense]
+          description: Which side increases the balance.
+          example: liability
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        debits:
+          $ref: '#/components/schemas/MinorUnits'
+        credits:
+          $ref: '#/components/schemas/MinorUnits'
+        balance:
+          $ref: '#/components/schemas/MinorUnits'
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Number of postings to the account.
+          example: 3
+        allow_negative:
+          type: boolean
+          description: Whether the balance may go below zero; only system accounts.
+          example: false
+    LedgerPosting:
+      type: object
+      additionalProperties: false
+      required: [id, entry_id, entry_kind, entry_reference, direction, amount, balance_after, account_version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Posting ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a81
+        entry_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The journal entry the posting belongs to.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a82
+        entry_kind:
+          type: string
+          pattern: '^[a-z][a-z_]*$'
+          maxLength: 64
+          description: What kind of operation made the entry.
+          example: deposit
+        entry_reference:
+          type: string
+          pattern: '^[^<>]*$'
+          maxLength: 128
+          description: The operation's own reference.
+          example: DEP-7KQ2M9XW4B
+        direction:
+          type: string
+          enum: [debit, credit]
+          description: Side of the posting.
+          example: credit
+        amount:
+          $ref: '#/components/schemas/MinorUnits'
+        balance_after:
+          $ref: '#/components/schemas/MinorUnits'
+        account_version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Account version this posting produced.
+          example: 3
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it was posted.
+          example: '2026-12-19T08:00:00Z'
+    PostingPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          description: Postings, newest first.
+          items:
+            $ref: '#/components/schemas/LedgerPosting'
+        next_cursor:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          maxLength: 22
+          description: Pass as cursor for the next page; absent on the last page.
+          example: AZPyxHseeMKaUTsOjx0qdw
+    CreateSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [phone_number, password]
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        password:
+          type: string
+          format: password
+          description: The user's password.
+          minLength: 1
+          maxLength: 128
+          example: correct horse battery
+    RefreshSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          description: The refresh token from the last login or refresh.
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 64
+          example: 3q2-7w8Jc1oG0pA9k5c8n0m2Yh7d0Q2x4v6b8n1m3k5
+    Session:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in, refresh_token, refresh_token_expires_at]
+      properties:
+        access_token:
+          type: string
+          description: 'JWT to send in the Authorization header: Bearer <token>.'
+          pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+          maxLength: 2048
+          example: eyJhbGciOiJFZERTQSIsImtpZCI6ImsxIn0.e30.c2ln
+        token_type:
+          type: string
+          enum: [Bearer]
+          description: Always Bearer.
+          example: Bearer
+        expires_in:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 86400
+          description: Seconds until the access token expires.
+          example: 900
+        refresh_token:
+          type: string
+          description: Single-use token for refreshSession.
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 64
+          example: 3q2-7w8Jc1oG0pA9k5c8n0m2Yh7d0Q2x4v6b8n1m3k5
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the session ends and the user must log in again.
+          example: '2027-01-18T08:00:00Z'
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [id, phone_number, full_name, role, status, wallet_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: User ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        full_name:
+          type: string
+          description: Name shown to people sending money to this user.
+          pattern: '^[^<>]*$'
+          maxLength: 100
+          example: Nguyễn Văn An
+        role:
+          type: string
+          enum: [customer, support, operator, admin]
+          description: What the user may do.
+          example: customer
+        status:
+          type: string
+          enum: [active, closed]
+          description: Closed users cannot log in.
+          example: active
+        wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The user's VND wallet.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the user registered.
+          example: '2026-12-19T08:00:00Z'
     Problem:
       type: object
       description: RFC 9457 problem details.

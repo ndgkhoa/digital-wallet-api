@@ -10,6 +10,9 @@ import (
 
 func TestLoadConfig_Defaults(t *testing.T) {
 	t.Setenv("WALLET_DB_URL", "postgres://wallet_app@localhost/wallet")
+	t.Setenv("WALLET_REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed+",k0:"+testSeed)
+	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 
 	cfg, err := LoadConfig()
 
@@ -21,8 +24,17 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	require.Equal(t, 10*time.Second, cfg.HTTP.RequestTimeout)
 	require.Equal(t, int64(64<<10), cfg.HTTP.BodyLimit)
 	require.Equal(t, 5*time.Second, cfg.DB.StatementTimeout)
-	require.NoError(t, cfg.requireDatabaseURL())
+	require.Equal(t, 500*time.Millisecond, cfg.Redis.ReadTimeout)
+	require.Equal(t, 15*time.Minute, cfg.Auth.AccessTokenTTL)
+	require.Equal(t, 30*24*time.Hour, cfg.Auth.SessionTTL)
+	require.Equal(t, "2026-01", cfg.PrivacyPolicy)
+	require.NoError(t, cfg.requireServeSettings())
+	keys, err := cfg.Auth.signingKeys()
+	require.NoError(t, err)
+	require.Len(t, keys, 2)
 }
+
+const testSeed = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 func TestLoadConfig_RejectsInvalidValues(t *testing.T) {
 	tests := []struct {
@@ -56,6 +68,16 @@ func TestLoadConfig_RejectsInvalidValues(t *testing.T) {
 func TestConfig_CommandRequirements(t *testing.T) {
 	var cfg Config
 
-	require.ErrorContains(t, cfg.requireDatabaseURL(), "WALLET_DB_URL")
+	err := cfg.requireServeSettings()
+	require.ErrorContains(t, err, "WALLET_DB_URL")
+	require.ErrorContains(t, err, "WALLET_REDIS_URL")
+	require.ErrorContains(t, err, "WALLET_AUTH_ACTIVE_KEY_ID")
+
+	cfg.Auth = AuthConfig{SigningKeys: map[string]string{"k1": "c2hvcnQ="}, ActiveKeyID: "k1"}
+	require.ErrorContains(t, cfg.requireServeSettings(), `key "k1"`)
+
+	cfg = Config{Env: "production", DB: DBConfig{URL: "postgres://x"}, Redis: RedisConfig{URL: "redis://x"}}
+	cfg.Auth = AuthConfig{SigningKeys: map[string]string{"local-1": testSeed}, ActiveKeyID: "local-1"}
+	require.ErrorContains(t, cfg.requireServeSettings(), "local development key")
 	require.ErrorContains(t, cfg.requireMigrateURL(), "WALLET_DB_MIGRATE_URL")
 }

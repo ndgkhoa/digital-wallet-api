@@ -48,7 +48,7 @@ func Migrate(ctx context.Context, cfg Config, info Info) error {
 }
 
 func Serve(ctx context.Context, cfg Config, info Info) (err error) {
-	if err := cfg.requireDatabaseURL(); err != nil {
+	if err := cfg.requireServeSettings(); err != nil {
 		return err
 	}
 	logger, level := newLogger(cfg, info)
@@ -70,14 +70,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 	defer func() { err = errors.Join(err, shutdownTracing(context.WithoutCancel(ctx))) }()
 
-	db, err := postgres.Connect(ctx, postgres.Config{
-		URL:                    cfg.DB.URL,
-		MaxConns:               cfg.DB.MaxConns,
-		ConnectTimeout:         cfg.DB.ConnectTimeout,
-		StatementTimeout:       cfg.DB.StatementTimeout,
-		LockTimeout:            cfg.DB.LockTimeout,
-		IdleInTxSessionTimeout: cfg.DB.IdleInTxSessionTimeout,
-	})
+	db, err := connect(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -88,9 +81,21 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 
 	registry := telemetry.NewRegistry()
+	deps, err := newDomain(ctx, cfg, db, registry)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, deps.close()) }()
 	router, err := httpapi.NewRouter( //nolint:contextcheck // handlers use each request's own context
 		httpapi.RouterConfig{TrustedProxies: cfg.HTTP.TrustedProxies, RequestTimeout: cfg.HTTP.RequestTimeout, BodyLimit: cfg.HTTP.BodyLimit},
-		httpapi.RouterDeps{Logger: logger, Metrics: httpserver.NewMetrics(registry)},
+		httpapi.RouterDeps{
+			Logger:       logger,
+			Metrics:      httpserver.NewMetrics(registry),
+			Identity:     deps.identity,
+			Ledger:       deps.ledger,
+			AccessTokens: deps.accessTokens,
+			Limiter:      deps.limiter,
+		},
 	)
 	if err != nil {
 		return err

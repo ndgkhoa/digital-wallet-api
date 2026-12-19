@@ -2,6 +2,8 @@
 package app
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/caarlos0/env/v11"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 )
 
@@ -20,10 +23,13 @@ type Config struct {
 	LogLevel         slog.Level `env:"WALLET_LOG_LEVEL" envDefault:"info"`
 	BusinessTimezone string     `env:"WALLET_BUSINESS_TIMEZONE" envDefault:"Asia/Ho_Chi_Minh"`
 	OTLPEndpoint     string     `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	PrivacyPolicy    string     `env:"WALLET_PRIVACY_POLICY_VERSION" envDefault:"2026-01"`
 
 	HTTP  HTTPConfig  `envPrefix:"WALLET_HTTP_"`
 	Admin AdminConfig `envPrefix:"WALLET_ADMIN_"`
 	DB    DBConfig    `envPrefix:"WALLET_DB_"`
+	Redis RedisConfig `envPrefix:"WALLET_REDIS_"`
+	Auth  AuthConfig  `envPrefix:"WALLET_AUTH_"`
 }
 
 type HTTPConfig struct {
@@ -51,6 +57,24 @@ type DBConfig struct {
 	StatementTimeout       time.Duration `env:"STATEMENT_TIMEOUT" envDefault:"5s"`
 	LockTimeout            time.Duration `env:"LOCK_TIMEOUT" envDefault:"2s"`
 	IdleInTxSessionTimeout time.Duration `env:"IDLE_IN_TX_SESSION_TIMEOUT" envDefault:"10s"`
+}
+
+type RedisConfig struct {
+	URL          string        `env:"URL"`
+	DialTimeout  time.Duration `env:"DIAL_TIMEOUT" envDefault:"2s"`
+	ReadTimeout  time.Duration `env:"READ_TIMEOUT" envDefault:"500ms"`
+	WriteTimeout time.Duration `env:"WRITE_TIMEOUT" envDefault:"500ms"`
+	PoolTimeout  time.Duration `env:"POOL_TIMEOUT" envDefault:"1s"`
+}
+
+type AuthConfig struct {
+	Issuer         string        `env:"ISSUER" envDefault:"digital-wallet-api"`
+	Audience       string        `env:"AUDIENCE" envDefault:"digital-wallet-api"`
+	AccessTokenTTL time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
+	SessionTTL     time.Duration `env:"SESSION_TTL" envDefault:"720h"`
+	// SigningKeys is key-ID:base64-seed pairs separated by commas, as `wallet keygen` prints them.
+	SigningKeys map[string]string `env:"SIGNING_KEYS" envKeyValSeparator:":"`
+	ActiveKeyID string            `env:"ACTIVE_KEY_ID"`
 }
 
 func LoadConfig() (Config, error) {
@@ -83,6 +107,12 @@ func (c Config) validate() error {
 		"WALLET_DB_STATEMENT_TIMEOUT":          c.DB.StatementTimeout,
 		"WALLET_DB_LOCK_TIMEOUT":               c.DB.LockTimeout,
 		"WALLET_DB_IDLE_IN_TX_SESSION_TIMEOUT": c.DB.IdleInTxSessionTimeout,
+		"WALLET_REDIS_DIAL_TIMEOUT":            c.Redis.DialTimeout,
+		"WALLET_REDIS_READ_TIMEOUT":            c.Redis.ReadTimeout,
+		"WALLET_REDIS_WRITE_TIMEOUT":           c.Redis.WriteTimeout,
+		"WALLET_REDIS_POOL_TIMEOUT":            c.Redis.PoolTimeout,
+		"WALLET_AUTH_ACCESS_TOKEN_TTL":         c.Auth.AccessTokenTTL,
+		"WALLET_AUTH_SESSION_TTL":              c.Auth.SessionTTL,
 	}
 	for name, value := range positive {
 		if value <= 0 {
@@ -98,11 +128,42 @@ func (c Config) validate() error {
 	return errors.Join(errs...)
 }
 
-func (c Config) requireDatabaseURL() error {
+// requireServeSettings checks what only the serve command needs.
+func (c Config) requireServeSettings() error {
+	var errs []error
 	if c.DB.URL == "" {
-		return errors.New("WALLET_DB_URL is required")
+		errs = append(errs, errors.New("WALLET_DB_URL is required"))
 	}
-	return nil
+	if c.Redis.URL == "" {
+		errs = append(errs, errors.New("WALLET_REDIS_URL is required"))
+	}
+	keys, err := c.Auth.signingKeys()
+	if err != nil {
+		errs = append(errs, err)
+	}
+	if c.Env == "staging" || c.Env == "production" {
+		for id, key := range keys {
+			if bytes.Equal(key.Seed(), make([]byte, ed25519.SeedSize)) {
+				errs = append(errs, fmt.Errorf("WALLET_AUTH_SIGNING_KEYS key %q is the local development key", id))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a AuthConfig) signingKeys() (map[string]ed25519.PrivateKey, error) {
+	if _, ok := a.SigningKeys[a.ActiveKeyID]; !ok {
+		return nil, errors.New("WALLET_AUTH_SIGNING_KEYS must contain WALLET_AUTH_ACTIVE_KEY_ID")
+	}
+	keys := make(map[string]ed25519.PrivateKey, len(a.SigningKeys))
+	for id, seed := range a.SigningKeys {
+		key, err := identity.ParseSigningKey(seed)
+		if err != nil {
+			return nil, fmt.Errorf("WALLET_AUTH_SIGNING_KEYS key %q: %w", id, err)
+		}
+		keys[id] = key
+	}
+	return keys, nil
 }
 
 func (c Config) requireMigrateURL() error {

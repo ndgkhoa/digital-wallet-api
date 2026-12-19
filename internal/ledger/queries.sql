@@ -51,3 +51,11 @@ FROM postings
 GROUP BY entry_id, currency
 HAVING sum(amount) <> 0
 ORDER BY entry_id;
+
+-- name: ListPostings :many
+SELECT p.id, p.entry_id, e.kind, e.reference, p.amount, p.currency, p.balance_after, p.account_version, p.created_at
+FROM postings p
+JOIN journal_entries e ON e.id = p.entry_id
+WHERE p.account_id = @account_id AND (sqlc.narg(before_id)::uuid IS NULL OR p.id < sqlc.narg(before_id)::uuid)
+ORDER BY p.id DESC
+LIMIT @row_limit;
