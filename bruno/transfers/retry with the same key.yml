@@ -1,0 +1,38 @@
+info:
+  name: retry with the same key
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{transferKey}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{senderToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "333333",
+        "currency": "VND",
+        "note": "Tiền cơm trưa"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the first transfer instead of sending again", function() {
+          expect(res.status).to.equal(201);
+          expect(res.body.id).to.equal(bru.getVar("transferId"));
+          expect(res.headers["idempotent-replayed"]).to.equal("true");
+        });
+
+settings:
+  encodeUrl: true

@@ -1,0 +1,26 @@
+info:
+  name: read the statement
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/wallets/me/statement?limit=1"
+  auth:
+    type: bearer
+    token: "{{senderToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("shows the transfer debit with the balance after it", function() {
+          expect(res.status).to.equal(200);
+          const line = res.body.items[0];
+          expect(line.direction).to.equal("debit");
+          expect(line.amount).to.equal("335000");
+          expect(Number(line.balance_after)).to.be.below(10000000);
+        });
+
+settings:
+  encodeUrl: true
