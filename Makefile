@@ -14,7 +14,7 @@ COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/main
 
 .DEFAULT_GOAL := help
-.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e seed vuln secrets check binary image up down logs commitlint
+.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -82,6 +82,17 @@ up: image ## Start Postgres, migrate and serve
 
 seed: ## Create sample users in the stack started by make up
 	$(COMPOSE) run --rm --no-deps wallet seed
+
+LOAD := $(COMPOSE) -f deploy/compose.load.yaml
+LOAD_CUSTOMERS ?= 1000
+LOAD_DURATION ?= 10m
+
+load-up: image ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
+	$(LOAD) up -d --wait
+	$(LOAD) run --rm --no-deps wallet seed --customers $(LOAD_CUSTOMERS)
+
+load: ## Send 200 transfers a second for LOAD_DURATION against the stack started by make load-up
+	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/transfers.js
 
 down: ## Stop the stack and delete its data
 	$(COMPOSE) down -v
