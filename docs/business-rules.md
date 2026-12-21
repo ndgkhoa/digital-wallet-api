@@ -18,7 +18,7 @@ Rules about time and money that every domain applies the same way. Values marked
 ## Fees
 - A fee policy is flat, or a percentage in basis points with a minimum and a maximum, *config* per operation type.
 - Percentage fee = `amount × bps / 10_000`, rounded half up to a whole đồng, then clamped to the minimum and maximum. Example: 33,333 đ at 50 bp is 166.665 đ, so the fee is 167 đ.
-- The fee is shown in the quote and posted in the same journal entry as the transfer, to the fee revenue account.
+- The fee is shown in the quote and posted in the same journal entry as the transfer, to one of sixteen fee revenue accounts (`fee_revenue_00` to `fee_revenue_15`), picked from the sender's account. Fee revenue is their sum. One account made every transfer wait on the same row lock; see `docs/benchmarks.md`.
 - When an amount is split into parts (partial refund of a fee, pro rata), the parts are rounded down and the remainder goes to the largest part, so the parts always add up to the whole.
 
 ## Limits

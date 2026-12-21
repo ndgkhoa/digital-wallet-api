@@ -38,9 +38,25 @@ const (
 	DepositsInFlight    SystemAccount = "deposits_in_flight"
 	WithdrawalsInFlight SystemAccount = "withdrawals_in_flight"
 	Holds               SystemAccount = "holds"
-	FeeRevenue          SystemAccount = "fee_revenue"
 	Suspense            SystemAccount = "suspense"
 )
+
+// FeeRevenueShards spreads fee credits over sixteen accounts, so transfers do not all queue on one row lock.
+const FeeRevenueShards = 16
+
+// FeeRevenue names the fee account for a key; the same key always gets the same account. Fee revenue is the sum of all shards.
+func FeeRevenue(key uuid.UUID) SystemAccount {
+	return SystemAccount(fmt.Sprintf("fee_revenue_%02d", int(key[15])%FeeRevenueShards))
+}
+
+// FeeRevenueAccounts lists every fee account, for reports that need the total.
+func FeeRevenueAccounts() []SystemAccount {
+	codes := make([]SystemAccount, FeeRevenueShards)
+	for i := range codes {
+		codes[i] = SystemAccount(fmt.Sprintf("fee_revenue_%02d", i))
+	}
+	return codes
+}
 
 type OpenAccountCommand struct {
 	Type          AccountType

@@ -13,7 +13,7 @@ import (
 func BenchmarkService_Post_HotFeeAccount(b *testing.B) {
 	const senders = 64
 	f := newFixture(b)
-	fees, receiver := f.system(b, ledger.FeeRevenue), f.wallet(b, 0)
+	fees, receiver := f.system(b, ledger.FeeRevenueAccounts()[0]), f.wallet(b, 0)
 	accounts := make([]uuid.UUID, senders)
 	for i := range accounts {
 		accounts[i] = f.wallet(b, 1_000_000_000)

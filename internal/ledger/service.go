@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,6 +20,8 @@ type Deps struct {
 type Service struct {
 	db   *postgres.DB
 	repo *Repository
+	// systemIDs caches system account IDs, which never change once a migration creates them.
+	systemIDs sync.Map
 }
 
 type VerifyReport struct {
@@ -73,6 +76,20 @@ func (s *Service) LockAccounts(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID)
 
 func (s *Service) SystemAccount(ctx context.Context, code SystemAccount, currency money.Currency) (*Account, error) {
 	return s.repo.SystemAccount(ctx, code, currency)
+}
+
+// SystemAccountID saves a query per posting on the hot path: the ID is read once and kept.
+func (s *Service) SystemAccountID(ctx context.Context, code SystemAccount, currency money.Currency) (uuid.UUID, error) {
+	key := string(code) + "/" + string(currency)
+	if id, ok := s.systemIDs.Load(key); ok {
+		return id.(uuid.UUID), nil
+	}
+	account, err := s.repo.SystemAccount(ctx, code, currency)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	s.systemIDs.Store(key, account.ID())
+	return account.ID(), nil
 }
 
 // Post joins the caller's transaction, so the entry commits or rolls back with the caller's own change.
