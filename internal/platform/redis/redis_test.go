@@ -22,4 +22,7 @@ func TestNewClient(t *testing.T) {
 	require.ErrorContains(t, err, "needs a URL")
 	_, err = redis.NewClient(redis.Config{URL: "http://not-redis"})
 	require.ErrorContains(t, err, "parse redis URL")
+	_, err = redis.NewClient(redis.Config{URL: "redis://:s3cret-pass@localhost:port/0"})
+	require.ErrorContains(t, err, "parse redis URL")
+	require.NotContains(t, err.Error(), "s3cret-pass", "the error must not quote the password")
 }
