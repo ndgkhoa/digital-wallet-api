@@ -33,7 +33,10 @@ paths:
       operationId: registerUser
       tags: [identity]
       summary: Register a user
-      description: Creates a customer with an empty VND wallet. The privacy policy version is recorded as consent.
+      description: |-
+        Creates a customer with an empty VND wallet. The privacy policy version is recorded as consent.
+
+        Error codes: validation_failed, phone_number_taken (409), privacy_policy_outdated (422), rate_limited, service_unavailable.
       security: []
       requestBody:
         required: true
@@ -74,7 +77,10 @@ paths:
       operationId: createSession
       tags: [identity]
       summary: Log in
-      description: Exchanges a phone number and password for an access token and a refresh token.
+      description: |-
+        Exchanges a phone number and password for an access token and a refresh token.
+
+        Error codes: validation_failed, invalid_credentials (401), rate_limited, service_unavailable.
       security: []
       requestBody:
         required: true
@@ -116,6 +122,8 @@ paths:
       description: |-
         Exchanges a refresh token for a new pair. Each refresh token works once; presenting a used one
         revokes the whole session.
+
+        Error codes: validation_failed, unauthenticated (401), rate_limited, service_unavailable.
       security: []
       requestBody:
         required: true
@@ -215,6 +223,8 @@ paths:
       description: |-
         Sets or replaces the 6-digit PIN that transfers and withdrawals require. The password is asked
         again, so a stolen access token alone cannot set it. Five wrong PINs lock it for 15 minutes.
+
+        Error codes: validation_failed (too_simple), unauthenticated, forbidden, password_incorrect (422), rate_limited, service_unavailable.
       x-roles: [customer]
       requestBody:
         required: true
@@ -287,6 +297,8 @@ paths:
       description: |-
         Needs the password and an empty wallet. The profile is pseudonymised and every session ends;
         the ledger keeps the user and wallet IDs for the accounting records.
+
+        Error codes: validation_failed, unauthenticated, forbidden, password_incorrect (422), balance_not_zero (422), rate_limited, service_unavailable.
       x-roles: [customer]
       requestBody:
         required: true
@@ -325,7 +337,10 @@ paths:
       operationId: getLedgerAccount
       tags: [ledger]
       summary: Get a ledger account
-      description: Totals, balance and version of any ledger account, for staff.
+      description: |-
+        Totals, balance and version of any ledger account, for staff.
+
+        Error codes: validation_failed, unauthenticated, forbidden, not_found (404).
       x-roles: [support, operator, admin]
       parameters:
         - $ref: '#/components/parameters/AccountId'
@@ -362,7 +377,10 @@ paths:
       operationId: listLedgerPostings
       tags: [ledger]
       summary: List an account's postings
-      description: Postings of one ledger account, newest first, with the balance after each.
+      description: |-
+        Postings of one ledger account, newest first, with the balance after each.
+
+        Error codes: validation_failed (including an invalid cursor), unauthenticated, forbidden, not_found (404).
       x-roles: [support, operator, admin]
       parameters:
         - $ref: '#/components/parameters/AccountId'
@@ -405,6 +423,8 @@ paths:
         Moves the amount from the caller's wallet to the recipient's, and the fee to the service, in one journal entry.
         A retry with the same Idempotency-Key and body returns the first result with Idempotent-Replayed: true,
         including a business rejection such as insufficient_funds. A different body with the same key is idempotency_key_reused.
+
+        Error codes: idempotency_key_missing, pin_required, validation_failed (400); unauthenticated (401); forbidden (403); idempotency_key_in_progress (409); idempotency_key_reused, insufficient_funds, limit_exceeded, currency_not_supported, amount_out_of_range, same_wallet, wallet_frozen, recipient_not_found, pin_not_set, pin_incorrect (422); pin_locked (423); rate_limited; service_unavailable.
       x-roles: [customer]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -455,7 +475,10 @@ paths:
       operationId: listTransfers
       tags: [transfers]
       summary: List the caller's transfers
-      description: Transfers the caller sent, including rejected ones, and completed transfers they received, newest first.
+      description: |-
+        Transfers the caller sent, including rejected ones, and completed transfers they received, newest first.
+
+        Error codes: validation_failed (including an invalid cursor), unauthenticated, forbidden.
       x-roles: [customer]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -491,7 +514,10 @@ paths:
       operationId: getTransfer
       tags: [transfers]
       summary: Get one transfer
-      description: Visible to the sender, and to the recipient once completed; anyone else gets 404.
+      description: |-
+        Visible to the sender, and to the recipient once completed; anyone else gets 404.
+
+        Error codes: validation_failed, unauthenticated, forbidden, not_found (404).
       x-roles: [customer]
       parameters:
         - $ref: '#/components/parameters/TransferId'
@@ -528,7 +554,10 @@ paths:
       operationId: getWalletStatement
       tags: [transfers]
       summary: List the postings of the caller's wallet
-      description: Every posting to the caller's wallet, newest first, with the balance after each.
+      description: |-
+        Every posting to the caller's wallet, newest first, with the balance after each.
+
+        Error codes: validation_failed (including an invalid cursor), unauthenticated, forbidden.
       x-roles: [customer]
       parameters:
         - $ref: '#/components/parameters/Limit'
