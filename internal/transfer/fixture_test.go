@@ -38,6 +38,7 @@ var (
 )
 
 type fixture struct {
+	ownerURL  string
 	db        *postgres.DB
 	clock     *testkit.Clock
 	ledger    *ledger.Service
@@ -54,7 +55,8 @@ type user struct {
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	db := testkit.Postgres(t).Connect(t)
+	database := testkit.Postgres(t)
+	db := database.Connect(t)
 	clk := testkit.NewClock(start)
 	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
 	require.NoError(t, err)
@@ -84,7 +86,7 @@ func newFixture(t *testing.T) fixture {
 		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Events: jobs.NewEvents(riverClient), Clock: clk},
 	)
 	require.NoError(t, err)
-	return fixture{db: db, clock: clk, ledger: ledgerService, identity: identityService, keys: keys, transfers: transfers}
+	return fixture{ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, identity: identityService, keys: keys, transfers: transfers}
 }
 
 // user registers a customer with a PIN and deposits balance into their wallet.
@@ -162,4 +164,27 @@ func (f fixture) events(t *testing.T) int {
 	var n int
 	require.NoError(t, f.db.Pool().QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = 'transfer.completed'").Scan(&n))
 	return n
+}
+
+// revoke takes a privilege from the app role, so its queries on table fail.
+func (f fixture) revoke(t *testing.T, privilege, table string) {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), f.ownerURL)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(t.Context()) }()
+	_, err = conn.Exec(t.Context(), "REVOKE "+privilege+" ON "+table+" FROM wallet_app")
+	require.NoError(t, err)
+}
+
+// failInserts makes every insert into table fail, as a broken disk or a full table would.
+func (f fixture) failInserts(t *testing.T, table string) {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), f.ownerURL)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(t.Context()) }()
+	_, err = conn.Exec(t.Context(), `CREATE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
+	require.NoError(t, err)
+	_, err = conn.Exec(t.Context(), "CREATE TRIGGER fail_insert BEFORE INSERT ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_insert()")
+	require.NoError(t, err)
 }
