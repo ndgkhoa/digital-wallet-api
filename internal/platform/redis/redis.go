@@ -3,7 +3,6 @@ package redis
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -24,7 +23,8 @@ func NewClient(cfg Config) (*goredis.Client, error) {
 	}
 	opts, err := goredis.ParseURL(cfg.URL)
 	if err != nil {
-		return nil, fmt.Errorf("parse redis URL: %w", err)
+		// The parse error can quote the password.
+		return nil, errors.New("parse redis URL: invalid format")
 	}
 	opts.DialTimeout = cfg.DialTimeout
 	opts.ReadTimeout = cfg.ReadTimeout
