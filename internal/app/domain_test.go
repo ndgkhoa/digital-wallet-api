@@ -1,6 +1,7 @@
 package app
 
 import (
+	"log/slog"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -20,13 +21,13 @@ func TestNewDomain_BuildsTheServicesFromConfig(t *testing.T) {
 	require.NoError(t, err)
 	db := testkit.Postgres(t).Connect(t)
 
-	d, err := newDomain(t.Context(), cfg, db, prometheus.NewRegistry())
+	d, err := newDomain(t.Context(), cfg, db, prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	require.NotNil(t, d.identity)
 	require.NotNil(t, d.limiter)
 	require.NoError(t, d.close())
 
 	cfg.Redis.URL = "not a url"
-	_, err = newDomain(t.Context(), cfg, db, prometheus.NewRegistry())
+	_, err = newDomain(t.Context(), cfg, db, prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
 	require.ErrorContains(t, err, "parse redis URL")
 }

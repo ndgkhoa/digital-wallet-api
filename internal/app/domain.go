@@ -2,13 +2,17 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"runtime"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	goredis "github.com/redis/go-redis/v9"
+	"github.com/riverqueue/river"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -26,9 +30,10 @@ type domain struct {
 	identity     *identity.Service
 	ledger       *ledger.Service
 	transfers    *transfer.Service
+	jobs         *river.Client[pgx.Tx]
 }
 
-func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer) (*domain, error) {
+func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer, logger *slog.Logger) (*domain, error) {
 	d := &domain{clock: clock.System{}}
 	var err error
 	d.redis, err = redis.NewClient(redis.Config{
@@ -81,6 +86,9 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
+	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}); err != nil {
+		return nil, d.closeAfter(err)
+	}
 	if d.transfers, err = newTransfers(cfg, db, d); err != nil {
 		return nil, d.closeAfter(err)
 	}
@@ -107,6 +115,6 @@ func newTransfers(cfg Config, db *postgres.DB, d *domain) (*transfer.Service, er
 	}
 	return transfer.NewService(
 		transfer.Config{Fees: cfg.Money.fees(), Limits: cfg.Money.limits(), MaxAmount: cfg.Money.MaxAmount, Calendar: calendar},
-		transfer.Deps{DB: db, Ledger: d.ledger, Identity: d.identity, Keys: keys, Clock: d.clock},
+		transfer.Deps{DB: db, Ledger: d.ledger, Identity: d.identity, Keys: keys, Events: jobs.NewEvents(d.jobs), Clock: d.clock},
 	)
 }

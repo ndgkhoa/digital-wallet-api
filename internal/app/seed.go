@@ -67,7 +67,7 @@ func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err err
 		return err
 	}
 	defer db.Close()
-	d, err := newDomain(ctx, cfg, db, telemetry.NewRegistry())
+	d, err := newDomain(ctx, cfg, db, telemetry.NewRegistry(), logger)
 	if err != nil {
 		return err
 	}
