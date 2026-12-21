@@ -4,7 +4,7 @@ sql:
     schema: migrations
     queries: internal/ledger/queries.sql
     gen:
-      go:
+      go: &go
         package: store
         out: internal/ledger/store
         sql_package: pgx/v5
@@ -32,25 +32,19 @@ sql:
     queries: internal/identity/queries.sql
     gen:
       go:
-        package: store
+        <<: *go
         out: internal/identity/store
-        sql_package: pgx/v5
-        emit_pointers_for_null_types: true
-        emit_empty_slices: true
-        query_parameter_limit: 2
-        overrides:
-          - db_type: uuid
-            go_type: github.com/google/uuid.UUID
-          - db_type: uuid
-            nullable: true
-            go_type:
-              import: github.com/google/uuid
-              type: UUID
-              pointer: true
-          - db_type: timestamptz
-            go_type: time.Time
-          - db_type: timestamptz
-            nullable: true
-            go_type:
-              type: time.Time
-              pointer: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/idempotency/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/idempotency/store
+  - engine: postgresql
+    schema: migrations
+    queries: internal/transfer/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/transfer/store
