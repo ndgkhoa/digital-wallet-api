@@ -16,6 +16,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
@@ -136,12 +137,16 @@ func newTransfers(cfg Config, db *postgres.DB, d *domain) (*transfer.Service, er
 	if err != nil {
 		return nil, err
 	}
+	checker, err := limits.NewChecker(cfg.Money.walletLimits(), calendar)
+	if err != nil {
+		return nil, err
+	}
 	fees, err := cfg.Money.fees()
 	if err != nil {
 		return nil, err
 	}
 	return transfer.NewService(
-		transfer.Config{Fees: fees, Limits: cfg.Money.limits(), MaxAmount: cfg.Money.MaxAmount, Calendar: calendar},
+		transfer.Config{Fees: fees, Limits: checker, MaxAmount: cfg.Money.MaxAmount},
 		transfer.Deps{DB: db, Ledger: d.ledger, Identity: d.identity, Keys: keys, Events: jobs.NewEvents(d.jobs), Clock: d.clock},
 	)
 }

@@ -38,7 +38,6 @@ internal/transfer/
   repository.go         Repository: load and save aggregates
   queries.sql           sqlc input
   store/                sqlc output, never edited
-  limits.go             limits checked before a posting
   events.go             domain events this package emits
   transfer_test.go      aggregate rules, no database
   service_test.go       use cases against real Postgres

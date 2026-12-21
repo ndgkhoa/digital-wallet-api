@@ -13,6 +13,7 @@ import (
 	"github.com/caarlos0/env/v11"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
@@ -249,8 +250,8 @@ func (m MoneyConfig) fees() (transfer.FeePolicy, error) {
 	return transfer.NewFeePolicy(m.TransferFee.Flat, m.TransferFee.BasisPoints, m.TransferFee.Min, m.TransferFee.Max)
 }
 
-func (m MoneyConfig) limits() transfer.Limits {
-	return transfer.Limits{PerTransfer: m.Limits.PerTransfer, Daily: m.Limits.Daily, Monthly: m.Limits.Monthly}
+func (m MoneyConfig) walletLimits() limits.Limits {
+	return limits.Limits{PerTransaction: m.Limits.PerTransfer, Daily: m.Limits.Daily, Monthly: m.Limits.Monthly}
 }
 
 // validate keeps the lease longer than a request, so a retry cannot take over a live one.
@@ -265,7 +266,7 @@ func (m MoneyConfig) validate(requestTimeout time.Duration) error {
 	if _, err := m.fees(); err != nil {
 		errs = append(errs, fmt.Errorf("WALLET_TRANSFER_FEE_*: %w", err))
 	}
-	if err := m.limits().Validate(); err != nil {
+	if err := m.walletLimits().Validate(); err != nil {
 		errs = append(errs, fmt.Errorf("WALLET_LIMIT_*: %w", err))
 	}
 	return errors.Join(errs...)

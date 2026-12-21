@@ -25,7 +25,8 @@ internal/
   testkit/             test data builders and the shared Postgres container; tests only
   ledger/              accounts, journal entries, balances
   identity/            users, sessions, PIN, roles
-  transfer/            wallet to wallet, fees, limits
+  transfer/            wallet to wallet, fees
+  limits/              per transaction, daily and monthly limits shared by everything that sends money
   funding/             deposits and withdrawals through the bank
   bank/                HTTP client of the bank: timeouts, retries, circuit breaker, callback signatures
   banksim/             the simulated bank that cmd/banksim serves

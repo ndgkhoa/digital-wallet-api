@@ -16,6 +16,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -34,8 +35,8 @@ const (
 var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
 
 var (
-	fees   = transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000}
-	limits = transfer.Limits{PerTransfer: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000}
+	fees         = transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000}
+	walletLimits = limits.Limits{PerTransaction: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000}
 )
 
 type fixture struct {
@@ -80,10 +81,12 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(tb, err)
+	checker, err := limits.NewChecker(walletLimits, calendar)
+	require.NoError(tb, err)
 	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{})
 	require.NoError(tb, err)
 	transfers, err := transfer.NewService(
-		transfer.Config{Fees: fees, Limits: limits, MaxAmount: 1_000_000_000_000, Calendar: calendar},
+		transfer.Config{Fees: fees, Limits: checker, MaxAmount: 1_000_000_000_000},
 		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Events: jobs.NewEvents(riverClient), Clock: clk},
 	)
 	require.NoError(tb, err)

@@ -27,6 +27,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
@@ -204,16 +205,13 @@ func newTransfersForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.S
 	tb.Helper()
 	keys, err := idempotency.NewKeys(db, clk, 30*time.Second)
 	require.NoError(tb, err)
-	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
-	require.NoError(tb, err)
 	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{})
 	require.NoError(tb, err)
 	transfers, err := transfer.NewService(
 		transfer.Config{
 			Fees:      transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000},
-			Limits:    transfer.Limits{PerTransfer: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000},
+			Limits:    testLimits(tb),
 			MaxAmount: 1_000_000_000_000,
-			Calendar:  calendar,
 		},
 		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Events: jobs.NewEvents(riverClient), Clock: clk},
 	)
@@ -274,4 +272,13 @@ func (a api) failInserts(tb testing.TB, table string) {
 		_, err := conn.Exec(tb.Context(), sql)
 		require.NoError(tb, err)
 	}
+}
+
+func testLimits(tb testing.TB) *limits.Checker {
+	tb.Helper()
+	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
+	require.NoError(tb, err)
+	checker, err := limits.NewChecker(limits.Limits{PerTransaction: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000}, calendar)
+	require.NoError(tb, err)
+	return checker
 }

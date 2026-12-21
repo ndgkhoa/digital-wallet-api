@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -69,14 +68,6 @@ func (r *repository) list(ctx context.Context, walletID uuid.UUID, before *uuid.
 }
 
 // sent sums completed transfers out of the wallet this business day and month.
-func (r *repository) sent(ctx context.Context, walletID uuid.UUID, dayStart, monthStart, until time.Time) (int64, int64, error) {
-	row, err := r.q.SumSent(ctx, store.SumSentParams{DayStart: dayStart, WalletID: walletID, MonthStart: monthStart, Until: until})
-	if err != nil {
-		return 0, 0, fmt.Errorf("sum transfers sent: %w", err)
-	}
-	return row.Day, row.Month, nil
-}
-
 func toTransfer(row store.Transfer) (Transfer, error) {
 	currency, err := money.ParseCurrency(row.Currency)
 	if err != nil {

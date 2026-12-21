@@ -8,6 +8,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -90,7 +91,7 @@ func TestSend_Rejects(t *testing.T) {
 		{name: "long note", change: func(c *transfer.SendCommand) { c.Note = string(make([]rune, 141)) }, wantErr: transfer.ErrNoteTooLong},
 		{name: "to self", change: func(c *transfer.SendCommand) { c.Recipient = identity.WalletRef{PhoneNumber: alice.phone} }, wantErr: transfer.ErrSameWallet},
 		{name: "unknown phone", change: func(c *transfer.SendCommand) { c.Recipient = identity.WalletRef{PhoneNumber: "0933333333"} }, wantErr: identity.ErrWalletNotFound},
-		{name: "above per transfer limit", change: func(c *transfer.SendCommand) { c.Amount = vnd(t, 20_000_001) }, wantErr: transfer.ErrLimitExceeded},
+		{name: "above per transfer limit", change: func(c *transfer.SendCommand) { c.Amount = vnd(t, 20_000_001) }, wantErr: limits.ErrExceeded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

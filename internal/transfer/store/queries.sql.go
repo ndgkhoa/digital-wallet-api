@@ -124,35 +124,3 @@ func (q *Queries) ListTransfers(ctx context.Context, arg ListTransfersParams) ([
 	}
 	return items, nil
 }
-
-const sumSent = `-- name: SumSent :one
-SELECT
-  coalesce(sum(amount) FILTER (WHERE created_at >= $1), 0)::bigint AS day,
-  coalesce(sum(amount), 0)::bigint AS month
-FROM transfers
-WHERE sender_wallet_id = $2 AND status = 'completed' AND created_at >= $3 AND created_at < $4
-`
-
-type SumSentParams struct {
-	DayStart   time.Time
-	WalletID   uuid.UUID
-	MonthStart time.Time
-	Until      time.Time
-}
-
-type SumSentRow struct {
-	Day   int64
-	Month int64
-}
-
-func (q *Queries) SumSent(ctx context.Context, arg SumSentParams) (SumSentRow, error) {
-	row := q.db.QueryRow(ctx, sumSent,
-		arg.DayStart,
-		arg.WalletID,
-		arg.MonthStart,
-		arg.Until,
-	)
-	var i SumSentRow
-	err := row.Scan(&i.Day, &i.Month)
-	return i, err
-}

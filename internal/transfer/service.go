@@ -11,6 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -24,7 +25,7 @@ var rejections = []struct {
 	code string
 }{
 	{ledger.ErrInsufficientFunds, "insufficient_funds"},
-	{ErrLimitExceeded, "limit_exceeded"},
+	{limits.ErrExceeded, "limit_exceeded"},
 	{ErrSameWallet, "same_wallet"},
 	{ErrWalletFrozen, "wallet_frozen"},
 	{identity.ErrWalletNotFound, "recipient_not_found"},
@@ -32,9 +33,8 @@ var rejections = []struct {
 
 type Config struct {
 	Fees      FeePolicy
-	Limits    Limits
+	Limits    *limits.Checker
 	MaxAmount int64
-	Calendar  clock.Calendar
 }
 
 type Deps struct {
@@ -62,11 +62,8 @@ func NewService(cfg Config, deps Deps) (*Service, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Identity == nil || deps.Keys == nil || deps.Events == nil || deps.Clock == nil {
 		return nil, errors.New("transfer service needs a database, the ledger, identity, idempotency keys, events and a clock")
 	}
-	if cfg.Calendar.Location() == nil || cfg.MaxAmount <= 0 || cfg.Fees == nil {
-		return nil, errors.New("transfer service needs a business calendar, a maximum amount and a fee policy")
-	}
-	if err := cfg.Limits.Validate(); err != nil {
-		return nil, err
+	if cfg.Limits == nil || cfg.MaxAmount <= 0 || cfg.Fees == nil {
+		return nil, errors.New("transfer service needs limits, a maximum amount and a fee policy")
 	}
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
@@ -147,7 +144,7 @@ func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCom
 		id: ids.New(), reference: ids.Reference("TRF"), senderWalletID: sender.ID, recipientWalletID: recipient.ID,
 		amount: cmd.Amount, fee: fee, note: cmd.Note, status: Completed, createdAt: s.deps.Clock.Now(),
 	}
-	if err := s.cfg.Limits.check(cmd.Amount.Minor(), 0, 0); err != nil {
+	if err := s.cfg.Limits.CheckAmount(cmd.Amount.Minor()); err != nil {
 		return draft, err
 	}
 	entry, err := s.entry(ctx, draft, sender, recipient)
@@ -195,12 +192,7 @@ func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, e
 	if err := checkStatuses(statuses, sender.ID, recipient.ID); err != nil {
 		return err
 	}
-	day, month := s.cfg.Calendar.Day(draft.createdAt), s.cfg.Calendar.Month(draft.createdAt)
-	sentToday, sentThisMonth, err := s.repo.WithTx(tx).sent(ctx, sender.ID, day.Start, month.Start, month.End)
-	if err != nil {
-		return err
-	}
-	return s.cfg.Limits.check(draft.amount.Minor(), sentToday, sentThisMonth)
+	return s.cfg.Limits.Check(ctx, tx, sender.ID, draft.amount.Minor(), draft.createdAt)
 }
 
 // entry debits amount plus fee; credits the recipient and a fee account.
