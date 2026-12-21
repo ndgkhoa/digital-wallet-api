@@ -3,6 +3,22 @@ name: digital-wallet-api
 services:
   postgres:
     image: postgres:18-alpine
+    # Tuned for write-heavy load as pgtune suggests; image defaults stalled commits.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - wal_compression=lz4
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - min_wal_size=1GB
+      - -c
+      - checkpoint_timeout=15min
+    shm_size: 1gb
     environment:
       POSTGRES_DB: wallet
       POSTGRES_USER: postgres
