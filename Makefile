@@ -75,8 +75,8 @@ test-e2e: $(NODE_DEPS) seed ## Run the Bruno collection against the stack starte
 vuln: ## Check dependencies for known vulnerabilities
 	$(TOOL) govulncheck ./...
 
-secrets: ## Scan the Git history for secrets
-	$(TOOL) gitleaks git --no-banner --redact
+secrets: ## Scan the commits not yet on BASE_REF for secrets; the pre-commit hook scans what is staged
+	$(TOOL) gitleaks git --no-banner --redact --log-opts="$(BASE_REF)..HEAD"
 
 check: tidy generated lint lint-tests lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
 

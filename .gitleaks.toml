@@ -1,11 +1,2 @@
 [extend]
 useDefault = true
-
-[[allowlists]]
-description = "oapi-codegen embeds the OpenAPI document as compressed base64, which looks like a key"
-paths = ['''^internal/httpapi/gen/api\.gen\.go$''']
-
-[[allowlists]]
-description = "A sample idempotency key in a test; matched by content, so rebased commits stay allowed"
-regexTarget = "match"
-regexes = ['''key-0123456789abcdef''']
