@@ -11,7 +11,8 @@ OASDIFF := docker run --rm -v "$(CURDIR):/repo" -w /repo tufin/oasdiff:v1.46.0
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
-BASE_REF ?= origin/main
+# Pull requests target develop, so local checks compare with it as CI does.
+BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
 .PHONY: help setup generate generated tidy lint lint-tests lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
