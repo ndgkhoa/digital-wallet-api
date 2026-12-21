@@ -20,6 +20,10 @@ const (
 	JobID       = "job.id"
 	JobAttempt  = "job.attempt"
 	Concurrency = "concurrency"
+	Breaker     = "breaker"
+	From        = "from"
+	To          = "to"
+	Attempt     = "attempt"
 
 	Error     = "error"
 	ErrorType = "error.type"

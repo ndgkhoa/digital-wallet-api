@@ -28,11 +28,12 @@ Money entering and leaving through an outside bank that behaves like a real one:
 - Bank account numbers: AES-256-GCM with a key ID, plus last four digits and an HMAC for lookup; keys from config like the PIN pepper.
 
 ## Implementation steps
-1. Bank simulator with its own tests and fault switches.
-2. Deposit flow and suspense handling.
-3. Withdrawal flow through the in-flight accounts from phase 02; worker with `MaxAttempts` and `UniqueOpts`.
-4. Status-check job for withdrawals stuck in `processing`.
-5. Toxiproxy between the app and the simulator; QC scenarios 8 to 11.
+1. Bank simulator with its own tests and fault switches. Done.
+2. Bank client: breaker, retries for payouts only, single-try lookups, `wallet_bank_calls_total`. Done.
+3. Deposit flow and suspense handling.
+4. Withdrawal flow through the in-flight accounts from phase 02; worker with `MaxAttempts` and `UniqueOpts`.
+5. Status-check job for withdrawals stuck in `processing`.
+6. Toxiproxy between the app and the simulator; QC scenarios 8 to 11.
 
 ## Success criteria
 - [ ] No transaction is open during a bank call. A test blocks the bank and checks `pg_stat_activity`.
