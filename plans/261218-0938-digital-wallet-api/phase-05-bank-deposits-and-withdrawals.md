@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Bank simulator, deposits and withdrawals"
-status: pending
+status: in-progress
 priority: P1
 dependencies: [4]
 ---
@@ -19,6 +19,13 @@ Money entering and leaving through an outside bank that behaves like a real one:
 - The callback endpoint checks signature and timestamp window, deduplicates by bank reference, accepts callbacks in any order, and confirms the result with a status query before money moves.
 - Bank account numbers are encrypted in the app with a key ID, with the last four digits and an HMAC stored for display and lookup.
 - Bank client: timeouts, retries only for safe calls, a circuit breaker, and our idempotency key on every outgoing request.
+
+## Design (2026-12-21)
+- Libraries: `sony/gobreaker` v2 for the breaker (most used maintained Go breaker; hystrix-go is inactive since 2024), `cenkalti/backoff` v5 for retries, Toxiproxy v2 for network faults.
+- `internal/banksim` holds the simulator (in-memory payouts and deposits, HMAC-signed callbacks, daily CSV); `cmd/banksim` serves it. Faults ride on a request header so each test sets its own.
+- `internal/bank` is the client adapter: per-attempt timeout, retry only with our idempotency key and never on 4xx, one breaker shared by payouts and status checks.
+- `internal/funding` owns deposits and withdrawals. Postings: withdrawal request debits the wallet and credits `withdrawals_in_flight`; success moves in-flight to `bank_settlement`; failure returns it to the wallet. A confirmed deposit debits `bank_settlement` and credits the wallet, or `suspense` for an unknown reference.
+- Bank account numbers: AES-256-GCM with a key ID, plus last four digits and an HMAC for lookup; keys from config like the PIN pepper.
 
 ## Implementation steps
 1. Bank simulator with its own tests and fault switches.
