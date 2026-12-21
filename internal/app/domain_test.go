@@ -27,7 +27,23 @@ func TestNewDomain_BuildsTheServicesFromConfig(t *testing.T) {
 	require.NotNil(t, d.limiter)
 	require.NoError(t, d.close())
 
-	cfg.Redis.URL = "not a url"
-	_, err = newDomain(t.Context(), cfg, db, prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
-	require.ErrorContains(t, err, "parse redis URL")
+	for name, tt := range map[string]struct {
+		change func(*Config)
+		want   string
+	}{
+		"redis URL":    {func(c *Config) { c.Redis.URL = "not a url" }, "parse redis URL"},
+		"signing keys": {func(c *Config) { c.Auth.ActiveKeyID = "missing" }, "WALLET_AUTH_SIGNING_KEYS"},
+		"token issuer": {func(c *Config) { c.Auth.Issuer = "" }, "issuer"},
+		"PIN keys":     {func(c *Config) { c.Auth.PINActiveKeyID = "missing" }, "WALLET_AUTH_PIN_KEYS"},
+		"session TTL":  {func(c *Config) { c.Auth.SessionTTL = 0 }, "session TTL"},
+		"time zone":    {func(c *Config) { c.BusinessTimezone = "Mars/Olympus_Mons" }, "Mars/Olympus_Mons"},
+		"fee policy":   {func(c *Config) { c.Money.TransferFee.Flat, c.Money.TransferFee.BasisPoints = 1, 1 }, "flat or a percentage"},
+		"limits order": {func(c *Config) { c.Money.Limits.Daily = 1 }, "limits"},
+		"lease":        {func(c *Config) { c.Money.IdempotencyLease = 0 }, "lease"},
+	} {
+		broken := cfg
+		tt.change(&broken)
+		_, err := newDomain(t.Context(), broken, db, prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
+		require.ErrorContains(t, err, tt.want, name)
+	}
 }

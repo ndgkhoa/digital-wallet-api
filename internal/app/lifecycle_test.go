@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -103,4 +104,6 @@ func TestWork_RejectsMissingSettings(t *testing.T) {
 	t.Parallel()
 	require.ErrorContains(t, Work(t.Context(), Config{}, Info{}), "WALLET_DB_URL")
 	require.ErrorContains(t, Work(t.Context(), Config{DB: DBConfig{URL: "postgres://x"}}, Info{}), "WALLET_WORKER_CONCURRENCY")
+	broken := Config{DB: DBConfig{URL: "::not a url::"}, Worker: WorkerConfig{Concurrency: 1, SoftStopTimeout: time.Second}}
+	require.ErrorContains(t, Work(t.Context(), broken, Info{Stdout: io.Discard}), "parse database URL")
 }

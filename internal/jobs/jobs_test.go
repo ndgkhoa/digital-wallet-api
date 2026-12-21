@@ -73,3 +73,12 @@ func TestEvents_AreInsertedWithTheTransactionAndWorked(t *testing.T) {
 	require.Equal(t, 1, count, "the rolled-back insert left no job")
 	require.Eventually(t, func() bool { return bytes.Contains([]byte(logs.String()), []byte(`"job.kind":"transfer.completed"`)) }, 5*time.Second, 50*time.Millisecond)
 }
+
+func TestNewClient_Rejects(t *testing.T) {
+	t.Parallel()
+	_, err := jobs.NewClient(nil, slog.New(slog.DiscardHandler), jobs.Config{})
+	require.Error(t, err)
+	db := testkit.Postgres(t).Connect(t)
+	_, err = jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{Concurrency: -1})
+	require.Error(t, err)
+}
