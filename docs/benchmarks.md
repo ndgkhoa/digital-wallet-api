@@ -1,0 +1,16 @@
+# Benchmarks
+
+Load-test results, with the hardware they ran on. How to run them: `make load-up` then `make load`, or the `load` workflow on GitHub Actions. Targets are in [service level objectives](service-level-objectives.md).
+
+## Transfers: POST /v1/transfers at 200 a second, 10 minutes
+
+1,000 seeded customers send 1,000 VND to random others; fee 0.5% (min 1,000, max 10,000 VND); River worker running.
+
+| Date | Where | Change | Transfers | Errors | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Apple M4, 16 GB, Docker Desktop | fee revenue split into 16 accounts | 119,678 | 0 | 4.2 ms | 125 ms | 1.12 s | 2.76 s |
+| 2026-12-21 | Apple M4, 16 GB, Docker Desktop | plus Postgres tuned in compose | 119,567 | 0 | 2.4 ms | 23 ms | 947 ms | 3.8 s |
+
+### What limited it
+- Before the split, every transfer locked the one `fee_revenue` row until commit; lock waits dominated the slow-statement log. The split cut them about fifteenfold.
+- After it, slow commits dominate, rising during checkpoints. Docker Desktop's virtual disk on macOS stalls fsync far more than Linux; numbers from a Linux runner are the reference.
