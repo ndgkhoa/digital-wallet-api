@@ -1,0 +1,5 @@
+# Load tests come from one machine; trusting X-Forwarded-For lets k6 act as many clients, as a load balancer would.
+services:
+  wallet:
+    environment:
+      WALLET_HTTP_TRUSTED_PROXIES: 0.0.0.0/0
