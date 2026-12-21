@@ -118,6 +118,12 @@ func TestPersonalData_ExportThenClose(t *testing.T) {
 	require.Equal(t, testPolicy, body["consent"].(map[string]any)["privacy_policy_version"])
 	require.Len(t, body["sessions"], 1)
 
+	second := a.login(t, "0912345678")["access_token"].(string)
+	require.Equal(t, http.StatusNoContent, a.do(t, call{method: http.MethodDelete, path: "/v1/sessions/current", token: second}).Code)
+	sessions := decode[map[string]any](t, a.do(t, call{method: http.MethodGet, path: "/v1/me/export", token: token}))["sessions"].([]any)
+	require.Len(t, sessions, 2)
+	require.Equal(t, "logout", sessions[0].(map[string]any)["revoke_reason"])
+
 	wrong := a.do(t, call{method: http.MethodPost, path: "/v1/me/closure", token: token, body: map[string]string{"password": "wrong password"}})
 	requireProblem(t, wrong, http.StatusUnprocessableEntity, "password_incorrect")
 	closed := a.do(t, call{method: http.MethodPost, path: "/v1/me/closure", token: token, body: map[string]string{"password": testPassword}})
