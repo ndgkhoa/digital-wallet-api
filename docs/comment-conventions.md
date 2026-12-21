@@ -27,7 +27,7 @@ Based on [Go Doc Comments](https://go.dev/doc/comment), [Go Code Review Comments
 - Section banners (`// ---- helpers ----`). Split the file instead.
 
 ## Form
-- English, full sentences, ending with a period. One line. A reason that needs more goes to `docs/`, an ADR or the commit body.
+- English, full sentences, ending with a period. One short line, about 80 characters at most: keep only the why. A reason that needs more goes to `docs/`, an ADR or the commit body.
 - A doc comment starts with the name it documents: `// Post records ...`.
 - Link other identifiers with brackets: `[money.Amount]`, `[Service.Create]`.
 - Comments stay true. Changing the code without its comment fails review.
