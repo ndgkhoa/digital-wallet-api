@@ -201,6 +201,9 @@ func (r *repository) LockPIN(ctx context.Context, userID uuid.UUID) (pinState, e
 	if err != nil {
 		return pinState{}, fmt.Errorf("lock PIN: %w", err)
 	}
+	if UserStatus(row.Status) != UserActive {
+		return pinState{}, ErrUserNotFound
+	}
 	state := pinState{hash: row.PinHash, failedAttempts: int(row.FailedAttempts)}
 	if row.LockedUntil != nil {
 		state.lockedUntil = row.LockedUntil.UTC()

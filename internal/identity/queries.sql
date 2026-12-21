@@ -52,10 +52,11 @@ ON CONFLICT (user_id) DO UPDATE
 SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now();
 
 -- name: LockPIN :one
-SELECT pin_hash, failed_attempts, locked_until
-FROM transaction_pins
-WHERE user_id = @user_id
-FOR UPDATE;
+SELECT p.pin_hash, p.failed_attempts, p.locked_until, u.status
+FROM transaction_pins p
+JOIN users u ON u.id = p.user_id
+WHERE p.user_id = @user_id
+FOR UPDATE OF p;
 
 -- name: SavePINAttempts :exec
 UPDATE transaction_pins
