@@ -22,10 +22,10 @@ func TestSend_MovesAmountAndFeeInOneEntry(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, result.Replayed)
 	got := result.Transfer
-	require.Equal(t, transfer.Completed, got.Status)
-	require.Equal(t, int64(1_667), got.Fee.Minor())
-	require.Regexp(t, `^TRF-[A-Z2-7]{10}$`, got.Reference)
-	require.Equal(t, start, got.CreatedAt)
+	require.Equal(t, transfer.Completed, got.Status())
+	require.Equal(t, int64(1_667), got.Fee().Minor())
+	require.Regexp(t, `^TRF-[A-Z2-7]{10}$`, got.Reference())
+	require.Equal(t, start, got.CreatedAt())
 	require.Equal(t, int64(1_000_000-333_333-1_667), f.balance(t, alice.wallet.AccountID))
 	require.Equal(t, int64(333_333), f.balance(t, bob.wallet.AccountID))
 	require.Equal(t, int64(1_667), f.balance(t, revenue))
@@ -67,8 +67,8 @@ func TestSend_RecordsAndReplaysARejection(t *testing.T) {
 	list, _, err := f.transfers.List(t.Context(), alice.id, nil, 10)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
-	require.Equal(t, transfer.Rejected, list[0].Status)
-	require.Equal(t, "insufficient_funds", list[0].FailureCode)
+	require.Equal(t, transfer.Rejected, list[0].Status())
+	require.Equal(t, "insufficient_funds", list[0].FailureCode())
 	received, _, err := f.transfers.List(t.Context(), bob.id, nil, 10)
 	require.NoError(t, err)
 	require.Empty(t, received)
@@ -151,7 +151,7 @@ func TestSend_KeyHeldByACrashedRequestIsFreedByItsLease(t *testing.T) {
 	f.clock.Advance(leaseTTL)
 	result, err := f.transfers.Send(t.Context(), cmd)
 	require.NoError(t, err)
-	require.Equal(t, transfer.Completed, result.Transfer.Status)
+	require.Equal(t, transfer.Completed, result.Transfer.Status())
 }
 
 func TestGet_OnlyThePartiesSeeATransfer(t *testing.T) {
@@ -162,11 +162,11 @@ func TestGet_OnlyThePartiesSeeATransfer(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, u := range []user{alice, bob} {
-		got, err := f.transfers.Get(t.Context(), u.id, result.Transfer.ID)
+		got, err := f.transfers.Get(t.Context(), u.id, result.Transfer.ID())
 		require.NoError(t, err)
 		require.Equal(t, result.Transfer, got)
 	}
-	_, err = f.transfers.Get(t.Context(), carol.id, result.Transfer.ID)
+	_, err = f.transfers.Get(t.Context(), carol.id, result.Transfer.ID())
 	require.ErrorIs(t, err, transfer.ErrTransferNotFound)
 }
 

@@ -27,15 +27,15 @@ func (r *repository) WithTx(tx pgx.Tx) *repository {
 
 func (r *repository) insert(ctx context.Context, t Transfer) error {
 	params := store.InsertTransferParams{
-		ID: t.ID, Reference: t.Reference, SenderWalletID: t.SenderWalletID, RecipientWalletID: t.RecipientWalletID,
-		Amount: t.Amount.Minor(), Fee: t.Fee.Minor(), Currency: string(t.Amount.Currency()), Note: t.Note,
-		Status: string(t.Status), CreatedAt: t.CreatedAt,
+		ID: t.id, Reference: t.reference, SenderWalletID: t.senderWalletID, RecipientWalletID: t.recipientWalletID,
+		Amount: t.amount.Minor(), Fee: t.fee.Minor(), Currency: string(t.amount.Currency()), Note: t.note,
+		Status: string(t.status), CreatedAt: t.createdAt,
 	}
-	if t.FailureCode != "" {
-		params.FailureCode = &t.FailureCode
+	if t.failureCode != "" {
+		params.FailureCode = &t.failureCode
 	}
-	if t.EntryID != uuid.Nil {
-		params.EntryID = &t.EntryID
+	if t.entryID != uuid.Nil {
+		params.EntryID = &t.entryID
 	}
 	if err := r.q.InsertTransfer(ctx, params); err != nil {
 		return fmt.Errorf("insert transfer: %w", err)
@@ -91,14 +91,14 @@ func toTransfer(row store.Transfer) (Transfer, error) {
 		return Transfer{}, err
 	}
 	t := Transfer{
-		ID: row.ID, Reference: row.Reference, SenderWalletID: row.SenderWalletID, RecipientWalletID: row.RecipientWalletID,
-		Amount: amount, Fee: fee, Note: row.Note, Status: Status(row.Status), CreatedAt: row.CreatedAt.UTC(),
+		id: row.ID, reference: row.Reference, senderWalletID: row.SenderWalletID, recipientWalletID: row.RecipientWalletID,
+		amount: amount, fee: fee, note: row.Note, status: Status(row.Status), createdAt: row.CreatedAt.UTC(),
 	}
 	if row.FailureCode != nil {
-		t.FailureCode = *row.FailureCode
+		t.failureCode = *row.FailureCode
 	}
 	if row.EntryID != nil {
-		t.EntryID = *row.EntryID
+		t.entryID = *row.EntryID
 	}
 	return t, nil
 }

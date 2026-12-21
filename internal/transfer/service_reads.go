@@ -19,7 +19,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Transfer, erro
 	if err != nil {
 		return Transfer{}, err
 	}
-	if t.SenderWalletID != wallet.ID && (t.RecipientWalletID != wallet.ID || t.Status != Completed) {
+	if t.senderWalletID != wallet.ID && (t.recipientWalletID != wallet.ID || t.status != Completed) {
 		return Transfer{}, ErrTransferNotFound
 	}
 	return t, nil

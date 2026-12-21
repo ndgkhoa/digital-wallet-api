@@ -113,8 +113,12 @@ func newTransfers(cfg Config, db *postgres.DB, d *domain) (*transfer.Service, er
 	if err != nil {
 		return nil, err
 	}
+	fees, err := cfg.Money.fees()
+	if err != nil {
+		return nil, err
+	}
 	return transfer.NewService(
-		transfer.Config{Fees: cfg.Money.fees(), Limits: cfg.Money.limits(), MaxAmount: cfg.Money.MaxAmount, Calendar: calendar},
+		transfer.Config{Fees: fees, Limits: cfg.Money.limits(), MaxAmount: cfg.Money.MaxAmount, Calendar: calendar},
 		transfer.Deps{DB: db, Ledger: d.ledger, Identity: d.identity, Keys: keys, Events: jobs.NewEvents(d.jobs), Clock: d.clock},
 	)
 }

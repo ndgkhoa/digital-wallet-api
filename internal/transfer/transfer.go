@@ -4,7 +4,6 @@ package transfer
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -22,17 +21,7 @@ const (
 	referenceChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 )
 
-var (
-	ErrAmountOutOfRange = errors.New("amount is zero, negative or above the maximum")
-	ErrNoteTooLong      = errors.New("note is longer than 140 characters")
-	ErrIdempotencyKey   = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
-	ErrSameWallet       = errors.New("sender and recipient are the same wallet")
-	ErrWalletFrozen     = errors.New("wallet is frozen")
-	ErrLimitExceeded    = errors.New("transfer limit exceeded")
-	ErrTransferNotFound = errors.New("transfer not found")
-
-	idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
-)
+var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 type Status string
 
@@ -41,19 +30,32 @@ const (
 	Rejected  Status = "rejected"
 )
 
+// Transfer is built only by the service, so its fields stay unexported.
 type Transfer struct {
-	ID                uuid.UUID
-	Reference         string
-	SenderWalletID    uuid.UUID
-	RecipientWalletID uuid.UUID
-	Amount            money.Amount
-	Fee               money.Amount
-	Note              string
-	Status            Status
-	FailureCode       string
-	EntryID           uuid.UUID
-	CreatedAt         time.Time
+	id                uuid.UUID
+	reference         string
+	senderWalletID    uuid.UUID
+	recipientWalletID uuid.UUID
+	amount            money.Amount
+	fee               money.Amount
+	note              string
+	status            Status
+	failureCode       string
+	entryID           uuid.UUID
+	createdAt         time.Time
 }
+
+func (t Transfer) ID() uuid.UUID                { return t.id }
+func (t Transfer) Reference() string            { return t.reference }
+func (t Transfer) SenderWalletID() uuid.UUID    { return t.senderWalletID }
+func (t Transfer) RecipientWalletID() uuid.UUID { return t.recipientWalletID }
+func (t Transfer) Amount() money.Amount         { return t.amount }
+func (t Transfer) Fee() money.Amount            { return t.fee }
+func (t Transfer) Note() string                 { return t.note }
+func (t Transfer) Status() Status               { return t.status }
+func (t Transfer) FailureCode() string          { return t.failureCode }
+func (t Transfer) EntryID() uuid.UUID           { return t.entryID }
+func (t Transfer) CreatedAt() time.Time         { return t.createdAt }
 
 type SendCommand struct {
 	SenderID       uuid.UUID

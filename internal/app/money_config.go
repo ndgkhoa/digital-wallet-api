@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -31,8 +30,8 @@ type LimitsConfig struct {
 	Monthly     int64 `env:"MONTHLY" envDefault:"100000000"`
 }
 
-func (m MoneyConfig) fees() money.FeePolicy {
-	return money.FeePolicy{Flat: m.TransferFee.Flat, BasisPoints: m.TransferFee.BasisPoints, Min: m.TransferFee.Min, Max: m.TransferFee.Max}
+func (m MoneyConfig) fees() (transfer.FeePolicy, error) {
+	return transfer.NewFeePolicy(m.TransferFee.Flat, m.TransferFee.BasisPoints, m.TransferFee.Min, m.TransferFee.Max)
 }
 
 func (m MoneyConfig) limits() transfer.Limits {
@@ -48,7 +47,7 @@ func (m MoneyConfig) validate(requestTimeout time.Duration) error {
 	if m.IdempotencyLease <= requestTimeout {
 		errs = append(errs, errors.New("WALLET_IDEMPOTENCY_LEASE must be longer than WALLET_HTTP_REQUEST_TIMEOUT"))
 	}
-	if err := m.fees().Validate(); err != nil {
+	if _, err := m.fees(); err != nil {
 		errs = append(errs, fmt.Errorf("WALLET_TRANSFER_FEE_*: %w", err))
 	}
 	if err := m.limits().Validate(); err != nil {

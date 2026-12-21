@@ -33,7 +33,7 @@ const (
 var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
 
 var (
-	fees   = money.FeePolicy{BasisPoints: 50, Min: 1_000, Max: 10_000}
+	fees   = transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000}
 	limits = transfer.Limits{PerTransfer: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000}
 )
 

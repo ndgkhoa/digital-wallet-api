@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
 func TestLoadConfig_Defaults(t *testing.T) {
@@ -32,7 +34,9 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	require.Equal(t, "2026-01", cfg.PrivacyPolicy)
 	require.Equal(t, int64(100_000_000), cfg.Money.Limits.Monthly)
 	require.Equal(t, 30*time.Second, cfg.Money.IdempotencyLease)
-	require.Zero(t, cfg.Money.fees())
+	fees, err := cfg.Money.fees()
+	require.NoError(t, err)
+	require.Equal(t, transfer.FlatFee{}, fees)
 	require.NoError(t, cfg.requireServeSettings())
 	keys, err := cfg.Auth.signingKeys()
 	require.NoError(t, err)
