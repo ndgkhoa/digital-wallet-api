@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
+	contract "github.com/ndgkhoa/digital-wallet-api/api"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
@@ -20,7 +20,7 @@ var pathParameter = regexp.MustCompile(`\{[^}]+\}`)
 func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	spec, err := gen.GetSpec()
+	spec, err := contract.Spec()
 	require.NoError(t, err)
 	tokens := []struct{ name, value string }{
 		{name: "no token"}, {name: "garbage", value: "not-a-jwt"}, {name: "foreign key", value: foreignToken(t)},

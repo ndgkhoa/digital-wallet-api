@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
+	"github.com/ndgkhoa/digital-wallet-api/api"
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
@@ -48,7 +49,7 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil || deps.AccessTokens == nil || deps.Limiter == nil {
 		return nil, errors.New("router needs a logger, metrics, the identity, ledger and transfer services, access tokens and a rate limiter")
 	}
-	spec, err := gen.GetSpec()
+	spec, err := api.Spec()
 	if err != nil {
 		return nil, fmt.Errorf("load OpenAPI document: %w", err)
 	}
