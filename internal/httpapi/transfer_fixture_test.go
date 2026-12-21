@@ -34,7 +34,7 @@ func newTransfersForTest(t *testing.T, db *postgres.DB, ledgerService *ledger.Se
 	require.NoError(t, err)
 	transfers, err := transfer.NewService(
 		transfer.Config{
-			Fees:      money.FeePolicy{BasisPoints: 50, Min: 1_000, Max: 10_000},
+			Fees:      transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000},
 			Limits:    transfer.Limits{PerTransfer: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000},
 			MaxAmount: 1_000_000_000_000,
 			Calendar:  calendar,

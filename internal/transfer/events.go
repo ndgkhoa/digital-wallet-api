@@ -27,7 +27,7 @@ type Events interface {
 
 func (t Transfer) completedEvent() CompletedEvent {
 	return CompletedEvent{
-		TransferID: t.ID, Reference: t.Reference, SenderWalletID: t.SenderWalletID, RecipientWalletID: t.RecipientWalletID,
-		Amount: t.Amount.Minor(), Fee: t.Fee.Minor(), Currency: string(t.Amount.Currency()), CreatedAt: t.CreatedAt,
+		TransferID: t.id, Reference: t.reference, SenderWalletID: t.senderWalletID, RecipientWalletID: t.recipientWalletID,
+		Amount: t.amount.Minor(), Fee: t.fee.Minor(), Currency: string(t.amount.Currency()), CreatedAt: t.createdAt,
 	}
 }

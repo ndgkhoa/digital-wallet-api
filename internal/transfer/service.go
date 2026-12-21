@@ -11,14 +11,13 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
 type Config struct {
-	Fees      money.FeePolicy
+	Fees      FeePolicy
 	Limits    Limits
 	MaxAmount int64
 	Calendar  clock.Calendar
@@ -49,10 +48,10 @@ func NewService(cfg Config, deps Deps) (*Service, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Identity == nil || deps.Keys == nil || deps.Events == nil || deps.Clock == nil {
 		return nil, errors.New("transfer service needs a database, the ledger, identity, idempotency keys, events and a clock")
 	}
-	if cfg.Calendar.Location() == nil || cfg.MaxAmount <= 0 {
-		return nil, errors.New("transfer service needs a business calendar and a maximum amount")
+	if cfg.Calendar.Location() == nil || cfg.MaxAmount <= 0 || cfg.Fees == nil {
+		return nil, errors.New("transfer service needs a business calendar, a maximum amount and a fee policy")
 	}
-	if err := errors.Join(cfg.Fees.Validate(), cfg.Limits.Validate()); err != nil {
+	if err := cfg.Limits.Validate(); err != nil {
 		return nil, err
 	}
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool())}, nil
@@ -96,8 +95,8 @@ func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCom
 		return Transfer{}, err
 	}
 	draft := Transfer{
-		ID: ids.New(), Reference: newReference(), SenderWalletID: sender.ID, RecipientWalletID: recipient.ID,
-		Amount: cmd.Amount, Fee: fee, Note: cmd.Note, Status: Completed, CreatedAt: s.deps.Clock.Now(),
+		id: ids.New(), reference: newReference(), senderWalletID: sender.ID, recipientWalletID: recipient.ID,
+		amount: cmd.Amount, fee: fee, note: cmd.Note, status: Completed, createdAt: s.deps.Clock.Now(),
 	}
 	if err := s.cfg.Limits.check(cmd.Amount.Minor(), 0, 0); err != nil {
 		return draft, err
@@ -115,19 +114,19 @@ func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCom
 			return err
 		}
 		completed := draft
-		completed.EntryID = posted.ID()
+		completed.entryID = posted.ID()
 		if err := s.repo.WithTx(tx).insert(ctx, completed); err != nil {
 			return err
 		}
 		if err := s.deps.Events.TransferCompleted(ctx, tx, completed.completedEvent()); err != nil {
 			return err
 		}
-		return s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: draft.ID})
+		return s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: draft.id})
 	})
 	if err != nil {
 		return draft, fmt.Errorf("send transfer: %w", err)
 	}
-	draft.EntryID = entry.ID()
+	draft.entryID = entry.ID()
 	return draft, nil
 }
 
@@ -147,27 +146,27 @@ func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, e
 	if err := checkStatuses(statuses, sender.ID, recipient.ID); err != nil {
 		return err
 	}
-	day, month := s.cfg.Calendar.Day(draft.CreatedAt), s.cfg.Calendar.Month(draft.CreatedAt)
+	day, month := s.cfg.Calendar.Day(draft.createdAt), s.cfg.Calendar.Month(draft.createdAt)
 	sentToday, sentThisMonth, err := s.repo.WithTx(tx).sent(ctx, sender.ID, day.Start, month.Start, month.End)
 	if err != nil {
 		return err
 	}
-	return s.cfg.Limits.check(draft.Amount.Minor(), sentToday, sentThisMonth)
+	return s.cfg.Limits.check(draft.amount.Minor(), sentToday, sentThisMonth)
 }
 
 // entry debits amount plus fee; credits the recipient and a fee account.
 func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient identity.Wallet) (ledger.Entry, error) {
-	debit, err := draft.Amount.Add(draft.Fee)
+	debit, err := draft.amount.Add(draft.fee)
 	if err != nil {
 		return ledger.Entry{}, err
 	}
-	postings := []ledger.Posting{ledger.Debit(sender.AccountID, debit), ledger.Credit(recipient.AccountID, draft.Amount)}
-	if draft.Fee.IsPositive() {
-		revenue, err := s.deps.Ledger.SystemAccountID(ctx, ledger.FeeRevenue(sender.AccountID), draft.Amount.Currency())
+	postings := []ledger.Posting{ledger.Debit(sender.AccountID, debit), ledger.Credit(recipient.AccountID, draft.amount)}
+	if draft.fee.IsPositive() {
+		revenue, err := s.deps.Ledger.SystemAccountID(ctx, ledger.FeeRevenue(sender.AccountID), draft.amount.Currency())
 		if err != nil {
 			return ledger.Entry{}, err
 		}
-		postings = append(postings, ledger.Credit(revenue, draft.Fee))
+		postings = append(postings, ledger.Credit(revenue, draft.fee))
 	}
-	return ledger.NewEntry(ids.New(), operation, draft.Reference, postings...)
+	return ledger.NewEntry(ids.New(), operation, draft.reference, postings...)
 }

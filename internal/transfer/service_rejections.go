@@ -47,9 +47,9 @@ func rejectionError(code string) error {
 func (s *Service) reject(ctx context.Context, lease idempotency.Lease, draft Transfer, code string) error {
 	ctx = context.WithoutCancel(ctx)
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		if draft.ID != uuid.Nil {
+		if draft.id != uuid.Nil {
 			rejected := draft
-			rejected.Status, rejected.FailureCode, rejected.EntryID = Rejected, code, uuid.Nil
+			rejected.status, rejected.failureCode, rejected.entryID = Rejected, code, uuid.Nil
 			if err := s.repo.WithTx(tx).insert(ctx, rejected); err != nil {
 				return err
 			}

@@ -64,7 +64,7 @@ func (s *Server) ListTransfers(ctx context.Context, request gen.ListTransfersReq
 		page.Items[i] = toTransfer(t)
 	}
 	if more {
-		page.NextCursor = encodeCursor(transfers[len(transfers)-1].ID)
+		page.NextCursor = encodeCursor(transfers[len(transfers)-1].ID())
 	}
 	return gen.ListTransfers200JSONResponse{Body: page}, nil
 }
@@ -103,19 +103,19 @@ func (s *Server) GetWalletStatement(ctx context.Context, request gen.GetWalletSt
 
 func toTransfer(t transfer.Transfer) gen.Transfer {
 	body := gen.Transfer{
-		Id:                t.ID,
-		Reference:         t.Reference,
-		Status:            gen.TransferStatus(t.Status),
-		SenderWalletId:    t.SenderWalletID,
-		RecipientWalletId: t.RecipientWalletID,
-		Amount:            minorUnits(t.Amount),
-		Fee:               minorUnits(t.Fee),
-		Currency:          string(t.Amount.Currency()),
-		Note:              t.Note,
-		CreatedAt:         t.CreatedAt,
+		Id:                t.ID(),
+		Reference:         t.Reference(),
+		Status:            gen.TransferStatus(t.Status()),
+		SenderWalletId:    t.SenderWalletID(),
+		RecipientWalletId: t.RecipientWalletID(),
+		Amount:            minorUnits(t.Amount()),
+		Fee:               minorUnits(t.Fee()),
+		Currency:          string(t.Amount().Currency()),
+		Note:              t.Note(),
+		CreatedAt:         t.CreatedAt(),
 	}
-	if t.FailureCode != "" {
-		body.FailureCode = &t.FailureCode
+	if code := t.FailureCode(); code != "" {
+		body.FailureCode = &code
 	}
 	return body
 }
