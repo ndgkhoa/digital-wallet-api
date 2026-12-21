@@ -30,8 +30,8 @@ func authenticate(tokens *identity.AccessTokens) openapi3filter.AuthenticationFu
 			return fmt.Errorf("unknown security scheme %q", input.SecuritySchemeName)
 		}
 		request := input.RequestValidationInput.Request
-		raw, ok := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
-		if !ok || raw == "" {
+		scheme, raw, ok := strings.Cut(request.Header.Get("Authorization"), " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
 			return errUnauthenticated
 		}
 		actor, err := tokens.Verify(raw)

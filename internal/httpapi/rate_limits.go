@@ -80,7 +80,7 @@ func (r rateLimiter) enforce(c *gin.Context, ch check) bool {
 	res, err := r.limiter.Allow(c.Request.Context(), ch.rule, ch.key)
 	if err != nil {
 		_ = c.Error(err)
-		httpserver.AbortWithProblem(c, httpserver.CodeServiceUnavailable, "Sign-in is unavailable for a moment. Retry later.")
+		httpserver.AbortWithProblem(c, httpserver.CodeServiceUnavailable, "This action is unavailable for a moment. Retry later.")
 		return false
 	}
 	if res.Bypassed {

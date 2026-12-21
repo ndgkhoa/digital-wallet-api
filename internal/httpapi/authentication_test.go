@@ -72,3 +72,24 @@ func foreignToken(t *testing.T) string {
 	require.NoError(t, err)
 	return token.Value
 }
+
+func TestAuthentication_SchemeIgnoresCase(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	spec, err := gen.GetSpec()
+	require.NoError(t, err)
+	validate, err := ValidateRequests(spec, authenticate(a.tokens))
+	require.NoError(t, err)
+	token := a.token(t, identity.RoleCustomer)
+
+	for _, header := range []string{"bearer " + token, "BEARER " + token} {
+		c, response := testContext(t, http.MethodGet, "/v1/me", header)
+		validate(c)
+		require.False(t, c.IsAborted(), response.Body.String())
+	}
+	for _, header := range []string{"Basic " + token, "Bearer", "Bearer ", token} {
+		c, response := testContext(t, http.MethodGet, "/v1/me", header)
+		validate(c)
+		requireProblem(t, response, http.StatusUnauthorized, "unauthenticated")
+	}
+}
