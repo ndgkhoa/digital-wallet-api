@@ -24,7 +24,7 @@ Wallet-to-wallet transfers with fees, limits and idempotency. This is the main m
 - `wallet worker`, the River client, and River's schema added as goose migrations with grants for `wallet_app`.
 
 ## Decisions
-- PIN check moved from argon2id to a keyed HMAC-SHA256: argon2 took ~25 ms a check and capped the service near 40 PIN checks a second, far from 200 transfers a second; for six digits the secret key, not hash cost, is what resists an offline attack (OWASP Password Storage Cheat Sheet). Measured by a parallel benchmark, 2026-12-21.
+- PIN storage: HMAC-SHA256 pepper, then argon2id m=8 MiB t=1 p=1, as NIST SP 800-63B and OWASP advise for memorized secrets. The password parameters (64 MiB) capped checks near 40 a second; the light PIN parameters run about 1,500 a second on 10 cores. Measured 2026-12-21.
 
 ## Implementation steps
 1. Schema and queries for transfers and idempotency records.
@@ -34,7 +34,7 @@ Wallet-to-wallet transfers with fees, limits and idempotency. This is the main m
 
 ## Progress (2026-12-21)
 - Done: schema for transfers and idempotency keys; idempotency with leases; fees in basis points; limits per transfer, business day and month; transfer service; API (send, list, get, statement); Bruno flow; River schema, `transfer.completed` with `InsertTx`, `wallet worker`; seed with balances and PINs; k6 test and `load` workflow.
-- Changed on the way: PIN check moved to a keyed HMAC (argon2 capped checks near 40 a second) and runs under the row lock; fee revenue split into 16 accounts after load tests showed lock queues; Postgres tuned in compose.
+- Changed on the way: PIN stored with an HMAC pepper then light argon2id, checked under the row lock; fee revenue split into 16 accounts after load tests showed lock queues; Postgres tuned in compose.
 - Bruno covers QC 1, 2, 3, 4 and the per-transfer limit; QC 5 (200 concurrent), 6 (two-way, no deadlock) and 7 (daily and monthly limits at local midnight and month end) are Go integration tests, as Bruno cannot send in parallel.
 - Load, 10 minutes at 200/s (`docs/benchmarks.md`): GitHub Actions Linux p50 7.3 ms, p95 11 ms, p99 17 ms, 0 errors of 120,001; on a Mac with Docker Desktop p99 947 ms from disk stalls.
 

@@ -43,7 +43,7 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 ## 5. Security
 - [ ] Every endpoint checks who the caller is and that they own the resource. A wallet ID from another user returns 404, not 403.
 - [ ] Input is validated by the OpenAPI or protovalidate rules, and the domain checks its own invariants again.
-- [ ] Passwords and PINs use argon2id; wrong PIN attempts are limited and locked.
+- [ ] Passwords use argon2id; PINs use an HMAC pepper and then argon2id; wrong PIN attempts are limited and locked.
 - [ ] Tokens are checked for algorithm, issuer, audience and expiry.
 - [ ] Secrets, tokens, PINs and account numbers never reach logs, errors, metrics, traces or the repository.
 - [ ] Admin actions write an audit record in the same transaction.
