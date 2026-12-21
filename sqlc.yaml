@@ -48,3 +48,10 @@ sql:
       go:
         <<: *go
         out: internal/transfer/store
+  - engine: postgresql
+    schema: migrations
+    queries: internal/funding/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/funding/store

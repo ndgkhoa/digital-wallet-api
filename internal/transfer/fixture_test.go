@@ -80,7 +80,7 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(tb, err)
-	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{})
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{})
 	require.NoError(tb, err)
 	transfers, err := transfer.NewService(
 		transfer.Config{Fees: fees, Limits: limits, MaxAmount: 1_000_000_000_000, Calendar: calendar},

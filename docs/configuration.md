@@ -73,6 +73,12 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 | `WALLET_LIMIT_DAILY` | `50000000` | most sent per business day |
 | `WALLET_LIMIT_MONTHLY` | `100000000` | most sent per business month, the State Bank cap for e-wallets |
 
+## Bank
+| Variable | Default | Meaning |
+|---|---|---|
+| `WALLET_BANK_URL` | **R** | base URL of the bank API; its timeouts, retries and breaker are fixed by `bank.Defaults` (see `docs/timeouts-and-failure-modes.md`) |
+| `WALLET_BANK_CALLBACK_SECRET` | **R** for serve | shared HMAC secret of the bank's callbacks, at least 32 bytes |
+
 ## Worker
 | Variable | Default | Meaning |
 |---|---|---|

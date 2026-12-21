@@ -27,6 +27,9 @@ internal/
   identity/            users, sessions, PIN, roles
   transfer/            wallet to wallet, fees, limits
   funding/             deposits and withdrawals through the bank
+  bank/                HTTP client of the bank: timeouts, retries, circuit breaker, callback signatures
+  banksim/             the simulated bank that cmd/banksim serves
+  jobs/                River client and workers, the adapter for background work
   hold/                authorise, capture, release, refund
   reconcile/           settlement files, matching, breaks
   audit/               who did what

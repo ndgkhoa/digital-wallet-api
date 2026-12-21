@@ -22,6 +22,11 @@ type Config struct {
 	SoftStopTimeout time.Duration
 }
 
+// Workers hold worker dependencies; a nil one leaves its kind unregistered.
+type Workers struct {
+	Deposits DepositConfirmer
+}
+
 // jobLog writes each job's one summary log line.
 type jobLog struct {
 	river.MiddlewareDefaults
@@ -29,13 +34,18 @@ type jobLog struct {
 }
 
 // NewClient registers all workers, so inserting an unknown kind fails fast.
-func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config) (*river.Client[pgx.Tx], error) {
+func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers) (*river.Client[pgx.Tx], error) {
 	if pool == nil || logger == nil || cfg.Concurrency < 0 {
 		return nil, errors.New("jobs need a pool, a logger and a concurrency of zero or more")
 	}
 	workers := river.NewWorkers()
 	if err := river.AddWorkerSafely(workers, &TransferCompletedWorker{}); err != nil {
 		return nil, err
+	}
+	if deps.Deposits != nil {
+		if err := river.AddWorkerSafely(workers, &DepositReportedWorker{deposits: deps.Deposits}); err != nil {
+			return nil, err
+		}
 	}
 	config := &river.Config{
 		Logger:          logger,

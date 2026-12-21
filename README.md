@@ -23,6 +23,7 @@
 - **Double-entry ledger.** Every movement of money is a balanced, append-only journal entry; balances carry a version and the balance after each posting.
 - **Identity and access.** Registration with consent, argon2id passwords, EdDSA access tokens with rotating refresh tokens, roles per operation, Redis rate limits, a transaction PIN with lockout, data export and account closure.
 - **Transfers.** Send money with fees and daily and monthly limits in business time; `Idempotency-Key` replays the first answer; `transfer.completed` is recorded with River in the same transaction and run by `wallet worker`.
+- **Deposits.** Each wallet gets a reference to write on a bank transfer. The bank's signed callback is stored once and answered at once; a worker job asks the bank before crediting, and money it cannot match goes to suspense. The bank client has timeouts, retries only with an idempotency key, and a circuit breaker.
 - **Measured.** k6 at 200 transfers a second for 10 minutes: p99 17 ms on a Linux runner ([benchmarks](docs/benchmarks.md)).
 
 ## Stack
@@ -40,13 +41,13 @@
 ```bash
 # prerequisites: Go 1.27+, Docker, Node.js 24
 make setup      # Git hooks
-make up         # Postgres, Redis, migrations and the service
+make up         # Postgres, Redis, migrations, the service, the worker and a simulated bank
 make seed       # sample customers and one user per staff role
 make test-e2e   # Bruno collection against the stack
 make down
 ```
 
-- **Public API** `:8080` · **Health, readiness, metrics and log level** `:8081`
+- **Public API** `:8080` · **Health, readiness, metrics and log level** `:8081` · **Simulated bank** `:8090`
 - Configuration is read from `WALLET_*` environment variables: every one is in [configuration](docs/configuration.md), and [.env.example](.env.example) has what a local run needs.
 
 ## Project structure
@@ -54,8 +55,9 @@ make down
 ```
 api/            openapi.yaml, the public contract
 cmd/wallet/     command line — serve · worker · migrate · seed · keygen · healthcheck
-internal/       domains: ledger · identity · transfer · idempotency · money
-                adapters: httpapi · jobs (River) · app (wiring)
+cmd/banksim/    simulated bank for local runs and tests
+internal/       domains: ledger · identity · transfer · funding · idempotency · money
+                adapters: httpapi · jobs (River) · bank (bank client) · banksim · app (wiring)
                 platform: postgres · httpserver · telemetry · ratelimit · redis · clock · ids · testkit
 migrations/     SQL migrations, embedded in the binary
 bruno/          API collection with tests

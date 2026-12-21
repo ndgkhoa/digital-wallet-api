@@ -13,6 +13,8 @@ import (
 func TestNewDomain_BuildsTheServicesFromConfig(t *testing.T) {
 	t.Setenv("WALLET_DB_URL", "postgres://unused")
 	t.Setenv("WALLET_REDIS_URL", "redis://127.0.0.1:1/0")
+	t.Setenv("WALLET_BANK_URL", "http://127.0.0.1:1")
+	t.Setenv("WALLET_BANK_CALLBACK_SECRET", "bank-callback-secret-0123456789ab")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
@@ -41,6 +43,7 @@ func TestNewDomain_BuildsTheServicesFromConfig(t *testing.T) {
 		{name: "fee policy", change: func(c *Config) { c.Money.TransferFee.Flat, c.Money.TransferFee.BasisPoints = 1, 1 }, wantErr: "flat or a percentage"},
 		{name: "limits order", change: func(c *Config) { c.Money.Limits.Daily = 1 }, wantErr: "limits"},
 		{name: "lease", change: func(c *Config) { c.Money.IdempotencyLease = 0 }, wantErr: "lease"},
+		{name: "bank URL", change: func(c *Config) { c.Bank.URL = "not a url" }, wantErr: "base URL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

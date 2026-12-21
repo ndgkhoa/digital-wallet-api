@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
@@ -76,6 +77,7 @@ var moneyErrors = []errorMapping{
 	{transfer.ErrWalletFrozen, codeWalletFrozen, "", nil},
 	{identity.ErrWalletNotFound, codeRecipientNotFound, "No open wallet has this phone number or ID.", nil},
 	{transfer.ErrTransferNotFound, httpserver.CodeNotFound, "", nil},
+	{funding.ErrInvalidCallback, httpserver.CodeValidationFailed, "The callback names no transaction or event type.", nil},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},
 }

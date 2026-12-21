@@ -26,5 +26,10 @@ Rules about time and money that every domain applies the same way. Values marked
 - Limits count completed operations and pending ones (withdrawals in `processing`, active holds). A released or failed operation stops counting.
 - Limits are checked inside the transaction, after the accounts are locked.
 
+## Deposits
+- Each wallet has one deposit reference, `DEP-` plus 10 base32 characters, made the first time the customer asks for it. The customer writes it in the description of a bank transfer.
+- A bank callback is only a hint. Money moves after the bank's own record, read with a status query, shows a received deposit; the amount credited is the bank's amount, not the callback's.
+- A deposit is posted once per bank transaction ID: debit `bank_settlement`, credit the wallet. With no reference, an unknown one, or a wallet that is not active or not in the deposit's currency, the credit goes to `suspense` for operators instead.
+
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.

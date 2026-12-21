@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"io"
@@ -19,6 +20,8 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
@@ -36,16 +39,19 @@ import (
 )
 
 const (
-	testPolicy   = "2026-01"
-	testPassword = "correct horse battery"
+	testPolicy     = "2026-01"
+	testPassword   = "correct horse battery"
+	testBankSecret = "bank-callback-secret-0123456789ab"
 )
 
 type api struct {
-	router *gin.Engine
-	tokens *identity.AccessTokens
-	ledger *ledger.Service
-	db     *postgres.DB
-	logs   *testkit.SyncBuffer
+	router   *gin.Engine
+	tokens   *identity.AccessTokens
+	ledger   *ledger.Service
+	db       *postgres.DB
+	logs     *testkit.SyncBuffer
+	clock    *testkit.Clock
+	ownerURL string
 }
 
 func newAPI(tb testing.TB) api {
@@ -55,7 +61,8 @@ func newAPI(tb testing.TB) api {
 
 func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	tb.Helper()
-	db := testkit.Postgres(tb).Connect(tb)
+	database := testkit.Postgres(tb)
+	db := database.Connect(tb)
 	clk := testkit.NewClock(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 	registry := prometheus.NewRegistry()
 	logs := &testkit.SyncBuffer{}
@@ -74,16 +81,18 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	transfers := newTransfersForTest(tb, db, ledgerService, service, clk)
 	limiter, err := ratelimit.New(rdb, registry, ids.New().String()+":")
 	require.NoError(tb, err)
+	deposits, inbox := newFundingForTest(tb, db, ledgerService, clk)
 
 	router, err := httpapi.NewRouter(
-		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10},
+		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10, BankCallbackSecret: []byte(testBankSecret)},
 		httpapi.RouterDeps{
 			Logger: logger, Metrics: httpserver.NewMetrics(registry),
 			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
+			Deposits: deposits, Inbox: inbox, Clock: clk,
 		},
 	)
 	require.NoError(tb, err)
-	return api{router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs}
+	return api{router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk, ownerURL: database.OwnerURL}
 }
 
 func newTokensForTest(tb testing.TB, clk *testkit.Clock) *identity.AccessTokens {
@@ -101,6 +110,7 @@ type call struct {
 	method   string
 	path     string
 	body     any
+	rawBody  []byte
 	token    string
 	clientIP string
 	headers  map[string]string
@@ -114,8 +124,11 @@ func (a api) do(tb testing.TB, c call) *httptest.ResponseRecorder {
 		require.NoError(tb, err)
 		body = bytes.NewReader(raw)
 	}
+	if c.rawBody != nil {
+		body = bytes.NewReader(c.rawBody)
+	}
 	request := httptest.NewRequestWithContext(tb.Context(), c.method, c.path, body)
-	if c.body != nil {
+	if c.body != nil || c.rawBody != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
 	if c.token != "" {
@@ -171,13 +184,29 @@ func testPINHasher(tb testing.TB) *identity.PINHasher {
 
 const testPIN = "482917"
 
+// newFundingForTest points the bank nowhere: handlers never call it.
+func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, clk *testkit.Clock) (*funding.Deposits, *funding.Inbox) {
+	tb.Helper()
+	client, err := bank.NewClient(bank.Defaults("http://127.0.0.1:1"), prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
+	require.NoError(tb, err)
+	wallets, err := identity.NewWallets(db)
+	require.NoError(tb, err)
+	deposits, err := funding.NewDeposits(funding.DepositsDeps{DB: db, Ledger: ledgerService, Wallets: wallets, Bank: client, Clock: clk})
+	require.NoError(tb, err)
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{Deposits: deposits})
+	require.NoError(tb, err)
+	inbox, err := funding.NewInbox(funding.InboxDeps{DB: db, Events: jobs.NewEvents(riverClient), Clock: clk})
+	require.NoError(tb, err)
+	return deposits, inbox
+}
+
 func newTransfersForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) *transfer.Service {
 	tb.Helper()
 	keys, err := idempotency.NewKeys(db, clk, 30*time.Second)
 	require.NoError(tb, err)
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(tb, err)
-	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{})
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{})
 	require.NoError(tb, err)
 	transfers, err := transfer.NewService(
 		transfer.Config{
@@ -229,5 +258,20 @@ func transferCall(from customer, toPhone, amount, key string) call {
 		method: http.MethodPost, path: "/v1/transfers", token: from.token,
 		headers: map[string]string{"Idempotency-Key": key, "Transaction-PIN": testPIN},
 		body:    map[string]any{"recipient": map[string]string{"phone_number": toPhone}, "amount": amount, "currency": "VND", "note": "Tiền cơm"},
+	}
+}
+
+// failInserts makes every insert into table fail, as a broken disk or a full table would.
+func (a api) failInserts(tb testing.TB, table string) {
+	tb.Helper()
+	conn, err := pgx.Connect(tb.Context(), a.ownerURL)
+	require.NoError(tb, err)
+	defer func() { _ = conn.Close(context.Background()) }()
+	for _, sql := range []string{
+		`CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`,
+		"CREATE TRIGGER fail_insert BEFORE INSERT ON " + table + " FOR EACH ROW EXECUTE FUNCTION fail_insert()",
+	} {
+		_, err := conn.Exec(tb.Context(), sql)
+		require.NoError(tb, err)
 	}
 }

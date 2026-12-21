@@ -70,6 +70,9 @@ services:
       WALLET_TRANSFER_FEE_BPS: ${WALLET_TRANSFER_FEE_BPS:-50}
       WALLET_TRANSFER_FEE_MIN: ${WALLET_TRANSFER_FEE_MIN:-1000}
       WALLET_TRANSFER_FEE_MAX: ${WALLET_TRANSFER_FEE_MAX:-10000}
+      WALLET_BANK_URL: http://banksim:8090
+      # Local only, like the keys above; the simulator signs its callbacks with the same secret.
+      WALLET_BANK_CALLBACK_SECRET: ${WALLET_BANK_CALLBACK_SECRET:-local-bank-callback-secret-000000}
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8081:8081"
@@ -85,9 +88,21 @@ services:
     environment:
       WALLET_ENV: local
       WALLET_DB_URL: postgres://wallet_app:${WALLET_APP_PASSWORD:-app-local}@postgres:5432/wallet?sslmode=disable
+      WALLET_BANK_URL: http://banksim:8090
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  banksim:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: banksim
+    environment:
+      BANKSIM_CALLBACK_URL: http://wallet:8080/v1/bank/callbacks
+      BANKSIM_CALLBACK_SECRET: ${WALLET_BANK_CALLBACK_SECRET:-local-bank-callback-secret-000000}
+    ports:
+      - "127.0.0.1:8090:8090"
 
 volumes:
   postgres-data:

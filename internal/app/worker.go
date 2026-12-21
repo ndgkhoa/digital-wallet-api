@@ -10,6 +10,8 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
@@ -24,8 +26,8 @@ type WorkerConfig struct {
 
 // Work runs River jobs and the admin port until ctx ends, then drains running jobs.
 func Work(ctx context.Context, cfg Config, info Info) (err error) {
-	if cfg.DB.URL == "" {
-		return errors.New("WALLET_DB_URL is required")
+	if cfg.DB.URL == "" || cfg.Bank.URL == "" {
+		return errors.New("WALLET_DB_URL and WALLET_BANK_URL are required")
 	}
 	if cfg.Worker.Concurrency <= 0 || cfg.Worker.SoftStopTimeout <= 0 {
 		return errors.New("WALLET_WORKER_CONCURRENCY and WALLET_WORKER_SOFT_STOP_TIMEOUT must be positive")
@@ -41,12 +43,22 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if err != nil {
 		return err
 	}
-	client, err := jobs.NewClient(db.Pool(), logger, jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout})
+	registry := telemetry.NewRegistry()
+	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
+	if err != nil {
+		return err
+	}
+	deposits, err := newDeposits(cfg, db, ledgerService, registry, logger, clock.System{})
+	if err != nil {
+		return err
+	}
+	client, err := jobs.NewClient(db.Pool(), logger,
+		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, jobs.Workers{Deposits: deposits})
 	if err != nil {
 		return err
 	}
 	admin := httpserver.NewAdminHandler(httpserver.AdminDeps{
-		Logger: logger, Level: level, Registry: telemetry.NewRegistry(),
+		Logger: logger, Level: level, Registry: registry,
 		Checks: []httpserver.Check{{Name: "postgres", Run: db.Ping}, {Name: "schema", Run: schema.Check}},
 	})
 	group, groupCtx := errgroup.WithContext(ctx)
