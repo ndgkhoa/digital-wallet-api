@@ -20,6 +20,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Database driver | jackc/pgx | v5.13 | [pkg.go.dev](https://pkg.go.dev/github.com/jackc/pgx/v5) |
 | Queries | sqlc | v1.31 | [docs.sqlc.dev](https://docs.sqlc.dev/) |
 | Migrations | pressly/goose | v3.30 | [README](https://github.com/pressly/goose) |
+| Bank calls | sony/gobreaker (circuit breaker), cenkalti/backoff (retries with jitter) | v2.4, v5.0 | [gobreaker](https://github.com/sony/gobreaker), [backoff](https://github.com/cenkalti/backoff) |
 | Background jobs | riverqueue/river | v0.51 | [riverqueue.com](https://riverqueue.com/docs) |
 | Rate limits | redis/go-redis, go-redis/redis_rate | v9.24, v10 | [redis.uptrace.dev](https://redis.uptrace.dev/) |
 | Auth tokens | golang-jwt/jwt | v5.4 | [Migration guide](https://github.com/golang-jwt/jwt/blob/main/MIGRATION_GUIDE.md) |
