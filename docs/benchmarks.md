@@ -11,6 +11,7 @@ Load-test results, with the hardware they ran on. How to run them: `make load-up
 | 2026-12-21 | Apple M4, 16 GB, Docker Desktop | fee revenue split into 16 accounts | 119,678 | 0 | 4.2 ms | 125 ms | 1.12 s | 2.76 s |
 | 2026-12-21 | Apple M4, 16 GB, Docker Desktop | plus Postgres tuned in compose | 119,567 | 0 | 2.4 ms | 23 ms | 947 ms | 3.8 s |
 | 2026-12-21 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | same code | 120,001 | 0 | 7.3 ms | 11 ms | 17 ms | 555 ms |
+| 2026-12-21 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | PIN peppered, then argon2id at 8 MiB | 120,001 | 0 | 9.0 ms | 20 ms | 38 ms | 363 ms |
 
 ### What limited it
 - Before the split, every transfer locked the one `fee_revenue` row until commit; lock waits dominated the slow-statement log. The split cut them about fifteenfold.
