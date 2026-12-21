@@ -16,7 +16,7 @@ import (
 
 var pathParameter = regexp.MustCompile(`\{[^}]+\}`)
 
-// TestEverySecuredOperation_RejectsCallsWithoutAValidToken walks the OpenAPI document, so a new operation is covered when it is added.
+// It walks the OpenAPI document, so new operations are covered automatically.
 func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)

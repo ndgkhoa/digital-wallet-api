@@ -23,7 +23,7 @@ var (
 	errForbidden       = errors.New("role may not call this operation")
 )
 
-// authenticate checks the security the OpenAPI document declares for each operation, then its x-roles.
+// authenticate enforces each operation's declared security, then its x-roles.
 func authenticate(tokens *identity.AccessTokens) openapi3filter.AuthenticationFunc {
 	return func(ctx context.Context, input *openapi3filter.AuthenticationInput) error {
 		if input.SecuritySchemeName != bearerScheme {

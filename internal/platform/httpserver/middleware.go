@@ -142,7 +142,7 @@ func NewMetrics(registerer prometheus.Registerer) *Metrics {
 	return m
 }
 
-// knownMethods bounds the method label; anything else is counted as _OTHER, as OpenTelemetry does.
+// knownMethods bounds the label; others count as _OTHER, as OpenTelemetry does.
 var knownMethods = map[string]bool{
 	http.MethodGet: true, http.MethodHead: true, http.MethodPost: true, http.MethodPut: true, http.MethodPatch: true,
 	http.MethodDelete: true, http.MethodConnect: true, http.MethodOptions: true, http.MethodTrace: true,

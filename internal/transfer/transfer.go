@@ -76,7 +76,7 @@ func (c SendCommand) validate(maxAmount int64) error {
 	return nil
 }
 
-// fingerprint leaves out the PIN, so a retry with the PIN corrected is the same request.
+// fingerprint leaves out the PIN, so a retry with a corrected PIN matches.
 func (c SendCommand) fingerprint() [sha256.Size]byte {
 	recipient := c.Recipient.ID.String()
 	if c.Recipient.PhoneNumber != "" {
@@ -88,7 +88,7 @@ func (c SendCommand) fingerprint() [sha256.Size]byte {
 	return sha256.Sum256([]byte(strings.Join([]string{recipient, c.Amount.String(), c.Note}, "\x00")))
 }
 
-// newReference is TRF- and 10 base32 characters: 50 random bits, and the unique index catches the rest.
+// newReference is TRF- plus 10 random base32 characters.
 func newReference() string {
 	raw := make([]byte, 10)
 	_, _ = rand.Read(raw)

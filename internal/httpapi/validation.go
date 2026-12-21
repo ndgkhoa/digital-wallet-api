@@ -34,7 +34,7 @@ func (v *contractViolation) Error() string {
 	return "request does not match the API contract"
 }
 
-// ValidateRequests authenticates and keeps the validated body, so handlers do not decode it again.
+// ValidateRequests authenticates and validates; handlers reuse the decoded body.
 func ValidateRequests(spec *openapi3.T, authenticate openapi3filter.AuthenticationFunc) (gin.HandlerFunc, error) {
 	spec.Servers = nil
 	router, err := gorillamux.NewRouter(spec)

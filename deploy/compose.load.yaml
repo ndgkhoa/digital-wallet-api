@@ -1,4 +1,4 @@
-# Load tests come from one machine; trusting X-Forwarded-For lets k6 act as many clients, as a load balancer would.
+# Trust X-Forwarded-For so one k6 machine acts as many clients.
 services:
   wallet:
     environment:

@@ -24,7 +24,7 @@ var (
 	loginPerPhone = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
 	refreshPerIP  = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
 	reauthPerUser = ratelimit.Rule{Name: "reauth-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
-	// transferPerUser fails open: PIN guesses are capped in Postgres, and money is guarded by locks and limits there.
+	// transferPerUser fails open: Postgres caps PIN guesses and guards the money.
 	transferPerUser = ratelimit.Rule{Name: "transfer-user", Limit: redis_rate.PerMinute(30)}
 	errRateLimited  = errors.New("rate limit reached")
 )
@@ -48,7 +48,7 @@ func (r rateLimiter) perIP() gin.HandlerFunc {
 	}
 }
 
-// perOperation adds the stricter limits of the operations that take credentials or move money; the last check's headers win.
+// perOperation adds per-operation limits; the last check's headers win.
 func (r rateLimiter) perOperation(f gen.StrictHandlerFunc, _ string) gen.StrictHandlerFunc {
 	return func(c *gin.Context, request any) (any, error) {
 		for _, ch := range checksFor(c, request) {
@@ -85,7 +85,7 @@ func checksFor(c *gin.Context, request any) []check {
 	return nil
 }
 
-// enforce writes the headers of the check and answers 429 or 503 when the request must stop.
+// enforce sets the rate limit headers and answers 429 or 503 when it stops a request.
 func (r rateLimiter) enforce(c *gin.Context, ch check) bool {
 	res, err := r.limiter.Allow(c.Request.Context(), ch.rule, ch.key)
 	if err != nil {

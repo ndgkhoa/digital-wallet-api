@@ -17,7 +17,7 @@ type Config struct {
 	PoolTimeout  time.Duration
 }
 
-// NewClient does not connect: Redis being down must not stop the service from starting.
+// NewClient does not connect, so a Redis outage cannot block start-up.
 func NewClient(cfg Config) (*goredis.Client, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("redis needs a URL")

@@ -29,7 +29,7 @@ type errorMapping struct {
 	fields []httpserver.FieldError
 }
 
-// domainErrors and moneyErrors are the one place that maps domain errors to docs/error-codes.md.
+// domainErrors and moneyErrors map domain errors to docs/error-codes.md.
 var domainErrors = []errorMapping{
 	{identity.ErrInvalidCredentials, codeInvalidCredentials, "The phone number or password is wrong.", nil},
 	{identity.ErrRefreshTokenReused, httpserver.CodeUnauthenticated, "The refresh token was already used, so the session is revoked. Log in again.", nil},
@@ -48,7 +48,7 @@ var domainErrors = []errorMapping{
 	{context.DeadlineExceeded, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.", nil},
 }
 
-// handlerError answers 503 when the request deadline ran out, because its transaction rolled back and a retry is safe.
+// handlerError answers 503 on a deadline: the transaction rolled back, so a retry is safe.
 func handlerError(c *gin.Context, err error) {
 	_ = c.Error(err)
 	if c.Writer.Written() || pinProblem(c, err) {

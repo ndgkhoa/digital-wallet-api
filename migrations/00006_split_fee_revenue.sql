@@ -1,6 +1,5 @@
 -- +goose Up
--- Every transfer with a fee credited one fee_revenue row, so they all queued on its lock. Sixteen accounts
--- spread that load; fee revenue is their sum.
+-- One fee_revenue row made every transfer queue on its lock; sixteen spread the load.
 SET LOCAL lock_timeout = '2s';
 SET LOCAL statement_timeout = '30s';
 

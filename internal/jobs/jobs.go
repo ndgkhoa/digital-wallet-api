@@ -1,4 +1,4 @@
-// Package jobs runs background work with River; jobs are inserted in the transaction of the change that causes them.
+// Package jobs runs River jobs, inserted in the transaction that causes them.
 package jobs
 
 import (
@@ -14,12 +14,12 @@ import (
 )
 
 type Config struct {
-	// Concurrency is how many jobs one worker process runs at once; zero makes an insert-only client.
+	// Concurrency of zero makes an insert-only client.
 	Concurrency     int
 	SoftStopTimeout time.Duration
 }
 
-// NewClient registers every worker even in an insert-only client, so inserting an unknown kind fails at once.
+// NewClient registers all workers, so inserting an unknown kind fails fast.
 func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config) (*river.Client[pgx.Tx], error) {
 	if pool == nil || logger == nil || cfg.Concurrency < 0 {
 		return nil, errors.New("jobs need a pool, a logger and a concurrency of zero or more")

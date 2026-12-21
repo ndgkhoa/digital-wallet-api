@@ -18,7 +18,7 @@ const (
 
 var ErrMalformedPINHash = errors.New("malformed PIN hash")
 
-// PINHasher keys the PIN hash with a secret held outside the database: six digits are too few for a slow hash to protect.
+// PINHasher uses a key outside the database: six digits are too few for a slow hash.
 type PINHasher struct {
 	keys     map[string][]byte
 	activeID string
@@ -44,7 +44,7 @@ func ParsePINKey(encoded string) ([]byte, error) {
 	return key, nil
 }
 
-// Hash binds the PIN to the user, so two users with the same PIN store different hashes.
+// Hash binds the PIN to the user, so equal PINs store different hashes.
 func (h *PINHasher) Hash(userID uuid.UUID, pin string) string {
 	return pinHashSchemeID + "$" + h.activeID + "$" + base64.RawStdEncoding.EncodeToString(h.mac(h.keys[h.activeID], userID, pin))
 }

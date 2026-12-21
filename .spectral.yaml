@@ -2,10 +2,10 @@ extends:
   - spectral:oas
   - "@stoplight/spectral-owasp-ruleset"
 rules:
-  # The API serves mobile apps and servers; no browser origin is allowed, so responses carry no CORS headers.
+  # Clients are apps and servers, not browsers, so no CORS.
   owasp:api8:2023-define-cors-origin: off
 overrides:
-  # Registration, login and refresh are how a caller gets a token, so they cannot require one.
+  # These operations issue tokens, so they cannot require one.
   - files:
       - "api/openapi.yaml#/paths/~1v1~1users/post"
       - "api/openapi.yaml#/paths/~1v1~1sessions/post"

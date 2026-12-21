@@ -22,7 +22,7 @@ type WorkerConfig struct {
 	SoftStopTimeout time.Duration `env:"SOFT_STOP_TIMEOUT" envDefault:"20s"`
 }
 
-// Work runs River jobs and the admin port until ctx ends, then lets running jobs finish within the soft stop timeout.
+// Work runs River jobs and the admin port until ctx ends, then drains running jobs.
 func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if cfg.DB.URL == "" {
 		return errors.New("WALLET_DB_URL is required")

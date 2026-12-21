@@ -35,7 +35,7 @@ type Service struct {
 	cfg  Config
 	deps Deps
 	repo *repository
-	// decoy is verified when the phone number is unknown, so a login takes as long either way.
+	// decoy keeps unknown-phone logins as slow as real ones.
 	decoy string
 }
 
@@ -58,7 +58,7 @@ func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, e
 	return s.CreateUser(ctx, cmd, RoleCustomer)
 }
 
-// CreateUser is Register with any role; only the seed command and future staff tooling call it.
+// CreateUser is Register with any role, for seeding and staff tooling.
 func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role) (Profile, error) {
 	if err := cmd.Validate(); err != nil {
 		return Profile{}, err
@@ -134,7 +134,7 @@ func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) 
 	return s.session(actor, refresh, expiresAt)
 }
 
-// Refresh swaps a refresh token for a new pair; reusing an old one revokes the whole session.
+// Refresh rotates the token pair; reusing an old token revokes the session.
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, error) {
 	var (
 		actor     Actor

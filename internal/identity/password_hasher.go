@@ -21,7 +21,7 @@ type Argon2Params struct {
 	KeyLength   uint32
 }
 
-// RFC9106Params is the second recommended option of RFC 9106, for servers with less than 2 GiB per hash.
+// RFC9106Params is RFC 9106's second recommended option.
 var RFC9106Params = Argon2Params{MemoryKiB: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 16, KeyLength: 32}
 
 // PasswordHasher bounds concurrent hashes, because each one holds MemoryKiB of RAM.
@@ -53,7 +53,7 @@ func (h *PasswordHasher) Hash(ctx context.Context, secret string) (string, error
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
-// Verify uses the parameters stored in the hash, so hashes made with older settings still verify.
+// Verify reads parameters from the hash, so older settings still verify.
 func (h *PasswordHasher) Verify(ctx context.Context, secret, encoded string) (bool, error) {
 	params, salt, want, err := decodeHash(encoded)
 	if err != nil {

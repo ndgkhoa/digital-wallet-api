@@ -33,7 +33,7 @@ func (p Posting) AccountID() uuid.UUID { return p.accountID }
 func (p Posting) Amount() money.Amount { return p.amount }
 func (p Posting) IsDebit() bool        { return p.debit }
 
-// Signed is positive for a debit and negative for a credit, as stored in postings.amount.
+// Signed is positive for a debit, as stored in postings.amount.
 func (p Posting) Signed() int64 {
 	if p.debit {
 		return p.amount.Minor()

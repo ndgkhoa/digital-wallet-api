@@ -1,4 +1,4 @@
-// Package ledger records every movement of money as balanced, append-only journal entries.
+// Package ledger records money as balanced, append-only journal entries.
 package ledger
 
 import (
@@ -41,10 +41,10 @@ const (
 	Suspense            SystemAccount = "suspense"
 )
 
-// FeeRevenueShards spreads fee credits over sixteen accounts, so transfers do not all queue on one row lock.
+// FeeRevenueShards spreads fee credits so transfers do not queue on one row lock.
 const FeeRevenueShards = 16
 
-// FeeRevenue names the fee account for a key; the same key always gets the same account. Fee revenue is the sum of all shards.
+// FeeRevenue picks a key's fee account; fee revenue is the sum of all shards.
 func FeeRevenue(key uuid.UUID) SystemAccount {
 	return SystemAccount(fmt.Sprintf("fee_revenue_%02d", int(key[15])%FeeRevenueShards))
 }
@@ -93,7 +93,7 @@ func (a *Account) Debits() money.Amount     { return a.debits }
 func (a *Account) Credits() money.Amount    { return a.credits }
 func (a *Account) Version() int64           { return a.version }
 
-// Balance is signed in the account's normal direction: a wallet's balance is its credits minus debits.
+// Balance is signed in the account's normal direction.
 func (a *Account) Balance() (money.Amount, error) {
 	if a.accountType.debitNormal() {
 		return a.debits.Sub(a.credits)

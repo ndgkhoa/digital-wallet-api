@@ -19,7 +19,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
-// SeedPassword and SeedPIN belong to every seeded user; seeding refuses to run outside local and test.
+// SeedPassword and SeedPIN belong to every seeded user, in local and test only.
 const (
 	SeedPassword = "seed-password-1"
 	SeedPIN      = "147258"
@@ -102,7 +102,7 @@ func connect(ctx context.Context, cfg Config) (*postgres.DB, error) {
 	})
 }
 
-// seedUser creates the user once, sets their PIN, and deposits the balance once: the entry reference is the phone number.
+// seedUser is idempotent: the deposit reference is the phone number.
 func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logger *slog.Logger, phone, name string, role identity.Role, balance int64) error {
 	_, err := d.identity.CreateUser(ctx, identity.RegisterCommand{
 		PhoneNumber: phone, FullName: name, Password: SeedPassword, PrivacyPolicyVersion: cfg.PrivacyPolicy,

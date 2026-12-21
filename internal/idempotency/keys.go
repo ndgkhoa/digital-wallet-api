@@ -1,4 +1,4 @@
-// Package idempotency lets a client retry a money request with the same key and get the first result back.
+// Package idempotency replays the first result when a request is retried with its key.
 package idempotency
 
 import (
@@ -29,13 +29,13 @@ type Request struct {
 	Fingerprint [sha256.Size]byte
 }
 
-// Outcome is what the first attempt ended with: a result ID, or the code of the error it returned.
+// Outcome is the first attempt's result ID or error code.
 type Outcome struct {
 	ResultID  uuid.UUID
 	ErrorCode string
 }
 
-// Lease is held while a request runs; Finish must present it, so a request that outlived it cannot commit.
+// Lease must be presented to Finish, so a request that outlived it cannot commit.
 type Lease struct {
 	userID uuid.UUID
 	key    string
@@ -55,7 +55,7 @@ type Keys struct {
 	leaseTTL time.Duration
 }
 
-// NewKeys needs a lease longer than any request can run, or a slow first attempt and a takeover could both commit.
+// NewKeys needs a lease longer than any request, or a takeover could double-commit.
 func NewKeys(db *postgres.DB, clk clock.Clock, leaseTTL time.Duration) (*Keys, error) {
 	if db == nil || clk == nil || leaseTTL <= 0 {
 		return nil, errors.New("idempotency keys need a database, a clock and a positive lease")
@@ -63,7 +63,7 @@ func NewKeys(db *postgres.DB, clk clock.Clock, leaseTTL time.Duration) (*Keys, e
 	return &Keys{db: db, repo: newRepository(db.Pool()), clock: clk, leaseTTL: leaseTTL}, nil
 }
 
-// Claim runs in its own statement, before the caller's transaction, so a second attempt sees the first at once.
+// Claim runs outside the caller's transaction, so parallel retries see it at once.
 func (k *Keys) Claim(ctx context.Context, req Request) (Claim, error) {
 	now := k.clock.Now()
 	until, claimed, err := k.repo.claim(ctx, req, now, now.Add(k.leaseTTL))
@@ -86,7 +86,7 @@ func (k *Keys) Claim(ctx context.Context, req Request) (Claim, error) {
 	return Claim{Replay: &stored.outcome}, nil
 }
 
-// Finish stores the outcome in the caller's transaction, so it commits exactly when the result does.
+// Finish stores the outcome in the caller's transaction, committing with the result.
 func (k *Keys) Finish(ctx context.Context, tx pgx.Tx, lease Lease, outcome Outcome) error {
 	if (outcome.ResultID == uuid.Nil) == (outcome.ErrorCode == "") {
 		return errors.New("an outcome has either a result ID or an error code")
@@ -101,7 +101,7 @@ func (k *Keys) Finish(ctx context.Context, tx pgx.Tx, lease Lease, outcome Outco
 	return nil
 }
 
-// Release ends the lease without an outcome after a failure that changed nothing, so a retry can take the key.
+// Release frees the key after a failure that changed nothing.
 func (k *Keys) Release(ctx context.Context, lease Lease) error {
 	if err := k.repo.release(ctx, lease, k.clock.Now()); err != nil {
 		return fmt.Errorf("release idempotency key: %w", err)

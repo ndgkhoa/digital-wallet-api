@@ -39,7 +39,7 @@ type Service struct {
 	repo *repository
 }
 
-// Result says whether the transfer was made now or replayed from an earlier request with the same key.
+// Result says whether the transfer was replayed from an earlier request.
 type Result struct {
 	Transfer Transfer
 	Replayed bool
@@ -58,7 +58,7 @@ func NewService(cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
 
-// Send checks the PIN, claims the key, then moves the money; a rejection is recorded and replayed like a success.
+// Send checks the PIN, claims the key, then moves the money.
 func (s *Service) Send(ctx context.Context, cmd SendCommand) (Result, error) {
 	if err := cmd.validate(s.cfg.MaxAmount); err != nil {
 		return Result{}, err
@@ -85,7 +85,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (Result, error) {
 	return Result{}, errors.Join(err, s.deps.Keys.Release(context.WithoutCancel(ctx), *claim.Lease))
 }
 
-// send returns the draft even when it fails, so a rejection can be recorded with the wallets it named.
+// send returns the draft on failure too, so a rejection can be recorded.
 func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCommand) (Transfer, error) {
 	sender, err := s.deps.Identity.WalletOf(ctx, cmd.SenderID)
 	if err != nil {
@@ -138,7 +138,7 @@ func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCom
 	return draft, nil
 }
 
-// lockAndCheck takes the ledger locks first; only then are the wallet statuses and the amounts already sent stable.
+// lockAndCheck reads statuses and sent amounts only after the ledger locks.
 func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, entry ledger.Entry, sender, recipient identity.Wallet) error {
 	accountIDs := make([]uuid.UUID, 0, 3)
 	for _, p := range entry.Postings() {
@@ -168,7 +168,7 @@ func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, e
 	return s.cfg.Limits.check(draft.Amount.Minor(), sentToday, sentThisMonth)
 }
 
-// entry debits the sender the amount plus fee, credits the recipient the amount and fee revenue the fee.
+// entry debits amount plus fee; credits the recipient and a fee account.
 func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient identity.Wallet) (ledger.Entry, error) {
 	debit, err := draft.Amount.Add(draft.Fee)
 	if err != nil {

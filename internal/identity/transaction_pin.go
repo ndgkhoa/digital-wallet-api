@@ -70,7 +70,7 @@ func simplePIN(pin string) bool {
 	return same || up || down
 }
 
-// SetPIN asks for the password again, so a stolen access token cannot set a PIN and move money.
+// SetPIN asks for the password, so a stolen access token cannot set a PIN.
 func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) error {
 	if err := cmd.Validate(); err != nil {
 		return err
@@ -89,7 +89,7 @@ func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) er
 	return s.repo.UpsertPIN(ctx, actor.UserID, s.deps.PINHasher.Hash(actor.UserID, cmd.PIN))
 }
 
-// VerifyPIN checks and counts the attempt under the PIN row's lock, so parallel guesses cannot pass the limit.
+// VerifyPIN checks and counts under the row lock, so parallel guesses stay capped.
 func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) error {
 	var outcome error
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {

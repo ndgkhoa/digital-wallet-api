@@ -1,4 +1,4 @@
-// Steady transfers between seeded customers; thresholds are the latency objectives in docs/service-level-objectives.md.
+// Steady transfers; thresholds come from docs/service-level-objectives.md.
 import http from 'k6/http';
 import { check } from 'k6';
 
@@ -29,7 +29,7 @@ export const options = {
   summaryTrendStats: ['avg', 'p(50)', 'p(95)', 'p(99)', 'max'],
 };
 
-// clientIP spreads requests over addresses, as real clients behind a load balancer would arrive.
+// clientIP fakes many clients, as behind a load balancer.
 function clientIP() {
   return `10.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 254) + 1}`;
 }

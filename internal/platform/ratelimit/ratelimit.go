@@ -17,7 +17,7 @@ var ErrUnavailable = errors.New("rate limit store is unavailable")
 type Rule struct {
 	Name  string
 	Limit redis_rate.Limit
-	// FailClosed rejects requests while Redis is down; other rules let them through uncounted.
+	// FailClosed rejects requests while Redis is down; others pass uncounted.
 	FailClosed bool
 }
 

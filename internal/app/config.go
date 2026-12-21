@@ -74,7 +74,7 @@ type AuthConfig struct {
 	Audience       string        `env:"AUDIENCE" envDefault:"digital-wallet-api"`
 	AccessTokenTTL time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
 	SessionTTL     time.Duration `env:"SESSION_TTL" envDefault:"720h"`
-	// SigningKeys is key-ID:base64-seed pairs separated by commas, as `wallet keygen` prints them.
+	// SigningKeys is key-ID:base64-seed pairs, as `wallet keygen` prints them.
 	SigningKeys map[string]string `env:"SIGNING_KEYS" envKeyValSeparator:":"`
 	ActiveKeyID string            `env:"ACTIVE_KEY_ID"`
 	// PINKeys is key-ID:base64-key pairs for the transaction PIN HMAC, in the same format.
@@ -196,7 +196,7 @@ func (a AuthConfig) pinKeys() (map[string][]byte, error) {
 	return keys, nil
 }
 
-// rejectLocalKeys stops staging and production from starting with the all-zero keys of compose and .env.example.
+// rejectLocalKeys keeps the all-zero local keys out of staging and production.
 func rejectLocalKeys(signing map[string]ed25519.PrivateKey, pin map[string][]byte) []error {
 	var errs []error
 	for id, key := range signing {
