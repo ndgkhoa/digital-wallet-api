@@ -9,10 +9,10 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
-func vnd(t *testing.T, minor int64) money.Amount {
-	t.Helper()
+func vnd(tb testing.TB, minor int64) money.Amount {
+	tb.Helper()
 	amount, err := money.New(minor, money.VND)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return amount
 }
 

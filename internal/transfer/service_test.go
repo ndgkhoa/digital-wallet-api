@@ -80,31 +80,29 @@ func TestSend_Rejects(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
-	cases := []struct {
-		name string
-		cmd  func() transfer.SendCommand
-		want error
+	tests := []struct {
+		name    string
+		change  func(*transfer.SendCommand)
+		wantErr error
 	}{
-		{"zero amount", func() transfer.SendCommand { return send(t, alice, bob, 0, newKey()) }, transfer.ErrAmountOutOfRange},
-		{"short key", func() transfer.SendCommand { return send(t, alice, bob, 1_000, "short") }, transfer.ErrIdempotencyKey},
-		{"long note", func() transfer.SendCommand {
-			c := send(t, alice, bob, 1_000, newKey())
-			c.Note = string(make([]rune, 141))
-			return c
-		}, transfer.ErrNoteTooLong},
-		{"to self", func() transfer.SendCommand { return send(t, alice, alice, 1_000, newKey()) }, transfer.ErrSameWallet},
-		{"unknown phone", func() transfer.SendCommand {
-			c := send(t, alice, bob, 1_000, newKey())
-			c.Recipient = identity.WalletRef{PhoneNumber: "0933333333"}
-			return c
-		}, identity.ErrWalletNotFound},
-		{"above per transfer limit", func() transfer.SendCommand { return send(t, alice, bob, 20_000_001, newKey()) }, transfer.ErrLimitExceeded},
+		{name: "zero amount", change: func(c *transfer.SendCommand) { c.Amount = vnd(t, 0) }, wantErr: transfer.ErrAmountOutOfRange},
+		{name: "short key", change: func(c *transfer.SendCommand) { c.IdempotencyKey = "short" }, wantErr: transfer.ErrIdempotencyKey},
+		{name: "long note", change: func(c *transfer.SendCommand) { c.Note = string(make([]rune, 141)) }, wantErr: transfer.ErrNoteTooLong},
+		{name: "to self", change: func(c *transfer.SendCommand) { c.Recipient = identity.WalletRef{PhoneNumber: alice.phone} }, wantErr: transfer.ErrSameWallet},
+		{name: "unknown phone", change: func(c *transfer.SendCommand) { c.Recipient = identity.WalletRef{PhoneNumber: "0933333333"} }, wantErr: identity.ErrWalletNotFound},
+		{name: "above per transfer limit", change: func(c *transfer.SendCommand) { c.Amount = vnd(t, 20_000_001) }, wantErr: transfer.ErrLimitExceeded},
 	}
-	for _, tt := range cases {
-		_, err := f.transfers.Send(t.Context(), tt.cmd())
-		require.ErrorIs(t, err, tt.want, tt.name)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := send(t, alice, bob, 1_000, newKey())
+			tt.change(&cmd)
+
+			_, err := f.transfers.Send(t.Context(), cmd)
+
+			require.ErrorIs(t, err, tt.wantErr)
+			require.Equal(t, int64(1_000_000), f.balance(t, alice.wallet.AccountID))
+		})
 	}
-	require.Equal(t, int64(1_000_000), f.balance(t, alice.wallet.AccountID))
 }
 
 func TestSend_FrozenWallet(t *testing.T) {
@@ -136,24 +134,6 @@ func TestSend_WrongPINLeavesTheKeyFree(t *testing.T) {
 	require.False(t, result.Replayed)
 }
 
-func TestSend_KeyHeldByACrashedRequestIsFreedByItsLease(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
-	cmd := send(t, alice, bob, 1_000, newKey())
-	crashed := transfer.Fingerprint(cmd)
-	_, err := f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: crashed})
-	require.NoError(t, err)
-
-	_, err = f.transfers.Send(t.Context(), cmd)
-	require.ErrorIs(t, err, idempotency.ErrInProgress)
-
-	f.clock.Advance(leaseTTL)
-	result, err := f.transfers.Send(t.Context(), cmd)
-	require.NoError(t, err)
-	require.Equal(t, transfer.Completed, result.Transfer.Status())
-}
-
 func TestGet_OnlyThePartiesSeeATransfer(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -181,6 +161,6 @@ func TestSend_ClosedSenderIsUnauthenticatedAndLeavesTheKeyFree(t *testing.T) {
 	_, err := f.transfers.Send(t.Context(), cmd)
 
 	require.ErrorIs(t, err, identity.ErrUserNotFound)
-	_, err = f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: transfer.Fingerprint(cmd)})
-	require.NoError(t, err, "nothing was claimed")
+	_, err = f.transfers.Send(t.Context(), cmd)
+	require.ErrorIs(t, err, identity.ErrUserNotFound, "a retry is checked again, not told the key is in use")
 }

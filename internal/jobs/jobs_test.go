@@ -3,7 +3,6 @@ package jobs_test
 import (
 	"bytes"
 	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
@@ -18,27 +17,10 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
 func TestEvents_AreInsertedWithTheTransactionAndWorked(t *testing.T) {
 	t.Parallel()
 	db := testkit.Postgres(t).Connect(t)
-	logs := &syncBuffer{}
+	logs := &testkit.SyncBuffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
 	inserter, err := jobs.NewClient(db.Pool(), logger, jobs.Config{})
 	require.NoError(t, err)
@@ -76,9 +58,11 @@ func TestEvents_AreInsertedWithTheTransactionAndWorked(t *testing.T) {
 
 func TestNewClient_Rejects(t *testing.T) {
 	t.Parallel()
-	_, err := jobs.NewClient(nil, slog.New(slog.DiscardHandler), jobs.Config{})
-	require.Error(t, err)
 	db := testkit.Postgres(t).Connect(t)
-	_, err = jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{Concurrency: -1})
-	require.Error(t, err)
+
+	_, noPool := jobs.NewClient(nil, slog.New(slog.DiscardHandler), jobs.Config{})
+	_, negative := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{Concurrency: -1})
+
+	require.ErrorContains(t, noPool, "need a pool")
+	require.ErrorContains(t, negative, "concurrency of zero or more")
 }

@@ -11,25 +11,31 @@ import (
 
 func TestAmount_MulBasisPoints(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
+	tests := []struct {
 		name        string
 		amount, bps int64
 		want        int64
+		wantErr     error
 	}{
-		{"rounds half up", 33_333, 50, 167},
-		{"rounds down below half", 33_299, 50, 166},
-		{"exact half", 1_000_100, 50, 5_001},
-		{"zero rate", 50_000, 0, 0},
-		{"whole amount", 77, 10_000, 77},
-		{"largest amount", math.MaxInt64, 10_000, math.MaxInt64},
-	} {
-		got, err := vnd(t, tt.amount).MulBasisPoints(tt.bps)
-		require.NoError(t, err, tt.name)
-		require.Equal(t, tt.want, got.Minor(), tt.name)
+		{name: "rounds half up", amount: 33_333, bps: 50, want: 167},
+		{name: "rounds down below half", amount: 33_299, bps: 50, want: 166},
+		{name: "exact half", amount: 1_000_100, bps: 50, want: 5_001},
+		{name: "zero rate", amount: 50_000, bps: 0, want: 0},
+		{name: "whole amount", amount: 77, bps: 10_000, want: 77},
+		{name: "largest amount", amount: math.MaxInt64, bps: 10_000, want: math.MaxInt64},
+		{name: "negative amount", amount: -1, bps: 50, wantErr: money.ErrInvalidAmount},
+		{name: "negative rate", amount: 1, bps: -1, wantErr: money.ErrInvalidAmount},
+		{name: "more than everything", amount: 1, bps: 10_001, wantErr: money.ErrInvalidAmount},
 	}
-	for _, bad := range [][2]int64{{-1, 50}, {1, -1}, {1, 10_001}} {
-		_, err := vnd(t, bad[0]).MulBasisPoints(bad[1])
-		require.ErrorIs(t, err, money.ErrInvalidAmount)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := vnd(t, tt.amount).MulBasisPoints(tt.bps)
+
+			require.ErrorIs(t, err, tt.wantErr)
+			require.Equal(t, tt.want, got.Minor())
+		})
 	}
 }
 

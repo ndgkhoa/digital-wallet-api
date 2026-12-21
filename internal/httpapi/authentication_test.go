@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"net/http"
@@ -22,7 +22,9 @@ func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 	a := newAPI(t)
 	spec, err := gen.GetSpec()
 	require.NoError(t, err)
-	foreign := foreignToken(t)
+	tokens := []struct{ name, value string }{
+		{name: "no token"}, {name: "garbage", value: "not-a-jwt"}, {name: "foreign key", value: foreignToken(t)},
+	}
 
 	secured := 0
 	for path, item := range spec.Paths.Map() {
@@ -35,13 +37,16 @@ func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 				continue
 			}
 			secured++
-			roles, ok := op.Extensions[rolesExtension].([]any)
+			roles, ok := op.Extensions["x-roles"].([]any)
 			require.True(t, ok && len(roles) > 0, "%s %s declares no x-roles", method, path)
 			target := pathParameter.ReplaceAllString(path, ids.New().String())
-			for name, token := range map[string]string{"no token": "", "garbage": "not-a-jwt", "foreign key": foreign} {
-				response := a.do(t, call{method: method, path: target, token: token})
-				requireProblem(t, response, http.StatusUnauthorized, "unauthenticated")
-				require.Equal(t, "Bearer", response.Header().Get("WWW-Authenticate"), "%s %s with %s", method, path, name)
+			for _, token := range tokens {
+				t.Run(method+" "+path+" with "+token.name, func(t *testing.T) {
+					response := a.do(t, call{method: method, path: target, token: token.value})
+
+					requireProblem(t, response, http.StatusUnauthorized, "unauthenticated")
+					require.Equal(t, "Bearer", response.Header().Get("WWW-Authenticate"))
+				})
 			}
 		}
 	}
@@ -51,45 +56,44 @@ func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 func TestAuthentication_RejectsRolesTheOperationDoesNotList(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	spec, err := gen.GetSpec()
-	require.NoError(t, err)
-	spec.Paths.Find("/v1/me").Get.Extensions[rolesExtension] = []any{"admin"}
-	validate, err := ValidateRequests(spec, authenticate(a.tokens))
-	require.NoError(t, err)
-	token, err := a.tokens.Issue(identity.Actor{UserID: ids.New(), SessionID: ids.New(), Role: identity.RoleCustomer})
-	require.NoError(t, err)
 
-	c, response := testContext(t, http.MethodGet, "/v1/me", "Bearer "+token.Value)
-	validate(c)
+	response := a.do(t, call{method: http.MethodGet, path: "/v1/admin/ledger/accounts/" + ids.New().String(), token: a.token(t, identity.RoleCustomer)})
 
 	requireProblem(t, response, http.StatusForbidden, "forbidden")
-}
-
-func foreignToken(t *testing.T) string {
-	t.Helper()
-	other := newTokensForTest(t, testkit.NewClock(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)))
-	token, err := other.Issue(identity.Actor{UserID: ids.New(), SessionID: ids.New(), Role: identity.RoleAdmin})
-	require.NoError(t, err)
-	return token.Value
 }
 
 func TestAuthentication_SchemeIgnoresCase(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	spec, err := gen.GetSpec()
-	require.NoError(t, err)
-	validate, err := ValidateRequests(spec, authenticate(a.tokens))
-	require.NoError(t, err)
-	token := a.token(t, identity.RoleCustomer)
+	a.register(t, "0912345678")
+	token := a.login(t, "0912345678")["access_token"].(string)
+	tests := []struct {
+		name          string
+		authorization string
+		want          int
+	}{
+		{name: "lowercase scheme", authorization: "bearer " + token, want: http.StatusOK},
+		{name: "uppercase scheme", authorization: "BEARER " + token, want: http.StatusOK},
+		{name: "another scheme", authorization: "Basic " + token, want: http.StatusUnauthorized},
+		{name: "scheme only", authorization: "Bearer", want: http.StatusUnauthorized},
+		{name: "empty token", authorization: "Bearer ", want: http.StatusUnauthorized},
+		{name: "token without scheme", authorization: token, want: http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	for _, header := range []string{"bearer " + token, "BEARER " + token} {
-		c, response := testContext(t, http.MethodGet, "/v1/me", header)
-		validate(c)
-		require.False(t, c.IsAborted(), response.Body.String())
+			response := a.do(t, call{method: http.MethodGet, path: "/v1/me", headers: map[string]string{"Authorization": tt.authorization}})
+
+			require.Equal(t, tt.want, response.Code, response.Body.String())
+		})
 	}
-	for _, header := range []string{"Basic " + token, "Bearer", "Bearer ", token} {
-		c, response := testContext(t, http.MethodGet, "/v1/me", header)
-		validate(c)
-		requireProblem(t, response, http.StatusUnauthorized, "unauthenticated")
-	}
+}
+
+func foreignToken(tb testing.TB) string {
+	tb.Helper()
+	other := newTokensForTest(tb, testkit.NewClock(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)))
+	token, err := other.Issue(identity.Actor{UserID: ids.New(), SessionID: ids.New(), Role: identity.RoleAdmin})
+	require.NoError(tb, err)
+	return token.Value
 }

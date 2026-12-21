@@ -39,20 +39,27 @@ func TestRegister_Rejects(t *testing.T) {
 	f.register(t, "+84912345678")
 	valid := identity.RegisterCommand{PhoneNumber: "0987654321", FullName: "An", Password: password, PrivacyPolicyVersion: policyVersion}
 
-	for name, tt := range map[string]struct {
-		change func(*identity.RegisterCommand)
-		want   error
+	tests := []struct {
+		name    string
+		change  func(*identity.RegisterCommand)
+		wantErr error
 	}{
-		"taken phone number":     {func(c *identity.RegisterCommand) { c.PhoneNumber = "0912345678" }, identity.ErrPhoneNumberTaken},
-		"landline number":        {func(c *identity.RegisterCommand) { c.PhoneNumber = "0241234567" }, identity.ErrInvalidPhoneNumber},
-		"short password":         {func(c *identity.RegisterCommand) { c.Password = "1234567" }, identity.ErrInvalidRegistration},
-		"empty name":             {func(c *identity.RegisterCommand) { c.FullName = "" }, identity.ErrInvalidRegistration},
-		"outdated privacy terms": {func(c *identity.RegisterCommand) { c.PrivacyPolicyVersion = "2025-01" }, identity.ErrPrivacyPolicyOutdated},
-	} {
-		cmd := valid
-		tt.change(&cmd)
-		_, err := f.identity.Register(t.Context(), cmd)
-		require.ErrorIs(t, err, tt.want, name)
+		{name: "taken phone number", change: func(c *identity.RegisterCommand) { c.PhoneNumber = "0912345678" }, wantErr: identity.ErrPhoneNumberTaken},
+		{name: "landline number", change: func(c *identity.RegisterCommand) { c.PhoneNumber = "0241234567" }, wantErr: identity.ErrInvalidPhoneNumber},
+		{name: "short password", change: func(c *identity.RegisterCommand) { c.Password = "1234567" }, wantErr: identity.ErrInvalidRegistration},
+		{name: "empty name", change: func(c *identity.RegisterCommand) { c.FullName = "" }, wantErr: identity.ErrInvalidRegistration},
+		{name: "outdated privacy terms", change: func(c *identity.RegisterCommand) { c.PrivacyPolicyVersion = "2025-01" }, wantErr: identity.ErrPrivacyPolicyOutdated},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cmd := valid
+			tt.change(&cmd)
+
+			_, err := f.identity.Register(t.Context(), cmd)
+
+			require.ErrorIs(t, err, tt.wantErr)
+		})
 	}
 }
 
@@ -75,13 +82,22 @@ func TestLogin_FailsTheSameWayForWrongPasswordAndUnknownPhone(t *testing.T) {
 	f := newFixture(t)
 	f.register(t, "0912345678")
 
-	for _, tt := range []identity.LoginCommand{
-		{PhoneNumber: "0912345678", Password: "wrong password"},
-		{PhoneNumber: "0987654321", Password: password},
-		{PhoneNumber: "not a phone", Password: password},
-	} {
-		_, err := f.identity.Login(t.Context(), tt)
-		require.ErrorIs(t, err, identity.ErrInvalidCredentials, tt.PhoneNumber)
+	tests := []struct {
+		name string
+		cmd  identity.LoginCommand
+	}{
+		{name: "wrong password", cmd: identity.LoginCommand{PhoneNumber: "0912345678", Password: "wrong password"}},
+		{name: "unknown phone number", cmd: identity.LoginCommand{PhoneNumber: "0987654321", Password: password}},
+		{name: "not a phone number", cmd: identity.LoginCommand{PhoneNumber: "not a phone", Password: password}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := f.identity.Login(t.Context(), tt.cmd)
+
+			require.ErrorIs(t, err, identity.ErrInvalidCredentials)
+		})
 	}
 }
 

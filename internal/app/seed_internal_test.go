@@ -61,34 +61,37 @@ func TestSeed_RefusesOutsideLocalAndTest(t *testing.T) {
 }
 
 func TestSeed_ReportsAStepItCannotComplete(t *testing.T) {
-	for _, tt := range []struct{ revoke, want string }{
-		{"INSERT ON users", "seed customer 0900000001: register user"},
-		{"INSERT ON transaction_pins", "save PIN"},
-		{"INSERT ON journal_entries", "seed customer 0900000001"},
-	} {
-		t.Run(tt.revoke, func(t *testing.T) { seedWithRevoked(t, tt.revoke, tt.want) })
+	tests := []struct {
+		name, revoke, wantErr string
+	}{
+		{name: "user", revoke: "INSERT ON users", wantErr: "seed customer 0900000001: register user"},
+		{name: "PIN", revoke: "INSERT ON transaction_pins", wantErr: "save PIN"},
+		{name: "deposit", revoke: "INSERT ON journal_entries", wantErr: "seed customer 0900000001"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { seedWithRevoked(t, tt.revoke, tt.wantErr) })
 	}
 }
 
-func seedWithRevoked(t *testing.T, revoke, want string) {
-	t.Helper()
-	database := testkit.Postgres(t)
-	t.Setenv("WALLET_ENV", "test")
-	t.Setenv("WALLET_DB_URL", database.AppURL)
-	t.Setenv("WALLET_REDIS_URL", "redis://127.0.0.1:1/0")
-	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
-	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
-	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
-	t.Setenv("WALLET_AUTH_PIN_ACTIVE_KEY_ID", "p1")
+func seedWithRevoked(tb testing.TB, revoke, want string) {
+	tb.Helper()
+	database := testkit.Postgres(tb)
+	tb.Setenv("WALLET_ENV", "test")
+	tb.Setenv("WALLET_DB_URL", database.AppURL)
+	tb.Setenv("WALLET_REDIS_URL", "redis://127.0.0.1:1/0")
+	tb.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
+	tb.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
+	tb.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
+	tb.Setenv("WALLET_AUTH_PIN_ACTIVE_KEY_ID", "p1")
 	cfg, err := LoadConfig()
-	require.NoError(t, err)
-	owner, err := pgx.Connect(t.Context(), database.OwnerURL)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = owner.Close(context.Background()) })
-	_, err = owner.Exec(t.Context(), "REVOKE "+revoke+" FROM wallet_app")
-	require.NoError(t, err)
+	require.NoError(tb, err)
+	owner, err := pgx.Connect(tb.Context(), database.OwnerURL)
+	require.NoError(tb, err)
+	tb.Cleanup(func() { _ = owner.Close(context.Background()) })
+	_, err = owner.Exec(tb.Context(), "REVOKE "+revoke+" FROM wallet_app")
+	require.NoError(tb, err)
 
-	err = Seed(t.Context(), cfg, Info{Stdout: io.Discard}, SeedOptions{})
+	err = Seed(tb.Context(), cfg, Info{Stdout: io.Discard}, SeedOptions{})
 
-	require.ErrorContains(t, err, want)
+	require.ErrorContains(tb, err, want)
 }

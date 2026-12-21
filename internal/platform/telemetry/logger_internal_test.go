@@ -84,9 +84,9 @@ func TestNewLogger_RespectsLevel(t *testing.T) {
 	require.Equal(t, "shown", decode(t, &out)[slog.MessageKey])
 }
 
-func decode(t *testing.T, out *bytes.Buffer) map[string]any {
-	t.Helper()
+func decode(tb testing.TB, out *bytes.Buffer) map[string]any {
+	tb.Helper()
 	var line map[string]any
-	require.NoError(t, json.Unmarshal(out.Bytes(), &line))
+	require.NoError(tb, json.Unmarshal(out.Bytes(), &line))
 	return line
 }

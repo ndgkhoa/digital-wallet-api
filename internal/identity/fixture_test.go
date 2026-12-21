@@ -28,36 +28,36 @@ type fixture struct {
 	identity *identity.Service
 }
 
-func newFixture(t *testing.T) fixture {
-	t.Helper()
-	database := testkit.Postgres(t)
-	db := database.Connect(t)
+func newFixture(tb testing.TB) fixture {
+	tb.Helper()
+	database := testkit.Postgres(tb)
+	db := database.Connect(tb)
 	clk := testkit.NewClock(tokenStart)
 	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	hasher, err := identity.NewPasswordHasher(fastParams, 4)
-	require.NoError(t, err)
-	tokens := newTokens(t, tokenConfig(map[string]ed25519.PrivateKey{"k1": signingKey(t)}, "k1"), clk)
-	service, err := identity.NewService(t.Context(),
+	require.NoError(tb, err)
+	tokens := newTokens(tb, tokenConfig(map[string]ed25519.PrivateKey{"k1": signingKey(tb)}, "k1"), clk)
+	service, err := identity.NewService(tb.Context(),
 		identity.Config{PrivacyPolicyVersion: policyVersion, SessionTTL: sessionTTL},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(t), AccessTokens: tokens, Clock: clk},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(tb), AccessTokens: tokens, Clock: clk},
 	)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return fixture{database: database, db: db, clock: clk, ledger: ledgerService, tokens: tokens, identity: service}
 }
 
-func (f fixture) register(t *testing.T, phone string) identity.Profile {
-	t.Helper()
-	profile, err := f.identity.Register(t.Context(), identity.RegisterCommand{
+func (f fixture) register(tb testing.TB, phone string) identity.Profile {
+	tb.Helper()
+	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
 		PhoneNumber: phone, FullName: "Nguyễn Văn An", Password: password, PrivacyPolicyVersion: policyVersion,
 	})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return profile
 }
 
-func (f fixture) login(t *testing.T, phone string) identity.Session {
-	t.Helper()
-	session, err := f.identity.Login(t.Context(), identity.LoginCommand{PhoneNumber: phone, Password: password})
-	require.NoError(t, err)
+func (f fixture) login(tb testing.TB, phone string) identity.Session {
+	tb.Helper()
+	session, err := f.identity.Login(tb.Context(), identity.LoginCommand{PhoneNumber: phone, Password: password})
+	require.NoError(tb, err)
 	return session
 }

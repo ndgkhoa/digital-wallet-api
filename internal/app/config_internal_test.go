@@ -108,19 +108,27 @@ func TestMoneyConfig_Validate(t *testing.T) {
 	}
 	require.NoError(t, valid.validate(10*time.Second))
 
-	for name, tt := range map[string]struct {
-		change func(*MoneyConfig)
-		want   string
+	tests := []struct {
+		name    string
+		change  func(*MoneyConfig)
+		wantErr string
 	}{
-		"max amount":    {func(m *MoneyConfig) { m.MaxAmount = 0 }, "WALLET_MAX_AMOUNT"},
-		"short lease":   {func(m *MoneyConfig) { m.IdempotencyLease = 10 * time.Second }, "WALLET_IDEMPOTENCY_LEASE"},
-		"flat and bps":  {func(m *MoneyConfig) { m.TransferFee.Flat = 1 }, "WALLET_TRANSFER_FEE_"},
-		"limits order":  {func(m *MoneyConfig) { m.Limits.Daily = 5 }, "WALLET_LIMIT_"},
-		"zero transfer": {func(m *MoneyConfig) { m.Limits.PerTransfer = 0 }, "WALLET_LIMIT_"},
-	} {
-		cfg := valid
-		tt.change(&cfg)
-		require.ErrorContains(t, cfg.validate(10*time.Second), tt.want, name)
+		{name: "max amount", change: func(m *MoneyConfig) { m.MaxAmount = 0 }, wantErr: "WALLET_MAX_AMOUNT"},
+		{name: "short lease", change: func(m *MoneyConfig) { m.IdempotencyLease = 10 * time.Second }, wantErr: "WALLET_IDEMPOTENCY_LEASE"},
+		{name: "flat and bps", change: func(m *MoneyConfig) { m.TransferFee.Flat = 1 }, wantErr: "WALLET_TRANSFER_FEE_"},
+		{name: "limits order", change: func(m *MoneyConfig) { m.Limits.Daily = 5 }, wantErr: "WALLET_LIMIT_"},
+		{name: "zero transfer", change: func(m *MoneyConfig) { m.Limits.PerTransfer = 0 }, wantErr: "WALLET_LIMIT_"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := valid
+			tt.change(&cfg)
+
+			err := cfg.validate(10 * time.Second)
+
+			require.ErrorContains(t, err, tt.wantErr)
+		})
 	}
 }
 

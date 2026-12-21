@@ -12,17 +12,30 @@ import (
 
 func TestParsePhoneNumber(t *testing.T) {
 	t.Parallel()
-	for input, want := range map[string]identity.PhoneNumber{
-		"0912345678":   "+84912345678",
-		"+84387654321": "+84387654321",
-	} {
-		got, err := identity.ParsePhoneNumber(input)
-		require.NoError(t, err)
-		require.Equal(t, want, got)
+	tests := []struct {
+		name    string
+		input   string
+		want    identity.PhoneNumber
+		wantErr error
+	}{
+		{name: "local form", input: "0912345678", want: "+84912345678"},
+		{name: "international form", input: "+84387654321", want: "+84387654321"},
+		{name: "empty", input: "", wantErr: identity.ErrInvalidPhoneNumber},
+		{name: "missing leading zero", input: "912345678", wantErr: identity.ErrInvalidPhoneNumber},
+		{name: "landline prefix", input: "0212345678", wantErr: identity.ErrInvalidPhoneNumber},
+		{name: "too short", input: "+8491234567", wantErr: identity.ErrInvalidPhoneNumber},
+		{name: "too long", input: "+849123456789", wantErr: identity.ErrInvalidPhoneNumber},
+		{name: "spaces", input: "0912 345 678", wantErr: identity.ErrInvalidPhoneNumber},
 	}
-	for _, tt := range []string{"", "912345678", "0212345678", "+8491234567", "+849123456789", "0912 345 678"} {
-		_, err := identity.ParsePhoneNumber(tt)
-		require.ErrorIs(t, err, identity.ErrInvalidPhoneNumber, tt)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := identity.ParsePhoneNumber(tt.input)
+
+			require.ErrorIs(t, err, tt.wantErr)
+			require.Equal(t, tt.want, got)
+		})
 	}
 }
 

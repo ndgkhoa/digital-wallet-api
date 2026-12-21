@@ -26,14 +26,14 @@ type fixture struct {
 	user  uuid.UUID
 }
 
-func newFixture(t *testing.T) fixture {
-	t.Helper()
-	db := testkit.Postgres(t).Connect(t)
+func newFixture(tb testing.TB) fixture {
+	tb.Helper()
+	db := testkit.Postgres(tb).Connect(tb)
 	clk := testkit.NewClock(time.Date(2026, 12, 21, 8, 0, 0, 0, time.UTC))
 	keys, err := idempotency.NewKeys(db, clk, leaseTTL)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	var user uuid.UUID
-	require.NoError(t, db.Pool().QueryRow(t.Context(), `
+	require.NoError(tb, db.Pool().QueryRow(tb.Context(), `
 		INSERT INTO users (phone_number, full_name, password_hash, privacy_policy_version, consented_at)
 		VALUES ('+84912345678', 'Test', '!', '2026-01', now()) RETURNING id`).Scan(&user))
 	return fixture{db: db, clock: clk, keys: keys, user: user}
@@ -43,9 +43,9 @@ func (f fixture) request(key, body string) idempotency.Request {
 	return idempotency.Request{UserID: f.user, Key: key, Operation: "transfer", Fingerprint: sha256.Sum256([]byte(body))}
 }
 
-func (f fixture) finish(t *testing.T, lease *idempotency.Lease, outcome idempotency.Outcome) error {
-	t.Helper()
-	return f.db.InTx(t.Context(), func(tx pgx.Tx) error { return f.keys.Finish(t.Context(), tx, *lease, outcome) })
+func (f fixture) finish(tb testing.TB, lease *idempotency.Lease, outcome idempotency.Outcome) error {
+	tb.Helper()
+	return f.db.InTx(tb.Context(), func(tx pgx.Tx) error { return f.keys.Finish(tb.Context(), tx, *lease, outcome) })
 }
 
 const key = "key-0123456789abcdef"
@@ -82,7 +82,7 @@ func TestKeys_StoreAnErrorCode(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, "insufficient_funds", replay.Replay.ErrorCode)
-	require.Error(t, f.finish(t, claim.Lease, idempotency.Outcome{}))
+	require.ErrorContains(t, f.finish(t, claim.Lease, idempotency.Outcome{}), "either a result ID or an error code")
 }
 
 func TestKeys_ReleaseLetsARetryTakeTheKey(t *testing.T) {
@@ -161,10 +161,11 @@ func TestKeys_SameKeyForAnotherOperationIsReused(t *testing.T) {
 func TestNewKeys_Rejects(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	_, err := idempotency.NewKeys(nil, f.clock, leaseTTL)
-	require.Error(t, err)
-	_, err = idempotency.NewKeys(f.db, f.clock, 0)
-	require.Error(t, err)
+	_, noDatabase := idempotency.NewKeys(nil, f.clock, leaseTTL)
+	_, noLease := idempotency.NewKeys(f.db, f.clock, 0)
+
+	require.ErrorContains(t, noDatabase, "need a database")
+	require.ErrorContains(t, noLease, "positive lease")
 }
 
 func TestKeys_ReportDatabaseFailures(t *testing.T) {

@@ -59,9 +59,24 @@ func TestPasswordHasher_RejectsMalformedHashes(t *testing.T) {
 	t.Parallel()
 	hasher, err := identity.NewPasswordHasher(fastParams, 1)
 	require.NoError(t, err)
-	for _, tt := range []string{"", "plain", "$argon2i$v=19$m=64,t=1,p=1$c2FsdA$a2V5", "$argon2id$v=19$m=x$c2FsdA$a2V5", "$argon2id$v=19$m=64,t=1,p=1$!!$a2V5"} {
-		_, err := hasher.Verify(t.Context(), "secret", tt)
-		require.ErrorIs(t, err, identity.ErrMalformedPasswordHash, tt)
+	tests := []struct {
+		name    string
+		encoded string
+	}{
+		{name: "empty", encoded: ""},
+		{name: "plain text", encoded: "plain"},
+		{name: "other algorithm", encoded: "$argon2i$v=19$m=64,t=1,p=1$c2FsdA$a2V5"},
+		{name: "bad parameters", encoded: "$argon2id$v=19$m=x$c2FsdA$a2V5"},
+		{name: "bad salt", encoded: "$argon2id$v=19$m=64,t=1,p=1$!!$a2V5"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := hasher.Verify(t.Context(), "secret", tt.encoded)
+
+			require.ErrorIs(t, err, identity.ErrMalformedPasswordHash)
+		})
 	}
 }
 

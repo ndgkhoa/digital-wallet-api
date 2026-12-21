@@ -101,9 +101,9 @@ func TestPeriod_ContainsExcludesEnd(t *testing.T) {
 	require.False(t, period.Contains(period.End))
 }
 
-func mustCalendar(t *testing.T) clock.Calendar {
-	t.Helper()
+func mustCalendar(tb testing.TB) clock.Calendar {
+	tb.Helper()
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return calendar
 }

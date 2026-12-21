@@ -69,18 +69,18 @@ func TestClose_RefusesAWalletWithMoney(t *testing.T) {
 	require.ErrorIs(t, err, identity.ErrBalanceNotZero)
 }
 
-func (f fixture) deposit(t *testing.T, walletID uuid.UUID, minor int64) {
-	t.Helper()
+func (f fixture) deposit(tb testing.TB, walletID uuid.UUID, minor int64) {
+	tb.Helper()
 	var accountID uuid.UUID
-	require.NoError(t, f.db.Pool().QueryRow(t.Context(), "SELECT account_id FROM wallets WHERE id = $1", walletID).Scan(&accountID))
-	bank, err := f.ledger.SystemAccount(t.Context(), ledger.BankSettlement, money.VND)
-	require.NoError(t, err)
+	require.NoError(tb, f.db.Pool().QueryRow(tb.Context(), "SELECT account_id FROM wallets WHERE id = $1", walletID).Scan(&accountID))
+	bank, err := f.ledger.SystemAccount(tb.Context(), ledger.BankSettlement, money.VND)
+	require.NoError(tb, err)
 	amount, err := money.New(minor, money.VND)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	entry, err := ledger.NewEntry(ids.New(), "deposit", ids.New().String(), ledger.Debit(bank.ID(), amount), ledger.Credit(accountID, amount))
-	require.NoError(t, err)
-	require.NoError(t, f.db.InTx(t.Context(), func(tx pgx.Tx) error {
-		_, err := f.ledger.Post(t.Context(), tx, entry)
+	require.NoError(tb, err)
+	require.NoError(tb, f.db.InTx(tb.Context(), func(tx pgx.Tx) error {
+		_, err := f.ledger.Post(tb.Context(), tx, entry)
 		return err
 	}))
 }

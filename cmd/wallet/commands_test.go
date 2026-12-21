@@ -63,21 +63,28 @@ func TestKeygenCommand_PrintsAKeyTheServiceAccepts(t *testing.T) {
 func TestCommands_StopOnMissingConfiguration(t *testing.T) {
 	t.Setenv("WALLET_ENV", "test")
 	t.Setenv("WALLET_DB_URL", "")
-	for _, tt := range []struct {
+	tests := []struct {
+		name    string
 		command func() *cobra.Command
 		args    []string
-		want    string
+		wantErr string
 	}{
-		{newServeCommand, nil, "WALLET_DB_URL"},
-		{newWorkerCommand, nil, "WALLET_DB_URL"},
-		{newSeedCommand, []string{"--customers", "1"}, "WALLET_DB_URL"},
-		{newMigrateCommand, nil, "WALLET_DB_MIGRATE_URL"},
-	} {
-		command := tt.command()
-		command.SetArgs(tt.args)
-		command.SetOut(io.Discard)
-		command.SetErr(io.Discard)
-		require.ErrorContains(t, command.ExecuteContext(t.Context()), tt.want, command.Use)
+		{name: "serve", command: newServeCommand, wantErr: "WALLET_DB_URL"},
+		{name: "worker", command: newWorkerCommand, wantErr: "WALLET_DB_URL"},
+		{name: "seed", command: newSeedCommand, args: []string{"--customers", "1"}, wantErr: "WALLET_DB_URL"},
+		{name: "migrate", command: newMigrateCommand, wantErr: "WALLET_DB_MIGRATE_URL"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			command := tt.command()
+			command.SetArgs(tt.args)
+			command.SetOut(io.Discard)
+			command.SetErr(io.Discard)
+
+			err := command.ExecuteContext(t.Context())
+
+			require.ErrorContains(t, err, tt.wantErr)
+		})
 	}
 	t.Setenv("WALLET_ENV", "nowhere")
 	require.ErrorContains(t, newWorkerCommand().ExecuteContext(t.Context()), "WALLET_ENV")

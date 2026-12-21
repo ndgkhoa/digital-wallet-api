@@ -115,7 +115,7 @@ func TestSchema_PostingsRecordBalanceAfter(t *testing.T) {
 	require.Equal(t, []struct{ Balance, Version int64 }{{Balance: 100, Version: 1}, {Balance: 70, Version: 2}}, got)
 }
 
-func TestService_Verify_FindsTamperedBalance(t *testing.T) {
+func TestVerify_FindsTamperedBalance(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, 100)

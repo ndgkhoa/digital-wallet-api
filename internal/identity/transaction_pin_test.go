@@ -13,25 +13,36 @@ import (
 
 func TestSetPINCommand_Validate(t *testing.T) {
 	t.Parallel()
-	for pin, want := range map[string]error{
-		"482917": nil,
-		"112358": nil,
-		"12345":  identity.ErrInvalidPIN,
-		"12345a": identity.ErrInvalidPIN,
-		"１２３４５６": identity.ErrInvalidPIN,
-		"000000": identity.ErrPINTooSimple,
-		"123456": identity.ErrPINTooSimple,
-		"987654": identity.ErrPINTooSimple,
-	} {
-		require.ErrorIs(t, identity.SetPINCommand{PIN: pin}.Validate(), want, pin)
+	tests := []struct {
+		name    string
+		pin     string
+		wantErr error
+	}{
+		{name: "random digits", pin: "482917"},
+		{name: "repeats a digit but no pattern", pin: "112358"},
+		{name: "five digits", pin: "12345", wantErr: identity.ErrInvalidPIN},
+		{name: "a letter", pin: "12345a", wantErr: identity.ErrInvalidPIN},
+		{name: "full-width digits", pin: "１２３４５６", wantErr: identity.ErrInvalidPIN},
+		{name: "one repeated digit", pin: "000000", wantErr: identity.ErrPINTooSimple},
+		{name: "counting up", pin: "123456", wantErr: identity.ErrPINTooSimple},
+		{name: "counting down", pin: "987654", wantErr: identity.ErrPINTooSimple},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := identity.SetPINCommand{PIN: tt.pin}.Validate()
+
+			require.ErrorIs(t, err, tt.wantErr)
+		})
 	}
 }
 
-func (f fixture) actor(t *testing.T, phone string) identity.Actor {
-	t.Helper()
-	f.register(t, phone)
-	actor, err := f.tokens.Verify(f.login(t, phone).AccessToken.Value)
-	require.NoError(t, err)
+func (f fixture) actor(tb testing.TB, phone string) identity.Actor {
+	tb.Helper()
+	f.register(tb, phone)
+	actor, err := f.tokens.Verify(f.login(tb, phone).AccessToken.Value)
+	require.NoError(tb, err)
 	return actor
 }
 
@@ -104,7 +115,8 @@ func TestVerifyPIN_ParallelRightPINsNeverLock(t *testing.T) {
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
 	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
-	require.Error(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"))
+	var incorrect *identity.PINIncorrectError
+	require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"), &incorrect)
 
 	var wg sync.WaitGroup
 	for range 20 {

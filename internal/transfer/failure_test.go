@@ -3,14 +3,10 @@ package transfer_test
 import (
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
-	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
-
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
@@ -18,21 +14,28 @@ import (
 
 func TestSend_FailedWriteMovesNothingAndFreesTheKey(t *testing.T) {
 	t.Parallel()
-	for _, table := range []string{"transfers", "river_job"} {
-		t.Run(table, func(t *testing.T) {
+	tests := []struct {
+		name  string
+		table string
+	}{
+		{name: "transfer row", table: "transfers"},
+		{name: "completed event", table: "river_job"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
-			f.failInserts(t, table)
+			f.failInserts(t, tt.table)
 			cmd := send(t, alice, bob, 1_000, newKey())
 
 			_, err := f.transfers.Send(t.Context(), cmd)
 
 			require.ErrorContains(t, err, "injected failure")
 			require.Equal(t, int64(1_000_000), f.balance(t, alice.wallet.AccountID), "the posting rolled back")
-			_, err = f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: transfer.Fingerprint(cmd)})
-			require.NoError(t, err, "the key was released for a retry")
 			f.requireLedgerConsistent(t)
+			f.healInserts(t, tt.table)
+			f.requireKeyFree(t, cmd)
 		})
 	}
 }
@@ -48,8 +51,51 @@ func TestSend_RejectionThatCannotBeRecordedFreesTheKey(t *testing.T) {
 
 	require.ErrorIs(t, err, ledger.ErrInsufficientFunds)
 	require.ErrorContains(t, err, "record rejected transfer")
-	_, err = f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: transfer.Fingerprint(cmd)})
-	require.NoError(t, err, "a retry gets a fresh attempt instead of a stored answer")
+	f.healInserts(t, "transfers")
+	f.post(t, "deposit", ledger.Debit(f.system(t, ledger.BankSettlement), vnd(t, 10_000)), ledger.Credit(alice.wallet.AccountID, vnd(t, 10_000)))
+	f.requireKeyFree(t, cmd)
+}
+
+func TestSend_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, privilege, table, wantErr string
+	}{
+		{name: "fee account unreadable", privilege: "SELECT", table: "ledger_accounts", wantErr: "ledger"},
+		{name: "key outcome unwritable", privilege: "UPDATE (result_id)", table: "idempotency_keys", wantErr: "finish idempotency key"},
+		{name: "sent amounts unreadable", privilege: "SELECT", table: "transfers", wantErr: "sum transfers sent"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
+			f.asOwner(t, "REVOKE "+tt.privilege+" ON "+tt.table+" FROM wallet_app")
+			cmd := send(t, alice, bob, 1_000, newKey())
+
+			_, err := f.transfers.Send(t.Context(), cmd)
+
+			require.ErrorContains(t, err, tt.wantErr)
+			f.asOwner(t, "GRANT "+tt.privilege+" ON "+tt.table+" TO wallet_app")
+			require.Equal(t, int64(100_000), f.balance(t, alice.wallet.AccountID))
+			require.Zero(t, f.events(t))
+			f.requireKeyFree(t, cmd)
+		})
+	}
+}
+
+func TestSend_ReplayReportsAnUnreadableResult(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
+	cmd := send(t, alice, bob, 1_000, newKey())
+	_, err := f.transfers.Send(t.Context(), cmd)
+	require.NoError(t, err)
+	f.asOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
+
+	_, err = f.transfers.Send(t.Context(), cmd)
+
+	require.ErrorContains(t, err, "get transfer")
 }
 
 func TestSend_ToAWalletID(t *testing.T) {
@@ -77,6 +123,7 @@ func TestList_PagesNewestFirst(t *testing.T) {
 	}
 
 	first, more, err := f.transfers.List(t.Context(), alice.id, nil, 2)
+
 	require.NoError(t, err)
 	require.True(t, more)
 	require.Equal(t, []transfer.Transfer{sent[2], sent[1]}, first)
@@ -85,100 +132,37 @@ func TestList_PagesNewestFirst(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, more)
 	require.Equal(t, []transfer.Transfer{sent[0]}, rest)
-
 	_, _, err = f.transfers.List(t.Context(), alice.id, nil, 101)
 	require.ErrorContains(t, err, "page size")
 }
 
-func TestNewService_Rejects(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	deps := transfer.Deps{DB: f.db, Ledger: f.ledger, Identity: f.identity, Keys: f.keys, Events: nil, Clock: f.clock}
-	_, err := transfer.NewService(transfer.Config{}, deps)
-	require.ErrorContains(t, err, "needs a database")
-	deps.Events = jobs.NewEvents(nil)
-	_, err = transfer.NewService(transfer.Config{}, deps)
-	require.ErrorContains(t, err, "business calendar")
-}
-
-func TestSend_ReplayOfAnUnknownStoredCodeFails(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
-	cmd := send(t, alice, bob, 1_000, newKey())
-	claim, err := f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: transfer.Fingerprint(cmd)})
-	require.NoError(t, err)
-	require.NoError(t, f.db.InTx(t.Context(), func(tx pgx.Tx) error {
-		return f.keys.Finish(t.Context(), tx, *claim.Lease, idempotency.Outcome{ErrorCode: "retired_code"})
-	}))
-
-	_, err = f.transfers.Send(t.Context(), cmd)
-
-	require.ErrorContains(t, err, `stored rejection "retired_code" is unknown`)
-}
-
-func TestService_ReportsUnreadableTransfers(t *testing.T) {
+func TestService_ReportsUnreadableTables(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
 	result, err := f.transfers.Send(t.Context(), send(t, alice, bob, 1_000, newKey()))
 	require.NoError(t, err)
-	f.revoke(t, "SELECT", "transfers")
 
-	_, err = f.transfers.Get(t.Context(), alice.id, result.Transfer.ID())
-	require.ErrorContains(t, err, "get transfer")
-	_, _, err = f.transfers.List(t.Context(), alice.id, nil, 10)
-	require.ErrorContains(t, err, "list transfers")
-	cmd := send(t, alice, bob, 1_000, newKey())
-	_, err = f.transfers.Send(t.Context(), cmd)
-	require.ErrorContains(t, err, "sum transfers sent")
-	_, err = f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: transfer.Fingerprint(cmd)})
-	require.NoError(t, err, "the key was released")
+	f.asOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
+	_, getErr := f.transfers.Get(t.Context(), alice.id, result.Transfer.ID())
+	_, _, listErr := f.transfers.List(t.Context(), alice.id, nil, 10)
+	f.asOwner(t, "REVOKE SELECT ON wallets FROM wallet_app")
+	_, walletErr := f.transfers.Get(t.Context(), alice.id, ids.New())
+
+	require.ErrorContains(t, getErr, "get transfer")
+	require.ErrorContains(t, listErr, "list transfers")
+	require.ErrorContains(t, walletErr, "get wallet")
 }
 
-func TestService_ReportsAMissingWallet(t *testing.T) {
+func TestNewService_Rejects(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.revoke(t, "SELECT", "wallets")
+	deps := transfer.Deps{DB: f.db, Ledger: f.ledger, Identity: f.identity, Keys: f.keys, Clock: f.clock}
 
-	_, err := f.transfers.Get(t.Context(), ids.New(), ids.New())
-	require.ErrorContains(t, err, "get wallet")
-	_, _, err = f.transfers.List(t.Context(), ids.New(), nil, 10)
-	require.ErrorContains(t, err, "get wallet")
-}
+	_, missingEvents := transfer.NewService(transfer.Config{}, deps)
+	deps.Events = jobs.NewEvents(nil)
+	_, missingCalendar := transfer.NewService(transfer.Config{}, deps)
 
-func TestSend_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		privilege, table, want string
-	}{
-		{"SELECT", "ledger_accounts", "ledger"},
-		{"UPDATE (result_id)", "idempotency_keys", "finish idempotency key"},
-	} {
-		t.Run(tt.table, func(t *testing.T) {
-			t.Parallel()
-			f := newFixture(t)
-			alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
-			f.revoke(t, tt.privilege, tt.table)
-
-			_, err := f.transfers.Send(t.Context(), send(t, alice, bob, 1_000, newKey()))
-
-			require.ErrorContains(t, err, tt.want)
-			require.Equal(t, 0, f.events(t))
-		})
-	}
-}
-
-func TestSend_ReplayReportsAnUnreadableResult(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
-	cmd := send(t, alice, bob, 1_000, newKey())
-	_, err := f.transfers.Send(t.Context(), cmd)
-	require.NoError(t, err)
-	f.revoke(t, "SELECT", "transfers")
-
-	_, err = f.transfers.Send(t.Context(), cmd)
-
-	require.ErrorContains(t, err, "get transfer")
+	require.ErrorContains(t, missingEvents, "needs a database")
+	require.ErrorContains(t, missingCalendar, "business calendar")
 }

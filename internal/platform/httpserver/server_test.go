@@ -1,4 +1,4 @@
-package httpserver
+package httpserver_test
 
 import (
 	"context"
@@ -16,6 +16,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 )
 
 func TestMain(m *testing.M) {
@@ -35,7 +37,9 @@ func TestServe_FinishesRequestInFlightOnShutdown(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(t.Context())
 	served := make(chan error, 1)
-	go func() { served <- Serve(ctx, New(Config{}, handler), listener, 5*time.Second) }()
+	go func() {
+		served <- httpserver.Serve(ctx, httpserver.New(httpserver.Config{}, handler), listener, 5*time.Second)
+	}()
 
 	type result struct {
 		body string
@@ -72,7 +76,7 @@ func TestServe_ReturnsListenerErrors(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, listener.Close())
 
-	err = Serve(t.Context(), New(Config{}, http.NotFoundHandler()), listener, time.Second)
+	err = httpserver.Serve(t.Context(), httpserver.New(httpserver.Config{}, http.NotFoundHandler()), listener, time.Second)
 
 	require.ErrorIs(t, err, net.ErrClosed)
 }
@@ -82,19 +86,19 @@ func TestAdminHandler_Readiness(t *testing.T) {
 	errDown := errors.New("connection refused")
 	tests := []struct {
 		name       string
-		checks     []Check
+		checks     []httpserver.Check
 		wantStatus int
 		wantBody   string
 	}{
 		{
 			name:       "ready when every check passes",
-			checks:     []Check{{Name: "postgres", Run: func(context.Context) error { return nil }}},
+			checks:     []httpserver.Check{{Name: "postgres", Run: func(context.Context) error { return nil }}},
 			wantStatus: http.StatusOK,
 			wantBody:   `{"status":"ok"}`,
 		},
 		{
 			name: "unavailable lists the failed checks",
-			checks: []Check{
+			checks: []httpserver.Check{
 				{Name: "postgres", Run: func(context.Context) error { return errDown }},
 				{Name: "schema", Run: func(context.Context) error { return nil }},
 			},
@@ -107,7 +111,7 @@ func TestAdminHandler_Readiness(t *testing.T) {
 			t.Parallel()
 			handler := newAdmin(tt.checks)
 
-			response := serve(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil))
+			response := record(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil))
 
 			require.Equal(t, tt.wantStatus, response.Code)
 			require.JSONEq(t, tt.wantBody, response.Body.String())
@@ -118,13 +122,13 @@ func TestAdminHandler_Readiness(t *testing.T) {
 func TestAdminHandler_LogLevel(t *testing.T) {
 	t.Parallel()
 	level := new(slog.LevelVar)
-	handler := NewAdminHandler(AdminDeps{Logger: slog.New(slog.DiscardHandler), Level: level, Registry: prometheus.NewRegistry()})
+	handler := httpserver.NewAdminHandler(httpserver.AdminDeps{Logger: slog.New(slog.DiscardHandler), Level: level, Registry: prometheus.NewRegistry()})
 
-	response := serve(handler, httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/loglevel", strings.NewReader("debug")))
+	response := record(handler, httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/loglevel", strings.NewReader("debug")))
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Equal(t, slog.LevelDebug, level.Level())
 
-	response = serve(handler, httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/loglevel", strings.NewReader("loud")))
+	response = record(handler, httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/loglevel", strings.NewReader("loud")))
 	require.Equal(t, http.StatusBadRequest, response.Code)
 	require.Equal(t, slog.LevelDebug, level.Level())
 }
@@ -133,16 +137,22 @@ func TestAdminHandler_LivenessAndMetrics(t *testing.T) {
 	t.Parallel()
 	handler := newAdmin(nil)
 
-	require.Equal(t, http.StatusOK, serve(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/livez", nil)).Code)
-	metrics := serve(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	require.Equal(t, http.StatusOK, record(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/livez", nil)).Code)
+	metrics := record(handler, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	require.Equal(t, http.StatusOK, metrics.Code)
 }
 
-func newAdmin(checks []Check) http.Handler {
-	return NewAdminHandler(AdminDeps{
+func newAdmin(checks []httpserver.Check) http.Handler {
+	return httpserver.NewAdminHandler(httpserver.AdminDeps{
 		Logger:   slog.New(slog.DiscardHandler),
 		Level:    new(slog.LevelVar),
 		Registry: prometheus.NewRegistry(),
 		Checks:   checks,
 	})
+}
+
+func record(handler http.Handler, request *http.Request) *httptest.ResponseRecorder {
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
 }

@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"net/http"
@@ -14,26 +14,26 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
 
-func (a api) token(t *testing.T, role identity.Role) string {
-	t.Helper()
+func (a api) token(tb testing.TB, role identity.Role) string {
+	tb.Helper()
 	token, err := a.tokens.Issue(identity.Actor{UserID: ids.New(), SessionID: ids.New(), Role: role})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return token.Value
 }
 
-func (a api) earnFees(t *testing.T, amounts ...int64) (bank, revenue uuid.UUID) {
-	t.Helper()
-	bankAccount, err := a.ledger.SystemAccount(t.Context(), ledger.BankSettlement, money.VND)
-	require.NoError(t, err)
-	revenueAccount, err := a.ledger.SystemAccount(t.Context(), ledger.FeeRevenueAccounts()[0], money.VND)
-	require.NoError(t, err)
+func (a api) earnFees(tb testing.TB, amounts ...int64) (bank, revenue uuid.UUID) {
+	tb.Helper()
+	bankAccount, err := a.ledger.SystemAccount(tb.Context(), ledger.BankSettlement, money.VND)
+	require.NoError(tb, err)
+	revenueAccount, err := a.ledger.SystemAccount(tb.Context(), ledger.FeeRevenueAccounts()[0], money.VND)
+	require.NoError(tb, err)
 	for _, minor := range amounts {
 		amount, err := money.New(minor, money.VND)
-		require.NoError(t, err)
+		require.NoError(tb, err)
 		entry, err := ledger.NewEntry(ids.New(), "fee", ids.New().String(), ledger.Debit(bankAccount.ID(), amount), ledger.Credit(revenueAccount.ID(), amount))
-		require.NoError(t, err)
-		require.NoError(t, a.db.InTx(t.Context(), func(tx pgx.Tx) error {
-			_, err := a.ledger.Post(t.Context(), tx, entry)
+		require.NoError(tb, err)
+		require.NoError(tb, a.db.InTx(tb.Context(), func(tx pgx.Tx) error {
+			_, err := a.ledger.Post(tb.Context(), tx, entry)
 			return err
 		}))
 	}
