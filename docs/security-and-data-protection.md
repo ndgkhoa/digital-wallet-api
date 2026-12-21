@@ -71,7 +71,7 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 
 - Financial data is treated as sensitive personal data. Before a release, check this against the list in Decree 356/2025 and record the result in an ADR.
 - Consent at registration is stored with the policy version and time; there is no processing beyond the stated purposes.
-- A user can export their data (`GET /v1/me/export`) and close their account. Closing pseudonymises the profile; the ledger keeps the IDs only.
+- A user can export their data (`GET /v1/me/export`) and close their account. Closing needs the password and an empty wallet. It pseudonymises the profile, replaces the password and PIN hashes and revokes every session; the ledger keeps the IDs only. An access token issued before closing gets 401 on any call that reads the account.
 - Support staff see masked values. Revealing a full value needs a reason and writes an audit record.
 - Encryption keys come from the environment with a `kid`, so they can be rotated; old keys stay readable until rows are re-encrypted.
 - A breach of personal data follows the incident process in `docs/templates/incident-report.md`, including notifying the authority within the period the law sets.
