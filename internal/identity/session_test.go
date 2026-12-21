@@ -28,10 +28,10 @@ func tokenConfig(keys map[string]ed25519.PrivateKey, active string) identity.Tok
 	return identity.TokenConfig{Issuer: "wallet", Audience: "wallet-api", TTL: 15 * time.Minute, Keys: keys, ActiveKeyID: active}
 }
 
-func newTokens(t *testing.T, cfg identity.TokenConfig, clk *testkit.Clock) *identity.AccessTokens {
-	t.Helper()
+func newTokens(tb testing.TB, cfg identity.TokenConfig, clk *testkit.Clock) *identity.AccessTokens {
+	tb.Helper()
 	tokens, err := identity.NewAccessTokens(cfg, clk)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return tokens
 }
 
@@ -106,21 +106,30 @@ func TestAccessTokens_RejectsForgedTokens(t *testing.T) {
 	keep := func(jwt.MapClaims) {}
 	parts := strings.Split(valid.Value, ".")
 
-	for name, tt := range map[string]string{
-		"tampered payload": parts[0] + "." + strings.Repeat("e", len(parts[1])) + "." + parts[2],
-		"alg none":         sign(jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, "k1", keep),
-		"HMAC with public": sign(jwt.SigningMethodHS256, []byte(key.Public().(ed25519.PublicKey)), "k1", keep),
-		"other key":        sign(jwt.SigningMethodEdDSA, signingKey(t), "k1", keep),
-		"unknown kid":      sign(jwt.SigningMethodEdDSA, key, "k9", keep),
-		"wrong issuer":     sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["iss"] = "other" }),
-		"wrong audience":   sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["aud"] = "other" }),
-		"no expiry":        sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { delete(c, "exp") }),
-		"issued in future": sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["iat"] = tokenStart.Add(time.Hour).Unix() }),
-		"unknown role":     sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["role"] = "root" }),
-		"subject not UUID": sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["sub"] = "1" }),
-	} {
-		_, err := tokens.Verify(tt)
-		require.ErrorIs(t, err, identity.ErrInvalidToken, name)
+	tests := []struct {
+		name  string
+		token string
+	}{
+		{name: "tampered payload", token: parts[0] + "." + strings.Repeat("e", len(parts[1])) + "." + parts[2]},
+		{name: "alg none", token: sign(jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, "k1", keep)},
+		{name: "HMAC with public", token: sign(jwt.SigningMethodHS256, []byte(key.Public().(ed25519.PublicKey)), "k1", keep)},
+		{name: "other key", token: sign(jwt.SigningMethodEdDSA, signingKey(t), "k1", keep)},
+		{name: "unknown kid", token: sign(jwt.SigningMethodEdDSA, key, "k9", keep)},
+		{name: "wrong issuer", token: sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["iss"] = "other" })},
+		{name: "wrong audience", token: sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["aud"] = "other" })},
+		{name: "no expiry", token: sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { delete(c, "exp") })},
+		{name: "issued in future", token: sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["iat"] = tokenStart.Add(time.Hour).Unix() })},
+		{name: "unknown role", token: sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["role"] = "root" })},
+		{name: "subject not UUID", token: sign(jwt.SigningMethodEdDSA, key, "k1", func(c jwt.MapClaims) { c["sub"] = "1" })},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := tokens.Verify(tt.token)
+
+			require.ErrorIs(t, err, identity.ErrInvalidToken)
+		})
 	}
 }
 

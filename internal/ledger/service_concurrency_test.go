@@ -14,7 +14,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
 
-func TestService_Post_ConcurrentTransfersKeepTheBooks(t *testing.T) {
+func TestPost_ConcurrentTransfersKeepTheBooks(t *testing.T) {
 	t.Parallel()
 	const (
 		wallets   = 10

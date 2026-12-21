@@ -62,10 +62,10 @@ func TestLockAccounts_ReturnsEachOrFails(t *testing.T) {
 	}))
 }
 
-func mustBalance(t *testing.T, account *ledger.Account) int64 {
-	t.Helper()
+func mustBalance(tb testing.TB, account *ledger.Account) int64 {
+	tb.Helper()
 	balance, err := account.Balance()
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return balance.Minor()
 }
 

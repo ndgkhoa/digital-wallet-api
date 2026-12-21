@@ -173,24 +173,24 @@ func serve(handler http.Handler, request *http.Request) *httptest.ResponseRecord
 	return response
 }
 
-func requireProblem(t *testing.T, response *httptest.ResponseRecorder, want ErrorCode) Problem {
-	t.Helper()
-	require.Equal(t, want.Status, response.Code)
-	require.Equal(t, ProblemContentType, response.Header().Get("Content-Type"))
+func requireProblem(tb testing.TB, response *httptest.ResponseRecorder, want ErrorCode) Problem {
+	tb.Helper()
+	require.Equal(tb, want.Status, response.Code)
+	require.Equal(tb, ProblemContentType, response.Header().Get("Content-Type"))
 	var problem Problem
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &problem))
-	require.Equal(t, want.Code, problem.Code)
-	require.Equal(t, want.Status, problem.Status)
-	require.Equal(t, problemTypeBase+want.Code, problem.Type)
+	require.NoError(tb, json.Unmarshal(response.Body.Bytes(), &problem))
+	require.Equal(tb, want.Code, problem.Code)
+	require.Equal(tb, want.Status, problem.Status)
+	require.Equal(tb, problemTypeBase+want.Code, problem.Type)
 	return problem
 }
 
-func decodeLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
-	t.Helper()
+func decodeLines(tb testing.TB, logs *bytes.Buffer) []map[string]any {
+	tb.Helper()
 	var lines []map[string]any
 	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		var decoded map[string]any
-		require.NoError(t, json.Unmarshal([]byte(line), &decoded))
+		require.NoError(tb, json.Unmarshal([]byte(line), &decoded))
 		lines = append(lines, decoded)
 	}
 	return lines

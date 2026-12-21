@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"net/http"
@@ -31,15 +31,24 @@ func TestRateLimits_LoginIsLimitedPerPhoneNumber(t *testing.T) {
 func TestRateLimits_EveryResponseCarriesTheHeaders(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	for _, tt := range []call{
-		{method: http.MethodGet, path: "/v1/me"},
-		{method: http.MethodGet, path: "/v1/nothing-here"},
-		{method: http.MethodPost, path: "/v1/users", body: map[string]string{}},
-	} {
-		response := a.do(t, tt)
-		require.NotEmpty(t, response.Header().Get("RateLimit-Limit"), tt.path)
-		require.NotEmpty(t, response.Header().Get("RateLimit-Remaining"), tt.path)
-		require.NotEmpty(t, response.Header().Get("RateLimit-Reset"), tt.path)
+	tests := []struct {
+		name string
+		call call
+	}{
+		{name: "unauthenticated", call: call{method: http.MethodGet, path: "/v1/me"}},
+		{name: "unknown route", call: call{method: http.MethodGet, path: "/v1/nothing-here"}},
+		{name: "invalid body", call: call{method: http.MethodPost, path: "/v1/users", body: map[string]string{}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			response := a.do(t, tt.call)
+
+			require.NotEmpty(t, response.Header().Get("RateLimit-Limit"))
+			require.NotEmpty(t, response.Header().Get("RateLimit-Remaining"))
+			require.NotEmpty(t, response.Header().Get("RateLimit-Reset"))
+		})
 	}
 }
 

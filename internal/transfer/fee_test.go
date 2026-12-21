@@ -11,35 +11,58 @@ import (
 func TestFeePolicy_Fee(t *testing.T) {
 	t.Parallel()
 	percentage := transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000}
-	for _, tt := range []struct {
+	tests := []struct {
 		name   string
 		policy transfer.FeePolicy
 		amount int64
 		want   int64
 	}{
-		{"free", transfer.FlatFee{}, 50_000, 0},
-		{"flat", transfer.FlatFee{Minor: 1_100}, 50_000, 1_100},
-		{"percentage", percentage, 333_333, 1_667},
-		{"minimum", percentage, 10_000, 1_000},
-		{"maximum", percentage, 50_000_000, 10_000},
-		{"no maximum", transfer.PercentageFee{BasisPoints: 50, Min: 1_000}, 50_000_000, 250_000},
-	} {
-		fee, err := tt.policy.Fee(vnd(t, tt.amount))
-		require.NoError(t, err, tt.name)
-		require.Equal(t, tt.want, fee.Minor(), tt.name)
+		{name: "free", policy: transfer.FlatFee{}, amount: 50_000, want: 0},
+		{name: "flat", policy: transfer.FlatFee{Minor: 1_100}, amount: 50_000, want: 1_100},
+		{name: "percentage", policy: percentage, amount: 333_333, want: 1_667},
+		{name: "minimum", policy: percentage, amount: 10_000, want: 1_000},
+		{name: "maximum", policy: percentage, amount: 50_000_000, want: 10_000},
+		{name: "no maximum", policy: transfer.PercentageFee{BasisPoints: 50, Min: 1_000}, amount: 50_000_000, want: 250_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := tt.policy.Fee(vnd(t, tt.amount))
+
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got.Minor())
+		})
 	}
 }
 
 func TestNewFeePolicy(t *testing.T) {
 	t.Parallel()
-	policy, err := transfer.NewFeePolicy(0, 50, 1_000, 10_000)
-	require.NoError(t, err)
-	require.Equal(t, transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000}, policy)
-	policy, err = transfer.NewFeePolicy(0, 0, 0, 0)
-	require.NoError(t, err)
-	require.Equal(t, transfer.FlatFee{}, policy)
-	for _, bad := range [][4]int64{{-1, 0, 0, 0}, {1, 1, 0, 0}, {0, 10_001, 0, 0}, {0, 1, 10, 5}} {
-		_, err := transfer.NewFeePolicy(bad[0], bad[1], bad[2], bad[3])
-		require.Error(t, err, "%v", bad)
+	tests := []struct {
+		name                    string
+		flat, bps, minimum, max int64
+		want                    transfer.FeePolicy
+		wantErr                 string
+	}{
+		{name: "percentage", bps: 50, minimum: 1_000, max: 10_000, want: transfer.PercentageFee{BasisPoints: 50, Min: 1_000, Max: 10_000}},
+		{name: "free when nothing is set", want: transfer.FlatFee{}},
+		{name: "negative value", flat: -1, wantErr: "must not be negative"},
+		{name: "flat and percentage", flat: 1, bps: 1, wantErr: "flat or a percentage"},
+		{name: "more than everything", bps: 10_001, wantErr: "more than 100%"},
+		{name: "minimum above maximum", bps: 1, minimum: 10, max: 5, wantErr: "minimum is above its maximum"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := transfer.NewFeePolicy(tt.flat, tt.bps, tt.minimum, tt.max)
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
 	}
 }

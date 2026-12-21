@@ -27,7 +27,7 @@ type PINHasher struct {
 	kdf      *PasswordHasher
 }
 
-func NewPINHasher(keys map[string][]byte, activeID string) (*PINHasher, error) {
+func NewPINHasher(keys map[string][]byte, activeID string, params Argon2Params) (*PINHasher, error) {
 	if _, ok := keys[activeID]; !ok {
 		return nil, fmt.Errorf("PIN keys must contain the active key %q", activeID)
 	}
@@ -36,7 +36,7 @@ func NewPINHasher(keys map[string][]byte, activeID string) (*PINHasher, error) {
 			return nil, fmt.Errorf("PIN key %q must be %d bytes with no $ in its ID", id, pinKeySize)
 		}
 	}
-	kdf, err := NewPasswordHasher(PINParams, runtime.GOMAXPROCS(0))
+	kdf, err := NewPasswordHasher(params, runtime.GOMAXPROCS(0))
 	if err != nil {
 		return nil, err
 	}

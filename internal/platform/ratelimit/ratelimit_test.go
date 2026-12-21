@@ -16,17 +16,17 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-func newLimiter(t *testing.T, url string) (*ratelimit.Limiter, *prometheus.Registry) {
-	t.Helper()
+func newLimiter(tb testing.TB, url string) (*ratelimit.Limiter, *prometheus.Registry) {
+	tb.Helper()
 	registry := prometheus.NewRegistry()
 	var client *goredis.Client
 	if url == "" {
-		client = testkit.Redis(t)
+		client = testkit.Redis(tb)
 	} else {
-		client = testkit.RedisAt(t, url)
+		client = testkit.RedisAt(tb, url)
 	}
 	limiter, err := ratelimit.New(client, registry, ids.New().String()+":")
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	return limiter, registry
 }
 

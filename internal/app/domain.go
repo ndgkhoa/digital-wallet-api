@@ -75,7 +75,7 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
-	pinHasher, err := identity.NewPINHasher(pinKeys, cfg.Auth.PINActiveKeyID)
+	pinHasher, err := identity.NewPINHasher(pinKeys, cfg.Auth.PINActiveKeyID, identity.PINParams)
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}

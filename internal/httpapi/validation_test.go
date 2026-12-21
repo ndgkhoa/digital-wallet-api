@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"encoding/json"
@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 )
 
@@ -133,12 +134,12 @@ func TestValidateRequests(t *testing.T) {
 	}
 }
 
-func contractRouter(t *testing.T) *gin.Engine {
-	t.Helper()
+func contractRouter(tb testing.TB) *gin.Engine {
+	tb.Helper()
 	spec, err := openapi3.NewLoader().LoadFromData([]byte(contractUnderTest))
-	require.NoError(t, err)
-	validate, err := ValidateRequests(spec, openapi3filter.NoopAuthenticationFunc)
-	require.NoError(t, err)
+	require.NoError(tb, err)
+	validate, err := httpapi.ValidateRequests(spec, openapi3filter.NoopAuthenticationFunc)
+	require.NoError(tb, err)
 	router := gin.New()
 	router.Use(validate)
 	router.POST("/v1/things/:id", func(c *gin.Context) { c.Status(http.StatusNoContent) })

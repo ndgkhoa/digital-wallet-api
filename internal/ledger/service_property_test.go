@@ -11,7 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
 
-func TestService_Post_Invariants(t *testing.T) {
+func TestPost_Invariants(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	fees := f.system(t, ledger.FeeRevenueAccounts()[0])

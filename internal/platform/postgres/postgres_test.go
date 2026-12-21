@@ -150,10 +150,10 @@ func TestApplicationRole_CannotChangeSchema(t *testing.T) {
 	require.Equal(t, "42501", pgErr.Code)
 }
 
-func schemaCheck(t *testing.T, database testkit.Database) *postgres.SchemaCheck {
-	t.Helper()
-	check, err := postgres.NewSchemaCheck(database.Connect(t), migrations.FS)
-	require.NoError(t, err)
+func schemaCheck(tb testing.TB, database testkit.Database) *postgres.SchemaCheck {
+	tb.Helper()
+	check, err := postgres.NewSchemaCheck(database.Connect(tb), migrations.FS)
+	require.NoError(tb, err)
 	return check
 }
 

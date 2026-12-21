@@ -40,17 +40,26 @@ func TestFindWallet_Rejects(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
-	for _, ref := range []identity.WalletRef{
-		{PhoneNumber: "0987654321"},
-		{ID: ids.New()},
-	} {
-		_, err := f.identity.FindWallet(t.Context(), ref)
-		require.ErrorIs(t, err, identity.ErrWalletNotFound, "%+v", ref)
+	tests := []struct {
+		name string
+		ref  identity.WalletRef
+	}{
+		{name: "unknown phone number", ref: identity.WalletRef{PhoneNumber: "0987654321"}},
+		{name: "unknown wallet ID", ref: identity.WalletRef{ID: ids.New()}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := f.identity.FindWallet(t.Context(), tt.ref)
+
+			require.ErrorIs(t, err, identity.ErrWalletNotFound)
+		})
 	}
 	_, err := f.identity.FindWallet(t.Context(), identity.WalletRef{PhoneNumber: "12"})
 	require.ErrorIs(t, err, identity.ErrInvalidPhoneNumber)
 	_, err = f.identity.FindWallet(t.Context(), identity.WalletRef{})
-	require.Error(t, err)
+	require.ErrorContains(t, err, "by phone number or by ID")
 
 	profile, err := f.identity.Profile(t.Context(), actor)
 	require.NoError(t, err)

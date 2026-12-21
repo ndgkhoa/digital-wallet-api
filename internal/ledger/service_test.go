@@ -17,10 +17,15 @@ func TestService_SystemAccountsExist(t *testing.T) {
 		ledger.BankSettlement, ledger.DepositsInFlight, ledger.WithdrawalsInFlight, ledger.Holds, ledger.Suspense,
 	}, ledger.FeeRevenueAccounts()...)
 	for _, code := range codes {
-		account, err := f.ledger.SystemAccount(t.Context(), code, money.VND)
-		require.NoError(t, err, code)
-		require.Equal(t, code, account.Code())
-		require.True(t, account.AllowsNegative())
+		t.Run(string(code), func(t *testing.T) {
+			t.Parallel()
+
+			account, err := f.ledger.SystemAccount(t.Context(), code, money.VND)
+
+			require.NoError(t, err)
+			require.Equal(t, code, account.Code())
+			require.True(t, account.AllowsNegative())
+		})
 	}
 }
 
@@ -43,7 +48,7 @@ func TestService_Post(t *testing.T) {
 	f.requireConsistent(t)
 }
 
-func TestService_Post_InsufficientFundsChangesNothing(t *testing.T) {
+func TestPost_InsufficientFundsChangesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	sender, receiver := f.wallet(t, 100), f.wallet(t, 0)
@@ -64,7 +69,7 @@ func TestService_Post_InsufficientFundsChangesNothing(t *testing.T) {
 	f.requireConsistent(t)
 }
 
-func TestService_Post_SameReferenceTwice(t *testing.T) {
+func TestPost_SameReferenceTwice(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	sender, receiver := f.wallet(t, 1_000), f.wallet(t, 0)
@@ -83,7 +88,7 @@ func TestService_Post_SameReferenceTwice(t *testing.T) {
 	require.Equal(t, int64(900), f.balance(t, sender))
 }
 
-func TestService_Post_UnknownAccount(t *testing.T) {
+func TestPost_UnknownAccount(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	entry, err := ledger.NewEntry(ids.New(), "transfer", "transfer-1",
@@ -95,7 +100,7 @@ func TestService_Post_UnknownAccount(t *testing.T) {
 	require.ErrorIs(t, err, ledger.ErrAccountNotFound)
 }
 
-func TestService_Post_RequiresNewEntry(t *testing.T) {
+func TestPost_RequiresNewEntry(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
@@ -104,7 +109,7 @@ func TestService_Post_RequiresNewEntry(t *testing.T) {
 	require.ErrorIs(t, err, ledger.ErrInvalidEntry)
 }
 
-func TestService_OpenAccount_RejectsUnknownType(t *testing.T) {
+func TestOpenAccount_RejectsUnknownType(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
