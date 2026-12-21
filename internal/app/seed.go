@@ -25,6 +25,12 @@ const (
 	SeedPIN      = "147258"
 )
 
+const (
+	loadCustomerBalance = 1_000_000
+	maxLoadCustomers    = 10_000
+	seedWorkers         = 4
+)
+
 var seedUsers = []struct {
 	phone   string
 	name    string
@@ -43,12 +49,6 @@ var seedUsers = []struct {
 type SeedOptions struct {
 	Customers int
 }
-
-const (
-	loadCustomerBalance = 1_000_000
-	maxLoadCustomers    = 10_000
-	seedWorkers         = 4
-)
 
 // Seed creates sample users once; running it again changes nothing.
 func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err error) {

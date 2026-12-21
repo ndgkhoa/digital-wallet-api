@@ -20,6 +20,8 @@ import (
 
 const serviceName = "digital-wallet-api"
 
+var _ gen.StrictServerInterface = (*Server)(nil)
+
 type RouterConfig struct {
 	TrustedProxies []string
 	RequestTimeout time.Duration
@@ -41,8 +43,6 @@ type Server struct {
 	ledger    *ledger.Service
 	transfers *transfer.Service
 }
-
-var _ gen.StrictServerInterface = (*Server)(nil)
 
 func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil || deps.AccessTokens == nil || deps.Limiter == nil {

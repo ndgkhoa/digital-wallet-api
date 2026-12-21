@@ -74,28 +74,6 @@ func (s *Server) SetTransactionPin(ctx context.Context, request gen.SetTransacti
 	return gen.SetTransactionPin204Response{}, nil
 }
 
-func toProfile(p identity.Profile) gen.Profile {
-	return gen.Profile{
-		Id:          p.UserID,
-		PhoneNumber: p.PhoneNumber.String(),
-		FullName:    p.FullName,
-		Role:        gen.ProfileRole(p.Role),
-		Status:      gen.ProfileStatus(p.Status),
-		WalletId:    p.WalletID,
-		CreatedAt:   p.CreatedAt,
-	}
-}
-
-func toSession(session identity.Session) gen.Session {
-	return gen.Session{
-		AccessToken:           session.AccessToken.Value,
-		TokenType:             gen.Bearer,
-		ExpiresIn:             int32(session.AccessToken.ExpiresIn / time.Second),
-		RefreshToken:          session.RefreshToken,
-		RefreshTokenExpiresAt: session.ExpiresAt,
-	}
-}
-
 func (s *Server) ExportPersonalData(ctx context.Context, _ gen.ExportPersonalDataRequestObject) (gen.ExportPersonalDataResponseObject, error) {
 	actor, err := actorFrom(ctx)
 	if err != nil {
@@ -135,4 +113,26 @@ func (s *Server) CloseAccount(ctx context.Context, request gen.CloseAccountReque
 		return nil, err
 	}
 	return gen.CloseAccount204Response{}, nil
+}
+
+func toProfile(p identity.Profile) gen.Profile {
+	return gen.Profile{
+		Id:          p.UserID,
+		PhoneNumber: p.PhoneNumber.String(),
+		FullName:    p.FullName,
+		Role:        gen.ProfileRole(p.Role),
+		Status:      gen.ProfileStatus(p.Status),
+		WalletId:    p.WalletID,
+		CreatedAt:   p.CreatedAt,
+	}
+}
+
+func toSession(session identity.Session) gen.Session {
+	return gen.Session{
+		AccessToken:           session.AccessToken.Value,
+		TokenType:             gen.Bearer,
+		ExpiresIn:             int32(session.AccessToken.ExpiresIn / time.Second),
+		RefreshToken:          session.RefreshToken,
+		RefreshTokenExpiresAt: session.ExpiresAt,
+	}
 }

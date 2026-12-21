@@ -8,8 +8,6 @@ import (
 	"strconv"
 )
 
-type Currency string
-
 const VND Currency = "VND"
 
 var (
@@ -19,16 +17,11 @@ var (
 	ErrInvalidAmount       = errors.New("invalid amount")
 )
 
+type Currency string
+
 type Amount struct {
 	minor    int64
 	currency Currency
-}
-
-func ParseCurrency(code string) (Currency, error) {
-	if Currency(code) != VND {
-		return "", fmt.Errorf("%w: %q", ErrUnsupportedCurrency, code)
-	}
-	return VND, nil
 }
 
 func New(minor int64, currency Currency) (Amount, error) {
@@ -36,6 +29,13 @@ func New(minor int64, currency Currency) (Amount, error) {
 		return Amount{}, err
 	}
 	return Amount{minor: minor, currency: currency}, nil
+}
+
+func ParseCurrency(code string) (Currency, error) {
+	if Currency(code) != VND {
+		return "", fmt.Errorf("%w: %q", ErrUnsupportedCurrency, code)
+	}
+	return VND, nil
 }
 
 func Zero(currency Currency) (Amount, error) {

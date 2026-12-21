@@ -34,6 +34,16 @@ func (db *DB) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return err
 }
 
+// InSnapshot runs fn in a read-only, consistent snapshot.
+func (db *DB) InSnapshot(ctx context.Context, fn func(pgx.Tx) error) error {
+	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return fn(tx)
+}
+
 func (db *DB) runTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	tx, err := db.pool.Begin(ctx)
 	if err != nil {
@@ -70,14 +80,4 @@ func wait(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
-}
-
-// InSnapshot runs fn in a read-only, consistent snapshot.
-func (db *DB) InSnapshot(ctx context.Context, fn func(pgx.Tx) error) error {
-	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return fmt.Errorf("begin snapshot: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	return fn(tx)
 }

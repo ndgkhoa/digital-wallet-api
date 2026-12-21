@@ -10,15 +10,15 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
-var ErrWalletNotFound = errors.New("wallet not found")
-
-type WalletStatus string
-
 const (
 	WalletActive WalletStatus = "active"
 	WalletFrozen WalletStatus = "frozen"
 	WalletClosed WalletStatus = "closed"
 )
+
+var ErrWalletNotFound = errors.New("wallet not found")
+
+type WalletStatus string
 
 // Wallet ties a user to the ledger account that holds their money.
 type Wallet struct {

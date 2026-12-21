@@ -24,15 +24,9 @@ type TransferCompletedArgs struct {
 	CreatedAt         time.Time `json:"created_at"`
 }
 
-func (TransferCompletedArgs) Kind() string { return "transfer.completed" }
-
 // TransferCompletedWorker is where subscribers plug in, starting with webhooks.
 type TransferCompletedWorker struct {
 	river.WorkerDefaults[TransferCompletedArgs]
-}
-
-func (w *TransferCompletedWorker) Work(context.Context, *river.Job[TransferCompletedArgs]) error {
-	return nil
 }
 
 // Events implements transfer.Events with River.
@@ -42,6 +36,12 @@ type Events struct {
 
 func NewEvents(client *river.Client[pgx.Tx]) *Events {
 	return &Events{client: client}
+}
+
+func (TransferCompletedArgs) Kind() string { return "transfer.completed" }
+
+func (w *TransferCompletedWorker) Work(context.Context, *river.Job[TransferCompletedArgs]) error {
+	return nil
 }
 
 func (e *Events) TransferCompleted(ctx context.Context, tx pgx.Tx, event transfer.CompletedEvent) error {

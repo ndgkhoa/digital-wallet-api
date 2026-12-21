@@ -14,13 +14,6 @@ const (
 	problemCodeKey     = "problem_code"
 )
 
-// ErrorCode is one row of docs/error-codes.md.
-type ErrorCode struct {
-	Status int
-	Code   string
-	Title  string
-}
-
 var (
 	CodeValidationFailed     = ErrorCode{http.StatusBadRequest, "validation_failed", "Validation failed"}
 	CodeUnauthenticated      = ErrorCode{http.StatusUnauthorized, "unauthenticated", "Unauthenticated"}
@@ -32,6 +25,13 @@ var (
 	CodeServiceUnavailable   = ErrorCode{http.StatusServiceUnavailable, "service_unavailable", "Service unavailable"}
 	CodeInternalError        = ErrorCode{http.StatusInternalServerError, "internal_error", "Internal error"}
 )
+
+// ErrorCode is one row of docs/error-codes.md.
+type ErrorCode struct {
+	Status int
+	Code   string
+	Title  string
+}
 
 // Problem is an RFC 9457 problem details body.
 type Problem struct {

@@ -31,6 +31,14 @@ const (
 	appRole          = "wallet_app"
 )
 
+var rolePassword = ids.New().String()
+
+var cluster struct {
+	once     sync.Once
+	adminURL *url.URL
+	err      error
+}
+
 type Database struct {
 	Name     string
 	OwnerURL string
@@ -61,14 +69,6 @@ func Postgres(tb testing.TB) Database {
 func EmptyPostgres(tb testing.TB) Database {
 	tb.Helper()
 	return cloneDatabase(tb, emptyTemplate)
-}
-
-var rolePassword = ids.New().String()
-
-var cluster struct {
-	once     sync.Once
-	adminURL *url.URL
-	err      error
 }
 
 func cloneDatabase(tb testing.TB, template string) Database {

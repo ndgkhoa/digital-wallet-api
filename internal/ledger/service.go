@@ -29,15 +29,15 @@ type VerifyReport struct {
 	UnbalancedEntries  []uuid.UUID
 }
 
-func (r VerifyReport) OK() bool {
-	return len(r.MismatchedAccounts) == 0 && len(r.UnbalancedEntries) == 0
-}
-
 func NewService(deps Deps) (*Service, error) {
 	if deps.DB == nil {
 		return nil, errors.New("ledger service needs a database")
 	}
 	return &Service{db: deps.DB, repo: NewRepository(deps.DB.Pool())}, nil
+}
+
+func (r VerifyReport) OK() bool {
+	return len(r.MismatchedAccounts) == 0 && len(r.UnbalancedEntries) == 0
 }
 
 func (s *Service) OpenAccount(ctx context.Context, tx pgx.Tx, cmd OpenAccountCommand) (*Account, error) {

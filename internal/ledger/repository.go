@@ -137,33 +137,6 @@ func (r *Repository) UnbalancedEntries(ctx context.Context) ([]uuid.UUID, error)
 	return ids, nil
 }
 
-func toAccount(row store.LedgerAccount) (*Account, error) {
-	currency, err := money.ParseCurrency(row.Currency)
-	if err != nil {
-		return nil, fmt.Errorf("ledger account %s: %w", row.ID, err)
-	}
-	debits, err := money.New(row.Debits, currency)
-	if err != nil {
-		return nil, err
-	}
-	credits, err := money.New(row.Credits, currency)
-	if err != nil {
-		return nil, err
-	}
-	account := &Account{
-		id:            row.ID,
-		accountType:   AccountType(row.Type),
-		allowNegative: row.AllowNegative,
-		debits:        debits,
-		credits:       credits,
-		version:       row.Version,
-	}
-	if row.Code != nil {
-		account.code = SystemAccount(*row.Code)
-	}
-	return account, nil
-}
-
 func (r *Repository) Postings(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]PostingLine, error) {
 	rows, err := r.q.ListPostings(ctx, store.ListPostingsParams{AccountID: accountID, BeforeID: before, RowLimit: int32(limit)})
 	if err != nil {
@@ -194,4 +167,31 @@ func (r *Repository) Postings(ctx context.Context, accountID uuid.UUID, before *
 		}
 	}
 	return lines, nil
+}
+
+func toAccount(row store.LedgerAccount) (*Account, error) {
+	currency, err := money.ParseCurrency(row.Currency)
+	if err != nil {
+		return nil, fmt.Errorf("ledger account %s: %w", row.ID, err)
+	}
+	debits, err := money.New(row.Debits, currency)
+	if err != nil {
+		return nil, err
+	}
+	credits, err := money.New(row.Credits, currency)
+	if err != nil {
+		return nil, err
+	}
+	account := &Account{
+		id:            row.ID,
+		accountType:   AccountType(row.Type),
+		allowNegative: row.AllowNegative,
+		debits:        debits,
+		credits:       credits,
+		version:       row.Version,
+	}
+	if row.Code != nil {
+		account.code = SystemAccount(*row.Code)
+	}
+	return account, nil
 }

@@ -26,6 +26,34 @@ const (
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
+// knownMethods bounds the label; others count as _OTHER, as OpenTelemetry does.
+var knownMethods = map[string]bool{
+	http.MethodGet: true, http.MethodHead: true, http.MethodPost: true, http.MethodPut: true, http.MethodPatch: true,
+	http.MethodDelete: true, http.MethodConnect: true, http.MethodOptions: true, http.MethodTrace: true,
+}
+
+type Metrics struct {
+	requests *prometheus.CounterVec
+	duration *prometheus.HistogramVec
+}
+
+func NewMetrics(registerer prometheus.Registerer) *Metrics {
+	labels := []string{"method", "route", "status"}
+	m := &Metrics{
+		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wallet_http_requests_total",
+			Help: "HTTP requests answered, by route and status.",
+		}, labels),
+		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "wallet_http_request_duration_seconds",
+			Help:    "Time to answer HTTP requests, by route and status.",
+			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
+		}, labels),
+	}
+	registerer.MustRegister(m.requests, m.duration)
+	return m
+}
+
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.GetHeader(RequestIDHeader)
@@ -118,34 +146,6 @@ func RequestLog(logger *slog.Logger, metrics *Metrics) gin.HandlerFunc {
 		}
 		logger.LogAttrs(c.Request.Context(), level, "http request", attrs...)
 	}
-}
-
-type Metrics struct {
-	requests *prometheus.CounterVec
-	duration *prometheus.HistogramVec
-}
-
-func NewMetrics(registerer prometheus.Registerer) *Metrics {
-	labels := []string{"method", "route", "status"}
-	m := &Metrics{
-		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "wallet_http_requests_total",
-			Help: "HTTP requests answered, by route and status.",
-		}, labels),
-		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "wallet_http_request_duration_seconds",
-			Help:    "Time to answer HTTP requests, by route and status.",
-			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
-		}, labels),
-	}
-	registerer.MustRegister(m.requests, m.duration)
-	return m
-}
-
-// knownMethods bounds the label; others count as _OTHER, as OpenTelemetry does.
-var knownMethods = map[string]bool{
-	http.MethodGet: true, http.MethodHead: true, http.MethodPost: true, http.MethodPut: true, http.MethodPatch: true,
-	http.MethodDelete: true, http.MethodConnect: true, http.MethodOptions: true, http.MethodTrace: true,
 }
 
 func (m *Metrics) observe(method, route string, status int, elapsed time.Duration) {

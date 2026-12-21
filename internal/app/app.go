@@ -27,16 +27,9 @@ type Info struct {
 	Stdout  io.Writer
 }
 
-func newLogger(cfg Config, info Info) (*slog.Logger, *slog.LevelVar) {
-	level := new(slog.LevelVar)
-	level.Set(cfg.LogLevel)
-	logger := telemetry.NewLogger(info.Stdout, telemetry.LoggerConfig{
-		Level:   level,
-		Service: serviceName,
-		Version: info.Version,
-		Env:     cfg.Env,
-	})
-	return logger, level
+type server struct {
+	addr    string
+	handler http.Handler
 }
 
 func Migrate(ctx context.Context, cfg Config, info Info) error {
@@ -129,9 +122,16 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	})
 }
 
-type server struct {
-	addr    string
-	handler http.Handler
+func newLogger(cfg Config, info Info) (*slog.Logger, *slog.LevelVar) {
+	level := new(slog.LevelVar)
+	level.Set(cfg.LogLevel)
+	logger := telemetry.NewLogger(info.Stdout, telemetry.LoggerConfig{
+		Level:   level,
+		Service: serviceName,
+		Version: info.Version,
+		Env:     cfg.Env,
+	})
+	return logger, level
 }
 
 // serveAll binds every address first, so a taken port fails start-up at once.

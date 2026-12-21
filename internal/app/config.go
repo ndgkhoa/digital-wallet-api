@@ -83,6 +83,28 @@ type AuthConfig struct {
 	PINActiveKeyID string            `env:"PIN_ACTIVE_KEY_ID"`
 }
 
+// MoneyConfig holds the amounts, fees and limits of business-rules.md, in whole đồng.
+type MoneyConfig struct {
+	MaxAmount        int64         `env:"MAX_AMOUNT" envDefault:"1000000000000"`
+	IdempotencyLease time.Duration `env:"IDEMPOTENCY_LEASE" envDefault:"30s"`
+	TransferFee      FeeConfig     `envPrefix:"TRANSFER_FEE_"`
+	Limits           LimitsConfig  `envPrefix:"LIMIT_"`
+}
+
+type FeeConfig struct {
+	Flat        int64 `env:"FLAT" envDefault:"0"`
+	BasisPoints int64 `env:"BPS" envDefault:"0"`
+	Min         int64 `env:"MIN" envDefault:"0"`
+	Max         int64 `env:"MAX" envDefault:"0"`
+}
+
+// LimitsConfig defaults to 100,000,000 VND a month, the State Bank cap for e-wallets.
+type LimitsConfig struct {
+	PerTransfer int64 `env:"PER_TRANSFER" envDefault:"20000000"`
+	Daily       int64 `env:"DAILY" envDefault:"50000000"`
+	Monthly     int64 `env:"MONTHLY" envDefault:"100000000"`
+}
+
 func LoadConfig() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -211,28 +233,6 @@ func rejectLocalKeys(signing map[string]ed25519.PrivateKey, pin map[string][]byt
 		}
 	}
 	return errs
-}
-
-// MoneyConfig holds the amounts, fees and limits of business-rules.md, in whole đồng.
-type MoneyConfig struct {
-	MaxAmount        int64         `env:"MAX_AMOUNT" envDefault:"1000000000000"`
-	IdempotencyLease time.Duration `env:"IDEMPOTENCY_LEASE" envDefault:"30s"`
-	TransferFee      FeeConfig     `envPrefix:"TRANSFER_FEE_"`
-	Limits           LimitsConfig  `envPrefix:"LIMIT_"`
-}
-
-type FeeConfig struct {
-	Flat        int64 `env:"FLAT" envDefault:"0"`
-	BasisPoints int64 `env:"BPS" envDefault:"0"`
-	Min         int64 `env:"MIN" envDefault:"0"`
-	Max         int64 `env:"MAX" envDefault:"0"`
-}
-
-// LimitsConfig defaults to 100,000,000 VND a month, the State Bank cap for e-wallets.
-type LimitsConfig struct {
-	PerTransfer int64 `env:"PER_TRANSFER" envDefault:"20000000"`
-	Daily       int64 `env:"DAILY" envDefault:"50000000"`
-	Monthly     int64 `env:"MONTHLY" envDefault:"100000000"`
 }
 
 func (m MoneyConfig) fees() (transfer.FeePolicy, error) {

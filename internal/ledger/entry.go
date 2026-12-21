@@ -21,26 +21,6 @@ type Posting struct {
 	debit     bool
 }
 
-func Debit(account uuid.UUID, amount money.Amount) Posting {
-	return Posting{accountID: account, amount: amount, debit: true}
-}
-
-func Credit(account uuid.UUID, amount money.Amount) Posting {
-	return Posting{accountID: account, amount: amount}
-}
-
-func (p Posting) AccountID() uuid.UUID { return p.accountID }
-func (p Posting) Amount() money.Amount { return p.amount }
-func (p Posting) IsDebit() bool        { return p.debit }
-
-// Signed is positive for a debit, as stored in postings.amount.
-func (p Posting) Signed() int64 {
-	if p.debit {
-		return p.amount.Minor()
-	}
-	return -p.amount.Minor()
-}
-
 type Entry struct {
 	id        uuid.UUID
 	kind      string
@@ -63,6 +43,26 @@ func NewEntry(id uuid.UUID, kind, reference string, postings ...Posting) (Entry,
 		return Entry{}, err
 	}
 	return Entry{id: id, kind: kind, reference: reference, postings: slices.Clone(postings)}, nil
+}
+
+func Debit(account uuid.UUID, amount money.Amount) Posting {
+	return Posting{accountID: account, amount: amount, debit: true}
+}
+
+func Credit(account uuid.UUID, amount money.Amount) Posting {
+	return Posting{accountID: account, amount: amount}
+}
+
+func (p Posting) AccountID() uuid.UUID { return p.accountID }
+func (p Posting) Amount() money.Amount { return p.amount }
+func (p Posting) IsDebit() bool        { return p.debit }
+
+// Signed is positive for a debit, as stored in postings.amount.
+func (p Posting) Signed() int64 {
+	if p.debit {
+		return p.amount.Minor()
+	}
+	return -p.amount.Minor()
 }
 
 func (e Entry) ID() uuid.UUID        { return e.id }

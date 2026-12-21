@@ -56,10 +56,6 @@ type newUser struct {
 	consentedAt          time.Time
 }
 
-func newRepository(db store.DBTX) *repository {
-	return &repository{q: store.New(db)}
-}
-
 func (r *repository) WithTx(tx pgx.Tx) *repository {
 	return &repository{q: r.q.WithTx(tx)}
 }
@@ -310,6 +306,10 @@ func (r *repository) WalletStatuses(ctx context.Context, ids []uuid.UUID) (map[u
 		statuses[row.ID] = WalletStatus(row.Status)
 	}
 	return statuses, nil
+}
+
+func newRepository(db store.DBTX) *repository {
+	return &repository{q: store.New(db)}
 }
 
 func toWallet(row store.Wallet, err error) (Wallet, error) {
