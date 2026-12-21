@@ -29,6 +29,7 @@ func TestSend_MovesAmountAndFeeInOneEntry(t *testing.T) {
 	require.Equal(t, int64(1_000_000-333_333-1_667), f.balance(t, alice.wallet.AccountID))
 	require.Equal(t, int64(333_333), f.balance(t, bob.wallet.AccountID))
 	require.Equal(t, int64(1_667), f.balance(t, revenue))
+	require.Equal(t, 1, f.events(t))
 	f.requireLedgerConsistent(t)
 }
 
@@ -46,6 +47,7 @@ func TestSend_SameKeyReplaysTheFirstResult(t *testing.T) {
 	require.True(t, again.Replayed)
 	require.Equal(t, first.Transfer, again.Transfer)
 	require.Equal(t, int64(100_000), f.balance(t, bob.wallet.AccountID))
+	require.Equal(t, 1, f.events(t), "a replay records no second event")
 	_, err = f.transfers.Send(t.Context(), send(t, alice, bob, 200_000, key))
 	require.ErrorIs(t, err, idempotency.ErrReused)
 }
@@ -70,6 +72,7 @@ func TestSend_RecordsAndReplaysARejection(t *testing.T) {
 	received, _, err := f.transfers.List(t.Context(), bob.id, nil, 10)
 	require.NoError(t, err)
 	require.Empty(t, received)
+	require.Zero(t, f.events(t), "a rejection records no event")
 	f.requireLedgerConsistent(t)
 }
 

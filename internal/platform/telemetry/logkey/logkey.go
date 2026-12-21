@@ -16,6 +16,11 @@ const (
 	ClientIP   = "client_ip"
 	DurationMS = "duration_ms"
 
+	JobKind     = "job.kind"
+	JobID       = "job.id"
+	JobAttempt  = "job.attempt"
+	Concurrency = "concurrency"
+
 	Error     = "error"
 	ErrorType = "error.type"
 	Stack     = "stack"

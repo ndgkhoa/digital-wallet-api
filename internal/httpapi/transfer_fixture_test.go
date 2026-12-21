@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
@@ -28,6 +30,8 @@ func newTransfersForTest(t *testing.T, db *postgres.DB, ledgerService *ledger.Se
 	require.NoError(t, err)
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(t, err)
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{})
+	require.NoError(t, err)
 	transfers, err := transfer.NewService(
 		transfer.Config{
 			Fees:      money.FeePolicy{BasisPoints: 50, Min: 1_000, Max: 10_000},
@@ -35,7 +39,7 @@ func newTransfersForTest(t *testing.T, db *postgres.DB, ledgerService *ledger.Se
 			MaxAmount: 1_000_000_000_000,
 			Calendar:  calendar,
 		},
-		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Clock: clk},
+		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Events: jobs.NewEvents(riverClient), Clock: clk},
 	)
 	require.NoError(t, err)
 	return transfers
