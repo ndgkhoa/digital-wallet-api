@@ -87,16 +87,9 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (Result, error) {
 
 // send returns the draft on failure too, so a rejection can be recorded.
 func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCommand) (Transfer, error) {
-	sender, err := s.deps.Identity.WalletOf(ctx, cmd.SenderID)
+	sender, recipient, err := s.wallets(ctx, cmd)
 	if err != nil {
 		return Transfer{}, err
-	}
-	recipient, err := s.deps.Identity.FindWallet(ctx, cmd.Recipient)
-	if err != nil {
-		return Transfer{}, err
-	}
-	if sender.ID == recipient.ID {
-		return Transfer{}, ErrSameWallet
 	}
 	fee, err := s.cfg.Fees.Fee(cmd.Amount)
 	if err != nil {
@@ -151,14 +144,8 @@ func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, e
 	if err != nil {
 		return err
 	}
-	for _, id := range []uuid.UUID{sender.ID, recipient.ID} {
-		switch statuses[id] {
-		case identity.WalletActive:
-		case identity.WalletFrozen:
-			return ErrWalletFrozen
-		default:
-			return identity.ErrWalletNotFound
-		}
+	if err := checkStatuses(statuses, sender.ID, recipient.ID); err != nil {
+		return err
 	}
 	day, month := s.cfg.Calendar.Day(draft.CreatedAt), s.cfg.Calendar.Month(draft.CreatedAt)
 	sentToday, sentThisMonth, err := s.repo.WithTx(tx).sent(ctx, sender.ID, day.Start, month.Start, month.End)
