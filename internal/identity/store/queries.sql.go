@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearPIN = `-- name: ClearPIN :exec
+UPDATE transaction_pins
+SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, updated_at = now()
+WHERE user_id = $1
+`
+
+func (q *Queries) ClearPIN(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearPIN, userID)
+	return err
+}
+
 const closeUser = `-- name: CloseUser :exec
 UPDATE users
 SET phone_number = NULL, full_name = 'Closed user', password_hash = '!', status = 'closed', updated_at = now()

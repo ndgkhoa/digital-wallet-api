@@ -35,6 +35,7 @@ func TestClose_PseudonymisesTheUserAndEndsSessions(t *testing.T) {
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
 	other := f.login(t, "0912345678")
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
 
 	require.ErrorIs(t, f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: "wrong password"}), identity.ErrPasswordIncorrect)
 	require.NoError(t, f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password}))
@@ -48,6 +49,10 @@ func TestClose_PseudonymisesTheUserAndEndsSessions(t *testing.T) {
 	require.ErrorIs(t, err, identity.ErrInvalidCredentials)
 	_, err = f.identity.Refresh(t.Context(), other.RefreshToken)
 	require.ErrorIs(t, err, identity.ErrInvalidRefreshToken)
+	var pinHash string
+	require.NoError(t, f.db.Pool().QueryRow(t.Context(), "SELECT pin_hash FROM transaction_pins WHERE user_id = $1", actor.UserID).Scan(&pinHash))
+	require.Equal(t, "!", pinHash)
+	require.ErrorIs(t, f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password}), identity.ErrUserNotFound)
 	f.register(t, "0912345678")
 }
 

@@ -270,6 +270,9 @@ func (r *repository) CloseUser(ctx context.Context, userID, walletID uuid.UUID) 
 	if err := r.q.CloseWallet(ctx, walletID); err != nil {
 		return fmt.Errorf("close wallet: %w", err)
 	}
+	if err := r.q.ClearPIN(ctx, userID); err != nil {
+		return fmt.Errorf("clear PIN: %w", err)
+	}
 	return nil
 }
 
