@@ -51,7 +51,7 @@ var moneyErrors = []errorMapping{
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},
 }
 
-// pinProblem answers the two PIN errors that carry more than a code: attempts left, or when to retry.
+// pinProblem adds attempts_left or Retry-After to the PIN errors.
 func pinProblem(c *gin.Context, err error) bool {
 	var incorrect *identity.PINIncorrectError
 	var locked *identity.PINLockedError

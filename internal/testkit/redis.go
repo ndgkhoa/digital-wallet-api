@@ -22,7 +22,7 @@ var redisServer struct {
 	err  error
 }
 
-// Redis returns a client of one shared container; tests keep apart by using their own keys.
+// Redis shares one container; tests keep apart by key.
 func Redis(tb testing.TB) *goredis.Client {
 	tb.Helper()
 	if testing.Short() {
@@ -33,7 +33,7 @@ func Redis(tb testing.TB) *goredis.Client {
 	return RedisAt(tb, redisServer.url)
 }
 
-// RedisAt returns a client with the service's timeouts, for any address, reachable or not.
+// RedisAt returns a client with the service's timeouts for any address.
 func RedisAt(tb testing.TB, url string) *goredis.Client {
 	tb.Helper()
 	client, err := redis.NewClient(redis.Config{

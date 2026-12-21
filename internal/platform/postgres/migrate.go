@@ -20,7 +20,7 @@ const undefinedTable = "42P01"
 
 var ErrMigrationsPending = errors.New("database schema is behind the application")
 
-// Migrate holds a session lock, so instances starting together apply each migration once.
+// Migrate holds a session lock, so parallel instances migrate once.
 func Migrate(ctx context.Context, url string, migrations fs.FS, logger *slog.Logger) error {
 	connConfig, err := pgx.ParseConfig(url)
 	if err != nil {
@@ -48,7 +48,7 @@ func Migrate(ctx context.Context, url string, migrations fs.FS, logger *slog.Log
 	return nil
 }
 
-// SchemaCheck reads goose's table directly: goose's own version calls try to create it, which the app role may not do.
+// SchemaCheck reads goose's table directly; goose would try to create it.
 type SchemaCheck struct {
 	db     *DB
 	latest int64

@@ -8,7 +8,7 @@ import (
 
 const basisPointsPerWhole = 10_000
 
-// FeePolicy is a flat fee, or a percentage in basis points clamped to Min and Max when Max is above zero.
+// FeePolicy is flat, or basis points clamped to Min and Max (when Max is set).
 type FeePolicy struct {
 	Flat        int64
 	BasisPoints int64
@@ -30,7 +30,7 @@ func (p FeePolicy) Validate() error {
 	return nil
 }
 
-// Fee rounds a percentage half up to a whole minor unit: 33,333 đ at 50 bp is 166.665 đ, so 167 đ.
+// Fee rounds half up: 33,333 đ at 50 bp is 166.665 đ, so 167 đ.
 func (p FeePolicy) Fee(a Amount) (Amount, error) {
 	if a.minor < 0 {
 		return Amount{}, fmt.Errorf("%w: fee of %s", ErrInvalidAmount, a)

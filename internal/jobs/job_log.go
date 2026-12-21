@@ -11,7 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
-// jobLog writes the one summary line each job ends with, as the logging conventions ask.
+// jobLog writes each job's one summary log line.
 type jobLog struct {
 	river.MiddlewareDefaults
 	logger *slog.Logger

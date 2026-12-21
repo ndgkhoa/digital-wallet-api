@@ -141,7 +141,7 @@ func (r *repository) InsertRefreshToken(ctx context.Context, sessionID uuid.UUID
 	return nil
 }
 
-// LockRefreshToken locks the token and its session, so refreshes of one session run one at a time.
+// LockRefreshToken serialises refreshes of one session.
 func (r *repository) LockRefreshToken(ctx context.Context, digest []byte) (refreshTokenState, error) {
 	row, err := r.q.LockRefreshToken(ctx, digest)
 	if errors.Is(err, pgx.ErrNoRows) {

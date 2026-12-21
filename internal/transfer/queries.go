@@ -9,7 +9,7 @@ import (
 
 const MaxPageSize = 100
 
-// Get shows a transfer to its sender, and to its recipient once it completed; anyone else gets ErrTransferNotFound.
+// Get shows a transfer to its sender, and to its recipient once completed.
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Transfer, error) {
 	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
 	if err != nil {

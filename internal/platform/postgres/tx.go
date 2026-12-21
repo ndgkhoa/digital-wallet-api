@@ -19,7 +19,7 @@ const (
 	deadlockDetected   = "40P01"
 )
 
-// InTx reruns fn on serialization failures and deadlocks, so fn must have no outside effects.
+// InTx retries serialization failures and deadlocks, so fn must have no side effects.
 func (db *DB) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	var err error
 	for attempt := 1; attempt <= maxTxAttempts; attempt++ {
@@ -72,7 +72,7 @@ func wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// InSnapshot runs fn in a read-only transaction that sees one consistent state of the database.
+// InSnapshot runs fn in a read-only, consistent snapshot.
 func (db *DB) InSnapshot(ctx context.Context, fn func(pgx.Tx) error) error {
 	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {

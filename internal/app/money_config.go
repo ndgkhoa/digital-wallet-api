@@ -39,7 +39,7 @@ func (m MoneyConfig) limits() transfer.Limits {
 	return transfer.Limits{PerTransfer: m.Limits.PerTransfer, Daily: m.Limits.Daily, Monthly: m.Limits.Monthly}
 }
 
-// validate needs the request timeout: a lease shorter than a request could let a retry take over a live one.
+// validate keeps the lease longer than a request, so a retry cannot take over a live one.
 func (m MoneyConfig) validate(requestTimeout time.Duration) error {
 	var errs []error
 	if m.MaxAmount <= 0 {

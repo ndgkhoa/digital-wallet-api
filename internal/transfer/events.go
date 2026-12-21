@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CompletedEvent is recorded in the transfer's own transaction, so it exists exactly when the money moved.
+// CompletedEvent is recorded in the transfer's transaction, so it exists iff money moved.
 type CompletedEvent struct {
 	TransferID        uuid.UUID
 	Reference         string
@@ -20,7 +20,7 @@ type CompletedEvent struct {
 	CreatedAt         time.Time
 }
 
-// Events records domain events in the caller's transaction; delivery happens after commit.
+// Events records events in the caller's transaction; delivery follows the commit.
 type Events interface {
 	TransferCompleted(ctx context.Context, tx pgx.Tx, event CompletedEvent) error
 }

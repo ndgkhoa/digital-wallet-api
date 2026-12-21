@@ -12,7 +12,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
-// TransferCompletedArgs is the transfer.completed event; its kind and fields never change once released.
+// TransferCompletedArgs is the transfer.completed event; its shape never changes once released.
 type TransferCompletedArgs struct {
 	TransferID        uuid.UUID `json:"transfer_id"`
 	Reference         string    `json:"reference"`
@@ -26,7 +26,7 @@ type TransferCompletedArgs struct {
 
 func (TransferCompletedArgs) Kind() string { return "transfer.completed" }
 
-// TransferCompletedWorker is where subscribers of the event plug in; webhook delivery is the first.
+// TransferCompletedWorker is where subscribers plug in, starting with webhooks.
 type TransferCompletedWorker struct {
 	river.WorkerDefaults[TransferCompletedArgs]
 }
@@ -35,7 +35,7 @@ func (w *TransferCompletedWorker) Work(context.Context, *river.Job[TransferCompl
 	return nil
 }
 
-// Events implements transfer.Events with River, inserting in the transfer's transaction.
+// Events implements transfer.Events with River.
 type Events struct {
 	client *river.Client[pgx.Tx]
 }

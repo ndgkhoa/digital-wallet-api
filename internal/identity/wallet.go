@@ -29,7 +29,7 @@ type Wallet struct {
 	Status    WalletStatus
 }
 
-// WalletRef finds a wallet by its owner's phone number or by its ID; exactly one is set.
+// WalletRef holds exactly one of a phone number or a wallet ID.
 type WalletRef struct {
 	PhoneNumber string
 	ID          uuid.UUID
@@ -39,7 +39,7 @@ func (s *Service) WalletOf(ctx context.Context, userID uuid.UUID) (Wallet, error
 	return s.repo.WalletByUser(ctx, userID)
 }
 
-// FindWallet treats a closed wallet as missing, so closing an account hides it from senders.
+// FindWallet treats a closed wallet as missing.
 func (s *Service) FindWallet(ctx context.Context, ref WalletRef) (Wallet, error) {
 	var (
 		wallet Wallet
@@ -66,7 +66,7 @@ func (s *Service) FindWallet(ctx context.Context, ref WalletRef) (Wallet, error)
 	return wallet, nil
 }
 
-// WalletStatuses reads in the caller's transaction, after it locked the ledger accounts, so a closure that committed first is seen.
+// WalletStatuses reads in the caller's transaction, after its ledger locks.
 func (s *Service) WalletStatuses(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
 	return s.repo.WithTx(tx).WalletStatuses(ctx, ids)
 }

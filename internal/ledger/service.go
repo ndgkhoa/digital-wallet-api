@@ -20,7 +20,7 @@ type Deps struct {
 type Service struct {
 	db   *postgres.DB
 	repo *Repository
-	// systemIDs caches system account IDs, which never change once a migration creates them.
+	// systemIDs caches system account IDs, which never change.
 	systemIDs sync.Map
 }
 
@@ -51,7 +51,7 @@ func (s *Service) Account(ctx context.Context, id uuid.UUID) (*Account, error) {
 	return s.repo.Account(ctx, id)
 }
 
-// LockAccount holds the account until the caller's transaction ends, so its balance cannot change meanwhile.
+// LockAccount holds the account until the caller's transaction ends.
 func (s *Service) LockAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Account, error) {
 	locked, err := s.LockAccounts(ctx, tx, id)
 	if err != nil {
@@ -60,7 +60,7 @@ func (s *Service) LockAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Ac
 	return locked[id], nil
 }
 
-// LockAccounts locks every account in one statement in ID order, the order Post uses, so callers cannot deadlock each other.
+// LockAccounts locks in ID order, like Post, so callers cannot deadlock.
 func (s *Service) LockAccounts(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]*Account, error) {
 	locked, err := s.repo.WithTx(tx).LockAccounts(ctx, ids)
 	if err != nil {
@@ -78,7 +78,7 @@ func (s *Service) SystemAccount(ctx context.Context, code SystemAccount, currenc
 	return s.repo.SystemAccount(ctx, code, currency)
 }
 
-// SystemAccountID saves a query per posting on the hot path: the ID is read once and kept.
+// SystemAccountID caches the ID, saving a query per posting.
 func (s *Service) SystemAccountID(ctx context.Context, code SystemAccount, currency money.Currency) (uuid.UUID, error) {
 	key := string(code) + "/" + string(currency)
 	if id, ok := s.systemIDs.Load(key); ok {
@@ -92,7 +92,7 @@ func (s *Service) SystemAccountID(ctx context.Context, code SystemAccount, curre
 	return account.ID(), nil
 }
 
-// Post joins the caller's transaction, so the entry commits or rolls back with the caller's own change.
+// Post joins the caller's transaction, so the entry commits with the caller's change.
 func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, error) {
 	if entry.id == uuid.Nil {
 		return Entry{}, fmt.Errorf("%w: build it with NewEntry", ErrInvalidEntry)

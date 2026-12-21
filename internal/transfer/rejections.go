@@ -13,7 +13,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 )
 
-// rejections are final answers: they are stored with the key, and a retry gets them again.
+// rejections are final: stored with the key and replayed on retry.
 var rejections = []struct {
 	err  error
 	code string
@@ -43,7 +43,7 @@ func rejectionError(code string) error {
 	return fmt.Errorf("stored rejection %q is unknown", code)
 }
 
-// reject records the attempt and its code under the key, so a retry gets the same answer.
+// reject records the attempt and stores its code under the key.
 func (s *Service) reject(ctx context.Context, lease idempotency.Lease, draft Transfer, code string) error {
 	ctx = context.WithoutCancel(ctx)
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {

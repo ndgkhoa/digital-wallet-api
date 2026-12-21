@@ -40,7 +40,7 @@ func TestSend_MonthlyLimitCountsTheBusinessMonth(t *testing.T) {
 		require.NoError(t, err)
 		f.clock.Advance(24 * time.Hour)
 	}
-	// 1 January 09:59 local is still 31 December 02:59 UTC plus a day; move to 31 December 23:59:59 local.
+	// 31 December 23:59:59 in Ho Chi Minh City is 16:59:59 UTC.
 	f.clock.Advance(time.Date(2026, 12, 31, 16, 59, 59, 0, time.UTC).Sub(f.clock.Now()))
 	_, err := f.transfers.Send(t.Context(), send(t, alice, bob, 1, newKey()))
 	require.ErrorIs(t, err, transfer.ErrLimitExceeded)

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// Limits apply to the amount sent, fee excluded, per transfer and per business day and month.
+// Limits cap the amount sent, fee excluded, per transfer, business day and month.
 type Limits struct {
 	PerTransfer int64
 	Daily       int64
