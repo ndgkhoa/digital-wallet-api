@@ -48,7 +48,8 @@ func (f fixture) finish(tb testing.TB, lease *idempotency.Lease, outcome idempot
 	return f.db.InTx(tb.Context(), func(tx pgx.Tx) error { return f.keys.Finish(tb.Context(), tx, *lease, outcome) })
 }
 
-const key = "key-0123456789abcdef"
+// key is made at run time, so no fixed value in the repository looks like a secret.
+var key = ids.New().String()
 
 func TestKeys_ReplayTheFirstOutcome(t *testing.T) {
 	t.Parallel()
@@ -175,7 +176,7 @@ func TestKeys_ReportDatabaseFailures(t *testing.T) {
 	require.NoError(t, err)
 	f.db.Close()
 
-	_, err = f.keys.Claim(t.Context(), f.request("key-fedcba9876543210", "a"))
+	_, err = f.keys.Claim(t.Context(), f.request(ids.New().String(), "a"))
 	require.ErrorContains(t, err, "claim idempotency key")
 	require.ErrorContains(t, f.keys.Release(t.Context(), *claim.Lease), "release idempotency key")
 }
