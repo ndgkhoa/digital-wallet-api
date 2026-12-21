@@ -10,7 +10,8 @@ Load-test results, with the hardware they ran on. How to run them: `make load-up
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-21 | Apple M4, 16 GB, Docker Desktop | fee revenue split into 16 accounts | 119,678 | 0 | 4.2 ms | 125 ms | 1.12 s | 2.76 s |
 | 2026-12-21 | Apple M4, 16 GB, Docker Desktop | plus Postgres tuned in compose | 119,567 | 0 | 2.4 ms | 23 ms | 947 ms | 3.8 s |
+| 2026-12-21 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | same code | 120,001 | 0 | 7.3 ms | 11 ms | 17 ms | 555 ms |
 
 ### What limited it
 - Before the split, every transfer locked the one `fee_revenue` row until commit; lock waits dominated the slow-statement log. The split cut them about fifteenfold.
-- After it, slow commits dominate, rising during checkpoints. Docker Desktop's virtual disk on macOS stalls fsync far more than Linux; numbers from a Linux runner are the reference.
+- After it, slow commits dominate, rising during checkpoints. Docker Desktop's virtual disk on macOS stalls fsync far more than Linux; the Linux runner, with the same code, meets the 300 ms objective at 17 ms p99 and is the reference.

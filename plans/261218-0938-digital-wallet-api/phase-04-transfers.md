@@ -36,8 +36,8 @@ Wallet-to-wallet transfers with fees, limits and idempotency. This is the main m
 - Done: schema for transfers and idempotency keys; idempotency with leases; fees in basis points; limits per transfer, business day and month; transfer service; API (send, list, get, statement); Bruno flow; River schema, `transfer.completed` with `InsertTx`, `wallet worker`; seed with balances and PINs; k6 test and `load` workflow.
 - Changed on the way: PIN check moved to a keyed HMAC (argon2 capped checks near 40 a second) and runs under the row lock; fee revenue split into 16 accounts after load tests showed lock queues; Postgres tuned in compose.
 - Bruno covers QC 1, 2, 3, 4 and the per-transfer limit; QC 5 (200 concurrent), 6 (two-way, no deadlock) and 7 (daily and monthly limits at local midnight and month end) are Go integration tests, as Bruno cannot send in parallel.
-- Load on a Mac (`docs/benchmarks.md`): p50 2.4 ms, p95 23 ms, p99 947 ms, 0 errors; the tail comes from Docker Desktop disk stalls. Linux runner result pending.
+- Load, 10 minutes at 200/s (`docs/benchmarks.md`): GitHub Actions Linux p50 7.3 ms, p95 11 ms, p99 17 ms, 0 errors of 120,001; on a Mac with Docker Desktop p99 947 ms from disk stalls.
 
 ## Success criteria
 - [x] QC scenarios 1 to 7 pass, end to end or as integration tests.
-- [ ] p99 under 50 ms at 200 transfers per second, recorded in the pull request: 42 ms on a fresh stack for one minute; not yet over 10 minutes.
+- [x] p99 under 50 ms at 200 transfers per second, recorded in the pull request: 17 ms on Linux over 10 minutes.
