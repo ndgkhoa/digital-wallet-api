@@ -2,7 +2,6 @@
 package transfer
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"regexp"
 	"strings"
@@ -16,9 +15,8 @@ import (
 )
 
 const (
-	operation      = "transfer"
-	maxNoteRunes   = 140
-	referenceChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+	operation    = "transfer"
+	maxNoteRunes = 140
 )
 
 const (
@@ -88,14 +86,4 @@ func (c SendCommand) fingerprint() [sha256.Size]byte {
 		}
 	}
 	return sha256.Sum256([]byte(strings.Join([]string{recipient, c.Amount.String(), c.Note}, "\x00")))
-}
-
-// newReference is TRF- plus 10 random base32 characters.
-func newReference() string {
-	raw := make([]byte, 10)
-	_, _ = rand.Read(raw)
-	for i, b := range raw {
-		raw[i] = referenceChars[b&31]
-	}
-	return "TRF-" + string(raw)
 }
