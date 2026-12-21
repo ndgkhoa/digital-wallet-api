@@ -10,18 +10,18 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 |---|---|---|
 | Aggregate and value rules | `transfer_test.go` | `transfer_test` (black box, through the exported API) |
 | Use cases against Postgres | `service_test.go` | `transfer_test` |
-| Assertions on unexported state, such as a metric or a private helper | `<subject>_test.go` | `transfer` (white box, only when the black box cannot reach it) |
+| Assertions on unexported state, such as a metric or a private helper | `<subject>_internal_test.go` | `transfer` (white box, only when the black box cannot reach it; the file name shows the exception) |
 | HTTP and gRPC adapters | `internal/httpapi/*_test.go` | `httpapi_test`, with `httptest` |
 | Property tests | `<subject>_property_test.go` | same as the subject |
 | Fuzz tests | `<subject>_fuzz_test.go`, corpus in `testdata/fuzz/` | same as the subject |
 | End to end | `test/e2e/` | `e2e`, through the generated OpenAPI client |
 | Load and chaos | `test/load/` (k6), `test/chaos/` | |
 
-- No `export_test.go` to reach internals. If a test needs it, the design needs another look.
+- No `export_test.go` to reach internals. If a test needs it, the design needs another look. A retry with the same request, not a peek at internals, shows that an idempotency key was released.
 - Fixtures live in `testdata/`. Builders used by more than one package live in `internal/testkit`; helpers used by one package live in its `fixture_test.go`.
 
 ## Names
-- Top-level: `Test<Type>_<Method>` or `Test<Function>`; for a whole flow, `Test<Flow>`. Examples: `TestService_Create`, `TestAmount_Add`, `TestWithdrawalSurvivesBankTimeout`.
+- Top-level: `Test<Subject>_<Behaviour>` with one underscore, or `Test<Subject>` alone; the subject is the type, method, function or flow under test. Examples: `TestSend_SameKeyReplaysTheFirstResult`, `TestAmount_MulBasisPoints`, `TestWithdrawalSurvivesBankTimeout`.
 - Subtests describe the behaviour in lowercase words: `t.Run("same key twice moves money once", ...)`.
 - Property tests: `Test<Subject>_Invariants`. Fuzz: `Fuzz<Subject>`. Benchmarks: `Benchmark<Subject>_<Case>`, using `b.Loop()`, or `b.RunParallel` when the case measures contention.
 - Variables: `got` and `want`; `wantErr` for the expected error; `tests` and `tt` for tables.
@@ -67,7 +67,7 @@ tests := []struct {
 
 ## Assertions
 - testify `require` by default; `assert` only when the test should continue to report more. Argument order is testify's: expected first, then actual.
-- Errors: `require.ErrorIs` or `require.ErrorAs`. `require.ErrorContains` only for errors from outside code with no value to compare. Never a bare `require.Error`.
+- Errors: `require.ErrorIs` or `require.ErrorAs`. `require.ErrorContains` only where there is no value to compare: errors from outside code (Postgres, a library) and configuration or constructor errors that carry only a message. Never a bare `require.Error`.
 - Structs: compare whole values with `require.Equal`; for large ones, compare the fields that matter.
 - Messages explain the case when the values alone do not: `require.Equal(t, want, got, "balance after refund of %d", refund)`.
 - Inside a table loop, one failing case must not hide the others: use `t.Run` per case.
@@ -90,6 +90,11 @@ tests := []struct {
 - Packages that start goroutines verify leaks with `goleak` in `TestMain`.
 - A flaky test is a bug: fix it or delete it the same day; never retry it in CI.
 - `go test -short` skips container tests for a quick loop; CI never uses `-short`.
+
+## Enforced by tools
+- `golangci-lint`: `testpackage` (test files are `_test` packages unless named `*_internal_test.go`), `thelper` (helpers call `t.Helper` and take `tb testing.TB`), `testifylint`, and `forbidigo` (no bare `require.Error`).
+- `make lint-tests`: one underscore in test names, and tables are named `tests` and run with `t.Run`.
+- Both run in the pre-commit hook and in CI; the rest of this file is checked in review.
 
 ## Coverage of a change
 - New behaviour: at least one test for the success path and one per documented error.

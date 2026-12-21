@@ -11,8 +11,8 @@ You need Go 1.27+, Docker, and the Node.js version in `.nvmrc` for the API, SQL 
 ```bash
 git clone https://github.com/ndgkhoa/digital-wallet-api.git
 cd digital-wallet-api
-make setup    # golangci-lint binary and Git hooks: format, lint, secrets and commit message checks
-make check    # linters, all tests with the race detector, govulncheck
+make setup    # golangci-lint binary and Git hooks; run it once, the hooks are what keep commits clean
+make check    # tidy, generated code, Go and test-convention linters, SQL lint, all tests with -race, govulncheck, gitleaks
 make up       # Postgres, Redis, migrations and the service in Docker
 make seed     # sample users 0900000001 to 0900000006, password seed-password-1
 make test-e2e # seeds, then runs the Bruno collection against that stack
@@ -23,8 +23,8 @@ make test-e2e # seeds, then runs the Bruno collection against that stack
 ## Make a change
 
 1. Create a branch from `develop`, such as `feat/transfer-fees`.
-2. Add a test that fails without your change.
-3. Run `make check`. Some changes need more:
+2. Read the docs for what you change (the table in `AGENTS.md`), then add a test that fails without your change.
+3. Commit in small steps; the pre-commit hook formats, lints the change and checks commit messages, and the pre-push hook runs the fast checks. Before pushing, run `make check`; it is the definition of done. Some changes need more:
 
    | You changed | Also run |
    |---|---|

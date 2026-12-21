@@ -22,7 +22,7 @@ Follow the patterns already in the closest package before inventing a new one.
 
 ## Before saying a change is done
 - `make generate` after editing `api/openapi.yaml` or any `queries.sql`.
-- `make check` passes: tidy, lint, all tests with `-race`, govulncheck.
+- `make check` passes before every push: tidy, generated code, Go and test-convention linters, SQL lint, all tests with `-race`, govulncheck, gitleaks. Never commit with a failing linter; fix first.
 - `make lint-sql` after a migration or query change; `make lint-contracts` after an API change.
 - Go through [the review checklist](docs/code-review-checklist.md).
 
