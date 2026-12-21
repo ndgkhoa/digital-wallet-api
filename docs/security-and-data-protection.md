@@ -65,10 +65,12 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 | Phone number | login, finding a recipient | plain (it is the login), masked in logs | while the account is open, then pseudonymised |
 | Full name | showing the recipient before a transfer | plain | as above |
 | Bank account number | withdrawals | AES-256-GCM encrypted in the app, plus last four digits and an HMAC for lookups | as above |
-| Password, PIN | authentication | argon2id hash | until changed |
+| Password | authentication | argon2id hash | until changed |
+| Transaction PIN | confirming transfers | HMAC pepper, then argon2id | until changed; replaced on closure |
+| Transfer note | message between sender and recipient | plain, max 140 characters | with the transfer |
 | IP address, user agent | security and audit | plain in audit rows | 1 year |
 | Logs | operations | no personal data except masked values | 30 days |
-| Transactions and journal | accounting and legal records | plain, never deleted | 10 years, per the Law on Accounting |
+| Transfers, transactions and journal | accounting and legal records: who paid whom, amounts, fees | plain, never deleted; parties are wallet IDs | 10 years, per the Law on Accounting |
 
 - Financial data is treated as sensitive personal data. Before a release, check this against the list in Decree 356/2025 and record the result in an ADR.
 - Consent at registration is stored with the policy version and time; there is no processing beyond the stated purposes.
