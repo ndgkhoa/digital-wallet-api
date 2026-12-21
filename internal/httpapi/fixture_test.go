@@ -81,6 +81,7 @@ func newAPIWithRedis(t *testing.T, rdb *goredis.Client) api {
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(t), AccessTokens: tokens, Clock: clk},
 	)
 	require.NoError(t, err)
+	transfers := newTransfersForTest(t, db, ledgerService, service, clk)
 	limiter, err := ratelimit.New(rdb, registry, ids.New().String()+":")
 	require.NoError(t, err)
 
@@ -88,7 +89,7 @@ func newAPIWithRedis(t *testing.T, rdb *goredis.Client) api {
 		RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10},
 		RouterDeps{
 			Logger: logger, Metrics: httpserver.NewMetrics(registry),
-			Identity: service, Ledger: ledgerService, AccessTokens: tokens, Limiter: limiter,
+			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
 		},
 	)
 	require.NoError(t, err)
@@ -121,6 +122,7 @@ type call struct {
 	body     any
 	token    string
 	clientIP string
+	headers  map[string]string
 }
 
 func (a api) do(t *testing.T, c call) *httptest.ResponseRecorder {
@@ -137,6 +139,9 @@ func (a api) do(t *testing.T, c call) *httptest.ResponseRecorder {
 	}
 	if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	for name, value := range c.headers {
+		request.Header.Set(name, value)
 	}
 	request.RemoteAddr = "192.0.2.10:4000"
 	if c.clientIP != "" {
