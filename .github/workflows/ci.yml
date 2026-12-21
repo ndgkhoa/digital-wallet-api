@@ -174,8 +174,10 @@ jobs:
             go.sum
             tools/go.sum
       - run: make vuln
-      - name: gitleaks
-        run: make secrets
+      - name: gitleaks on the new commits
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: make secrets BASE_REF="$BASE_REF"
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
