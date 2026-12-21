@@ -22,7 +22,7 @@ func TestEvents_AreInsertedWithTheTransactionAndWorked(t *testing.T) {
 	db := testkit.Postgres(t).Connect(t)
 	logs := &testkit.SyncBuffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	inserter, err := jobs.NewClient(db.Pool(), logger, jobs.Config{})
+	inserter, err := jobs.NewClient(db.Pool(), logger, jobs.Config{}, jobs.Workers{})
 	require.NoError(t, err)
 	events := jobs.NewEvents(inserter)
 	event := transfer.CompletedEvent{TransferID: ids.New(), Reference: "TRF-ABCDEFGHIJ", Amount: 1_000, Currency: "VND", CreatedAt: time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)}
@@ -36,7 +36,7 @@ func TestEvents_AreInsertedWithTheTransactionAndWorked(t *testing.T) {
 		return events.TransferCompleted(t.Context(), tx, event)
 	}))
 
-	worker, err := jobs.NewClient(db.Pool(), logger, jobs.Config{Concurrency: 2, SoftStopTimeout: time.Second})
+	worker, err := jobs.NewClient(db.Pool(), logger, jobs.Config{Concurrency: 2, SoftStopTimeout: time.Second}, jobs.Workers{})
 	require.NoError(t, err)
 	completed, cancel := worker.Subscribe(river.EventKindJobCompleted)
 	defer cancel()
@@ -60,8 +60,8 @@ func TestNewClient_Rejects(t *testing.T) {
 	t.Parallel()
 	db := testkit.Postgres(t).Connect(t)
 
-	_, noPool := jobs.NewClient(nil, slog.New(slog.DiscardHandler), jobs.Config{})
-	_, negative := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{Concurrency: -1})
+	_, noPool := jobs.NewClient(nil, slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{})
+	_, negative := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{Concurrency: -1}, jobs.Workers{})
 
 	require.ErrorContains(t, noPool, "need a pool")
 	require.ErrorContains(t, negative, "concurrency of zero or more")

@@ -8,3 +8,7 @@ variables:
     value: http://localhost:8081
     enabled: true
     secret: false
+  - name: bankUrl
+    value: http://localhost:8090
+    enabled: true
+    secret: false

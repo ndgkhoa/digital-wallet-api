@@ -11,15 +11,21 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
 	"github.com/ndgkhoa/digital-wallet-api/api"
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
-const serviceName = "digital-wallet-api"
+const (
+	serviceName = "digital-wallet-api"
+	// minBankSecret is 256 bits, the HMAC-SHA256 key size RFC 2104 recommends.
+	minBankSecret = 32
+)
 
 var _ gen.StrictServerInterface = (*Server)(nil)
 
@@ -27,6 +33,8 @@ type RouterConfig struct {
 	TrustedProxies []string
 	RequestTimeout time.Duration
 	BodyLimit      int64
+	// BankCallbackSecret signs the bank's callbacks; see bank.Sign.
+	BankCallbackSecret []byte
 }
 
 type RouterDeps struct {
@@ -37,23 +45,32 @@ type RouterDeps struct {
 	Transfers    *transfer.Service
 	AccessTokens *identity.AccessTokens
 	Limiter      *ratelimit.Limiter
+	Deposits     *funding.Deposits
+	Inbox        *funding.Inbox
+	Clock        clock.Clock
 }
 
 type Server struct {
 	identity  *identity.Service
 	ledger    *ledger.Service
 	transfers *transfer.Service
+	deposits  *funding.Deposits
+	inbox     *funding.Inbox
 }
 
 func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
-	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil || deps.AccessTokens == nil || deps.Limiter == nil {
-		return nil, errors.New("router needs a logger, metrics, the identity, ledger and transfer services, access tokens and a rate limiter")
+	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil ||
+		deps.AccessTokens == nil || deps.Limiter == nil || deps.Deposits == nil || deps.Inbox == nil || deps.Clock == nil {
+		return nil, errors.New("router needs a logger, metrics, the identity, ledger, transfer and funding services, access tokens, a rate limiter and a clock")
+	}
+	if len(cfg.BankCallbackSecret) < minBankSecret {
+		return nil, fmt.Errorf("router needs a bank callback secret of at least %d bytes", minBankSecret)
 	}
 	spec, err := api.Spec()
 	if err != nil {
 		return nil, fmt.Errorf("load OpenAPI document: %w", err)
 	}
-	validate, err := ValidateRequests(spec, authenticate(deps.AccessTokens))
+	validate, err := ValidateRequests(spec, authenticate(deps.AccessTokens, cfg.BankCallbackSecret, deps.Clock))
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +95,7 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	)
 	router.NoRoute(func(c *gin.Context) { httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "") })
 
-	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity, ledger: deps.Ledger, transfers: deps.Transfers}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
+	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity, ledger: deps.Ledger, transfers: deps.Transfers, deposits: deps.Deposits, inbox: deps.Inbox}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  abortWith(httpserver.CodeValidationFailed, "The request body could not be read."),
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: abortWith(httpserver.CodeInternalError, ""),

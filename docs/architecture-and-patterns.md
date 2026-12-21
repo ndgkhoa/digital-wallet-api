@@ -11,7 +11,7 @@ Go has no classes or inheritance. We still design with objects, the Go way:
 | Encapsulation | Domain types keep fields unexported. State changes only through methods that check the rules: `transfer.Complete()`, never `t.Status = "completed"`. |
 | Valid on creation | A constructor returns `(T, error)` and rejects invalid input: `money.New(minor, currency)`. A value that exists is valid. |
 | Composition over inheritance | Structs hold other structs as fields. Embedding only for `WorkerDefaults` and generated code, never to reuse behaviour. |
-| Polymorphism | Small interfaces (one to three methods) declared where they are used: `FeePolicy`, `BankClient`, `Clock`. |
+| Polymorphism | Small interfaces (one to three methods) declared where they are used: `FeePolicy`, `BankLookup`, `Clock`. |
 | Single responsibility | One type, one reason to change: the aggregate holds rules, the repository holds SQL, the service holds the order of steps, the handler holds HTTP. |
 | Dependency inversion | A service depends on interfaces for things outside the process (bank, clock, event publisher) and on concrete types for our own code. |
 
@@ -59,10 +59,11 @@ A domain that does not need one of these files leaves it out. It never adds a di
 | **Command object** | Long parameter lists, validation in many places | `transfer.CreateCommand` | Plain struct per use case with a `Validate()` method. |
 | **Strategy** | Fee and limit rules that differ by product | `FeePolicy`: flat, percentage, tiered; `LimitPolicy` | Chosen by configuration at start-up, not by `if` chains in the service. |
 | **Domain events + transactional outbox** | Side effects lost or sent for rolled-back changes | `events.go`, River `InsertTx` | Events are recorded inside the transaction; workers deliver them after commit. |
-| **Ports and adapters** | Outside systems shaping our core | `funding.BankClient` interface; `banksim` and HTTP bank adapters | The domain defines the port; adapters live in `internal/funding/bankhttp`. |
+| **Ports and adapters** | Outside systems shaping our core | `funding.BankLookup` port; `internal/bank` HTTP adapter; `internal/banksim` behind it in tests | The domain defines the port with only the calls it makes; `internal/bank` implements it and knows the bank's wire format. |
 | **Decorator / middleware chain** | Cross-cutting concerns repeated per handler | Gin, gRPC and River middleware; bank client wrapped with retry, circuit breaker and tracing | Each concern one middleware; order set in one place in `app`. |
 | **Idempotency key** | Client retries moving money twice | `platform/idempotency` | Claimed in its own short transaction before the work, so a second request with the key gets 409 while the first runs. Completed in the same transaction as the change, storing the result's ID. A domain error is stored and replayed; any other error releases the key; a claim left by a crash expires. The package stores IDs and codes, never domain types. |
-| **Retry with backoff, circuit breaker** | Bank slow or down | `funding/bankhttp` | Only for operations the bank treats as idempotent. |
+| **Retry with backoff, circuit breaker** | Bank slow or down | `internal/bank` | Retries only calls that carry our idempotency key; one breaker for every bank call. |
+| **Inbox** | Partner callbacks lost, repeated or slow to process | `funding.Inbox`, table `bank_callbacks` | Verify the signature, store the callback once and answer at once; a job confirms it with the bank before money moves. |
 | **Factory function** | Construction with checks | `NewService(deps Deps) (*Service, error)` | Required dependencies in a `Deps` struct; returns an error if one is missing. |
 | **Composition root** | Hidden wiring, globals | `internal/app` | The only place that calls constructors of several packages. No DI container, no `init()` wiring. |
 | **Test data builder** | Unreadable test setup | `internal/testkit` | `testkit.Wallet(t, db).WithBalance(500_000).Build()`; only in tests. |

@@ -15,6 +15,8 @@ import (
 func TestLoadConfig_Defaults(t *testing.T) {
 	t.Setenv("WALLET_DB_URL", "postgres://wallet_app@localhost/wallet")
 	t.Setenv("WALLET_REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("WALLET_BANK_URL", "http://127.0.0.1:1")
+	t.Setenv("WALLET_BANK_CALLBACK_SECRET", "bank-callback-secret-0123456789ab")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed+",k0:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)

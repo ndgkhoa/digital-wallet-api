@@ -3,9 +3,11 @@ package httpapi_test
 import (
 	"net/http"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/require"
 
 	contract "github.com/ndgkhoa/digital-wallet-api/api"
@@ -16,7 +18,7 @@ import (
 
 var pathParameter = regexp.MustCompile(`\{[^}]+\}`)
 
-// It walks the OpenAPI document, so new operations are covered automatically.
+// It walks the OpenAPI document, so new bearer operations are covered.
 func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
@@ -33,7 +35,7 @@ func TestEverySecuredOperation_RejectsCallsWithoutAValidToken(t *testing.T) {
 			if op.Security != nil {
 				security = *op.Security
 			}
-			if len(security) == 0 {
+			if !slices.ContainsFunc(security, func(r openapi3.SecurityRequirement) bool { _, ok := r["bearerAuth"]; return ok }) {
 				continue
 			}
 			secured++

@@ -61,6 +61,32 @@ func (ns NullRiverJobState) Value() (driver.Value, error) {
 	return string(ns.RiverJobState), nil
 }
 
+type BankCallback struct {
+	ID                uuid.UUID
+	BankTransactionID string
+	EventType         string
+	Payload           []byte
+	ReceivedAt        time.Time
+}
+
+type Deposit struct {
+	ID                uuid.UUID
+	BankTransactionID string
+	Reference         string
+	WalletID          *uuid.UUID
+	Amount            int64
+	Currency          string
+	Status            string
+	EntryID           uuid.UUID
+	CreatedAt         time.Time
+}
+
+type DepositReference struct {
+	WalletID  uuid.UUID
+	Reference string
+	CreatedAt time.Time
+}
+
 type IdempotencyKey struct {
 	UserID      uuid.UUID
 	Key         string

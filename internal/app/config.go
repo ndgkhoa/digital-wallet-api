@@ -33,6 +33,13 @@ type Config struct {
 	Auth   AuthConfig   `envPrefix:"WALLET_AUTH_"`
 	Money  MoneyConfig  `envPrefix:"WALLET_"`
 	Worker WorkerConfig `envPrefix:"WALLET_WORKER_"`
+	Bank   BankConfig   `envPrefix:"WALLET_BANK_"`
+}
+
+// BankConfig is only where the bank is; bank.Defaults fixes its timeouts.
+type BankConfig struct {
+	URL            string `env:"URL"`
+	CallbackSecret string `env:"CALLBACK_SECRET"`
 }
 
 type HTTPConfig struct {
@@ -167,6 +174,9 @@ func (c Config) requireServeSettings() error {
 	}
 	if c.Redis.URL == "" {
 		errs = append(errs, errors.New("WALLET_REDIS_URL is required"))
+	}
+	if c.Bank.URL == "" || len(c.Bank.CallbackSecret) < 32 {
+		errs = append(errs, errors.New("WALLET_BANK_URL and a WALLET_BANK_CALLBACK_SECRET of at least 32 bytes are required"))
 	}
 	keys, err := c.Auth.signingKeys()
 	if err != nil {

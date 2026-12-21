@@ -10,6 +10,8 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/riverqueue/river"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
@@ -30,6 +32,8 @@ type domain struct {
 	identity     *identity.Service
 	ledger       *ledger.Service
 	transfers    *transfer.Service
+	deposits     *funding.Deposits
+	inbox        *funding.Inbox
 	jobs         *river.Client[pgx.Tx]
 }
 
@@ -86,7 +90,13 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
-	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}); err != nil {
+	if d.deposits, err = newDeposits(cfg, db, d.ledger, registry, logger, d.clock); err != nil {
+		return nil, d.closeAfter(err)
+	}
+	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}, jobs.Workers{Deposits: d.deposits}); err != nil {
+		return nil, d.closeAfter(err)
+	}
+	if d.inbox, err = funding.NewInbox(funding.InboxDeps{DB: db, Events: jobs.NewEvents(d.jobs), Clock: d.clock}); err != nil {
 		return nil, d.closeAfter(err)
 	}
 	if d.transfers, err = newTransfers(cfg, db, d); err != nil {
@@ -102,6 +112,19 @@ func (d *domain) close() error {
 func (d *domain) closeAfter(err error) error {
 	_ = d.redis.Close()
 	return err
+}
+
+// newDeposits is shared: serve records callbacks, the worker confirms them.
+func newDeposits(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (*funding.Deposits, error) {
+	client, err := bank.NewClient(bank.Defaults(cfg.Bank.URL), registry, logger)
+	if err != nil {
+		return nil, err
+	}
+	wallets, err := identity.NewWallets(db)
+	if err != nil {
+		return nil, err
+	}
+	return funding.NewDeposits(funding.DepositsDeps{DB: db, Ledger: ledgerService, Wallets: wallets, Bank: client, Clock: clk})
 }
 
 func newTransfers(cfg Config, db *postgres.DB, d *domain) (*transfer.Service, error) {

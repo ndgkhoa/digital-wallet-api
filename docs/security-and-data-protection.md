@@ -68,6 +68,8 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 | Password | authentication | argon2id hash | until changed |
 | Transaction PIN | confirming transfers | HMAC pepper, then argon2id | until changed; replaced on closure |
 | Transfer note | message between sender and recipient | plain, max 140 characters | with the transfer |
+| Deposit reference | matching a bank transfer to the wallet it is for | plain, one per wallet | with the wallet |
+| Bank callbacks | what the bank reported, for disputes and reconciliation; a real bank's may name the sender and their account | the signed JSON as received | 10 years, per the Law on Accounting |
 | IP address, user agent | security and audit | plain in audit rows | 1 year |
 | Logs | operations | no personal data except masked values | 30 days |
 | Transfers, transactions and journal | accounting and legal records: who paid whom, amounts, fees | plain, never deleted; parties are wallet IDs | 10 years, per the Law on Accounting |

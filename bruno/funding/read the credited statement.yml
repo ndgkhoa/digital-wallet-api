@@ -1,0 +1,29 @@
+info:
+  name: read the credited statement
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/wallets/me/statement?limit=1"
+  auth:
+    type: bearer
+    token: "{{depositorToken}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // The callback is confirmed by a worker job, so the credit lands a moment later.
+        await bru.sleep(3000);
+    - type: tests
+      code: |-
+        test("credits the wallet once the bank confirms the deposit", function() {
+          expect(res.status).to.equal(200);
+          const line = res.body.items[0];
+          expect(line.direction).to.equal("credit");
+          expect(line.amount).to.equal("250000");
+        });
+
+settings:
+  encodeUrl: true

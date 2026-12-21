@@ -27,6 +27,8 @@ func lifecycleConfig(tb testing.TB) Config {
 	tb.Setenv("WALLET_ENV", "test")
 	tb.Setenv("WALLET_DB_URL", testkit.Postgres(tb).AppURL)
 	tb.Setenv("WALLET_REDIS_URL", "redis://127.0.0.1:1/0")
+	tb.Setenv("WALLET_BANK_URL", "http://127.0.0.1:1")
+	tb.Setenv("WALLET_BANK_CALLBACK_SECRET", "bank-callback-secret-0123456789ab")
 	tb.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
 	tb.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	tb.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
@@ -84,7 +86,9 @@ func TestWork_IsReadyThenStopsCleanly(t *testing.T) {
 func TestWork_RejectsMissingSettings(t *testing.T) {
 	t.Parallel()
 	require.ErrorContains(t, Work(t.Context(), Config{}, Info{}), "WALLET_DB_URL")
-	require.ErrorContains(t, Work(t.Context(), Config{DB: DBConfig{URL: "postgres://x"}}, Info{}), "WALLET_WORKER_CONCURRENCY")
-	broken := Config{DB: DBConfig{URL: "::not a url::"}, Worker: WorkerConfig{Concurrency: 1, SoftStopTimeout: time.Second}}
+	require.ErrorContains(t, Work(t.Context(), Config{DB: DBConfig{URL: "postgres://x"}}, Info{}), "WALLET_BANK_URL")
+	bank := BankConfig{URL: "http://127.0.0.1:1"}
+	require.ErrorContains(t, Work(t.Context(), Config{DB: DBConfig{URL: "postgres://x"}, Bank: bank}, Info{}), "WALLET_WORKER_CONCURRENCY")
+	broken := Config{DB: DBConfig{URL: "::not a url::"}, Bank: bank, Worker: WorkerConfig{Concurrency: 1, SoftStopTimeout: time.Second}}
 	require.ErrorContains(t, Work(t.Context(), broken, Info{Stdout: io.Discard}), "parse database URL")
 }

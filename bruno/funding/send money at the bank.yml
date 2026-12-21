@@ -1,0 +1,28 @@
+info:
+  name: send money at the bank
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{bankUrl}}/v1/deposits"
+  body:
+    type: json
+    data: |-
+      {
+        "reference": "{{depositReference}}",
+        "amount": 250000,
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("the simulated bank receives the transfer and calls the wallet back", function() {
+          expect(res.status).to.equal(201);
+          expect(res.body.status).to.equal("received");
+        });
+
+settings:
+  encodeUrl: true

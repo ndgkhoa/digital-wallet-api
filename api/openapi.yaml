@@ -27,6 +27,8 @@ tags:
     description: Registration, sessions and the caller's own profile.
   - name: ledger
     description: Read-only views of the double-entry ledger, for staff.
+  - name: funding
+    description: Money coming in from the bank and going out to it.
 paths:
   /v1/users:
     post:
@@ -588,6 +590,85 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/wallets/me/deposit-reference:
+    get:
+      operationId: getDepositReference
+      tags: [funding]
+      summary: Get the reference to write on a bank transfer into the caller's wallet
+      description: |-
+        The same reference every time. A bank transfer to the wallet's collection account with this
+        reference in its description is credited to the caller's wallet once the bank confirms it.
+        A transfer with no known reference is held for operators.
+
+        Error codes: unauthenticated, forbidden.
+      x-roles: [customer]
+      responses:
+        '200':
+          description: The caller's deposit reference.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepositReference'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/bank/callbacks:
+    post:
+      operationId: receiveBankCallback
+      tags: [funding]
+      summary: Receive a signed notice from the bank
+      description: |-
+        Called by the bank, not by customers. The notice is stored once and answered at once; a job
+        then asks the bank for the transaction before any money moves, so a notice alone never
+        credits a wallet. Repeated notices are accepted and ignored.
+
+        Error codes: validation_failed, unauthenticated.
+      security:
+        - bankSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankCallback'
+      responses:
+        '204':
+          description: Stored, or already stored.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   parameters:
     TransferId:
@@ -650,6 +731,13 @@ components:
         pattern: '^[A-Za-z0-9_-]{22}$'
         maxLength: 22
   securitySchemes:
+    bankSignature:
+      type: apiKey
+      in: header
+      name: Bank-Signature
+      description: |-
+        `t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">` with the shared callback secret. Requests
+        older or newer than five minutes are refused.
     bearerAuth:
       type: http
       scheme: bearer
@@ -1100,6 +1188,41 @@ components:
           maxLength: 64
           description: When it was posted.
           example: '2026-12-19T08:00:00Z'
+    DepositReference:
+      type: object
+      additionalProperties: false
+      required: [reference]
+      properties:
+        reference:
+          type: string
+          pattern: '^DEP-[A-Z2-7]{10}$'
+          maxLength: 14
+          description: Write this in the description of the bank transfer.
+          example: DEP-K7Q2M4XZ6A
+    BankCallback:
+      type: object
+      description: Unknown fields are allowed, so the bank can add some without breaking callbacks.
+      required: [type, transaction]
+      properties:
+        type:
+          type: string
+          pattern: '^[a-z][a-z_.]{0,63}$'
+          maxLength: 64
+          description: What happened, such as deposit.received or payout.succeeded.
+          example: deposit.received
+        transaction:
+          $ref: '#/components/schemas/BankTransaction'
+    BankTransaction:
+      type: object
+      description: The bank's record as it was when the notice was sent; the job reads it again.
+      required: [id]
+      properties:
+        id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          maxLength: 64
+          description: The bank's transaction ID.
+          example: DP01JFQ3X6W2T9C8B7A6Z5Y4X3
     PostingPage:
       type: object
       additionalProperties: false
