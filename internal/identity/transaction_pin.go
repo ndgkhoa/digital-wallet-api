@@ -35,6 +35,8 @@ func (e *PINIncorrectError) Error() string {
 
 type PINLockedError struct {
 	Until time.Time
+	// RetryAfter is measured on the service clock, so callers need no clock of their own.
+	RetryAfter time.Duration
 }
 
 func (e *PINLockedError) Error() string {
@@ -98,7 +100,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 		}
 		now := s.deps.Clock.Now()
 		if state.lockedUntil.After(now) {
-			outcome = &PINLockedError{Until: state.lockedUntil}
+			outcome = &PINLockedError{Until: state.lockedUntil, RetryAfter: state.lockedUntil.Sub(now)}
 			return nil
 		}
 		ok, err := s.deps.PINHasher.Verify(userID, pin, state.hash)
@@ -116,7 +118,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 			return repo.SavePINAttempts(ctx, userID, state.failedAttempts+1, time.Time{})
 		}
 		until := now.Add(pinLockout)
-		outcome = &PINLockedError{Until: until}
+		outcome = &PINLockedError{Until: until, RetryAfter: pinLockout}
 		return repo.SavePINAttempts(ctx, userID, 0, until)
 	})
 	if err != nil {
