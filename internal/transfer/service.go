@@ -144,7 +144,7 @@ func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCom
 		return Transfer{}, err
 	}
 	draft := Transfer{
-		id: ids.New(), reference: newReference(), senderWalletID: sender.ID, recipientWalletID: recipient.ID,
+		id: ids.New(), reference: ids.Reference("TRF"), senderWalletID: sender.ID, recipientWalletID: recipient.ID,
 		amount: cmd.Amount, fee: fee, note: cmd.Note, status: Completed, createdAt: s.deps.Clock.Now(),
 	}
 	if err := s.cfg.Limits.check(cmd.Amount.Minor(), 0, 0); err != nil {
