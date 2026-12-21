@@ -130,8 +130,7 @@ func TestConfigurationDocs_ListEveryVariable(t *testing.T) {
 	require.NoError(t, err)
 	var walk func(reflect.Type, string)
 	walk = func(typ reflect.Type, prefix string) {
-		for i := range typ.NumField() {
-			field := typ.Field(i)
+		for field := range typ.Fields() {
 			if nested, ok := field.Tag.Lookup("envPrefix"); ok {
 				walk(field.Type, prefix+nested)
 				continue
