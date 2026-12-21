@@ -46,6 +46,7 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 | `login-phone` | phone number | 5 in 15 minutes | 503 |
 | `refresh-ip` | client IP | 60 a minute | 503 |
 | `reauth-user` | user | 5 in 15 minutes, for setting the PIN and closing the account, which ask for the password | 503 |
+| `transfer-user` | user | 30 a minute, for sending money | open: PIN guesses are capped in Postgres, and locks and limits there protect the money |
 
 ## Database roles
 
