@@ -30,6 +30,7 @@ type Config struct {
 	DB    DBConfig    `envPrefix:"WALLET_DB_"`
 	Redis RedisConfig `envPrefix:"WALLET_REDIS_"`
 	Auth  AuthConfig  `envPrefix:"WALLET_AUTH_"`
+	Money MoneyConfig `envPrefix:"WALLET_"`
 }
 
 type HTTPConfig struct {
@@ -124,6 +125,9 @@ func (c Config) validate() error {
 	}
 	if c.HTTP.RequestTimeout >= c.HTTP.WriteTimeout {
 		errs = append(errs, errors.New("WALLET_HTTP_REQUEST_TIMEOUT must be shorter than WALLET_HTTP_WRITE_TIMEOUT"))
+	}
+	if err := c.Money.validate(c.HTTP.RequestTimeout); err != nil {
+		errs = append(errs, err)
 	}
 	if c.HTTP.BodyLimit <= 0 || c.HTTP.MaxHeaderBytes <= 0 || c.DB.MaxConns <= 0 {
 		errs = append(errs, errors.New("WALLET_HTTP_BODY_LIMIT, WALLET_HTTP_MAX_HEADER_BYTES and WALLET_DB_MAX_CONNS must be positive"))

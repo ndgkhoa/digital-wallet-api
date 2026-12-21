@@ -7,12 +7,14 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	goredis "github.com/redis/go-redis/v9"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/redis"
+	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
 // domain holds the services every adapter shares.
@@ -23,6 +25,7 @@ type domain struct {
 	accessTokens *identity.AccessTokens
 	identity     *identity.Service
 	ledger       *ledger.Service
+	transfers    *transfer.Service
 }
 
 func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer) (*domain, error) {
@@ -78,6 +81,9 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
+	if d.transfers, err = newTransfers(cfg, db, d); err != nil {
+		return nil, d.closeAfter(err)
+	}
 	return d, nil
 }
 
@@ -88,4 +94,19 @@ func (d *domain) close() error {
 func (d *domain) closeAfter(err error) error {
 	_ = d.redis.Close()
 	return err
+}
+
+func newTransfers(cfg Config, db *postgres.DB, d *domain) (*transfer.Service, error) {
+	keys, err := idempotency.NewKeys(db, d.clock, cfg.Money.IdempotencyLease)
+	if err != nil {
+		return nil, err
+	}
+	calendar, err := clock.NewCalendar(cfg.BusinessTimezone)
+	if err != nil {
+		return nil, err
+	}
+	return transfer.NewService(
+		transfer.Config{Fees: cfg.Money.fees(), Limits: cfg.Money.limits(), MaxAmount: cfg.Money.MaxAmount, Calendar: calendar},
+		transfer.Deps{DB: db, Ledger: d.ledger, Identity: d.identity, Keys: keys, Clock: d.clock},
+	)
 }
