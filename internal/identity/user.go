@@ -2,7 +2,10 @@ package identity
 
 import (
 	"fmt"
+	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -34,4 +37,22 @@ func (c RegisterCommand) Validate() error {
 type LoginCommand struct {
 	PhoneNumber string
 	Password    string
+}
+
+type UserStatus string
+
+const (
+	UserActive UserStatus = "active"
+	UserClosed UserStatus = "closed"
+)
+
+// Profile is what a user sees about themselves.
+type Profile struct {
+	UserID      uuid.UUID
+	PhoneNumber PhoneNumber
+	FullName    string
+	Role        Role
+	Status      UserStatus
+	WalletID    uuid.UUID
+	CreatedAt   time.Time
 }

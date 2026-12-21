@@ -170,3 +170,135 @@ func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient i
 	}
 	return ledger.NewEntry(ids.New(), operation, draft.reference, postings...)
 }
+
+const MaxPageSize = 100
+
+// Get shows a transfer to its sender, and to its recipient once completed.
+func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Transfer, error) {
+	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
+	if err != nil {
+		return Transfer{}, err
+	}
+	t, err := s.repo.get(ctx, id)
+	if err != nil {
+		return Transfer{}, err
+	}
+	if t.senderWalletID != wallet.ID && (t.recipientWalletID != wallet.ID || t.status != Completed) {
+		return Transfer{}, ErrTransferNotFound
+	}
+	return t, nil
+}
+
+// List pages the user's transfers newest first, with whether older ones remain.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, before *uuid.UUID, limit int) ([]Transfer, bool, error) {
+	if limit < 1 || limit > MaxPageSize {
+		return nil, false, fmt.Errorf("page size must be 1 to %d", MaxPageSize)
+	}
+	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	transfers, err := s.repo.list(ctx, wallet.ID, before, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(transfers) > limit {
+		return transfers[:limit], true, nil
+	}
+	return transfers, false, nil
+}
+
+// checkStatuses treats a closed sender as a stale token, not a rejection stored with the key.
+func checkStatuses(statuses map[uuid.UUID]identity.WalletStatus, sender, recipient uuid.UUID) error {
+	for _, w := range []struct {
+		id      uuid.UUID
+		missing error
+	}{{sender, identity.ErrUserNotFound}, {recipient, identity.ErrWalletNotFound}} {
+		switch statuses[w.id] {
+		case identity.WalletActive:
+		case identity.WalletFrozen:
+			return ErrWalletFrozen
+		default:
+			return w.missing
+		}
+	}
+	return nil
+}
+
+// wallets reports a missing sender wallet as a stale token, and a missing recipient as a rejection.
+func (s *Service) wallets(ctx context.Context, cmd SendCommand) (sender, recipient identity.Wallet, err error) {
+	sender, err = s.deps.Identity.WalletOf(ctx, cmd.SenderID)
+	if errors.Is(err, identity.ErrWalletNotFound) {
+		return sender, recipient, identity.ErrUserNotFound
+	}
+	if err != nil {
+		return sender, recipient, err
+	}
+	if recipient, err = s.deps.Identity.FindWallet(ctx, cmd.Recipient); err != nil {
+		return sender, recipient, err
+	}
+	if sender.ID == recipient.ID {
+		return sender, recipient, ErrSameWallet
+	}
+	return sender, recipient, nil
+}
+
+// rejections are final: stored with the key and replayed on retry.
+var rejections = []struct {
+	err  error
+	code string
+}{
+	{ledger.ErrInsufficientFunds, "insufficient_funds"},
+	{ErrLimitExceeded, "limit_exceeded"},
+	{ErrSameWallet, "same_wallet"},
+	{ErrWalletFrozen, "wallet_frozen"},
+	{identity.ErrWalletNotFound, "recipient_not_found"},
+}
+
+func rejectionCode(err error) (string, bool) {
+	for _, r := range rejections {
+		if errors.Is(err, r.err) {
+			return r.code, true
+		}
+	}
+	return "", false
+}
+
+func rejectionError(code string) error {
+	for _, r := range rejections {
+		if r.code == code {
+			return r.err
+		}
+	}
+	return fmt.Errorf("stored rejection %q is unknown", code)
+}
+
+// reject records the attempt and stores its code under the key.
+func (s *Service) reject(ctx context.Context, lease idempotency.Lease, draft Transfer, code string) error {
+	ctx = context.WithoutCancel(ctx)
+	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		if draft.id != uuid.Nil {
+			rejected := draft
+			rejected.status, rejected.failureCode, rejected.entryID = Rejected, code, uuid.Nil
+			if err := s.repo.WithTx(tx).insert(ctx, rejected); err != nil {
+				return err
+			}
+		}
+		return s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ErrorCode: code})
+	})
+	if err != nil {
+		return errors.Join(fmt.Errorf("record rejected transfer: %w", err), s.deps.Keys.Release(ctx, lease))
+	}
+	return nil
+}
+
+func (s *Service) replay(ctx context.Context, outcome idempotency.Outcome) (Result, error) {
+	if outcome.ErrorCode != "" {
+		return Result{}, rejectionError(outcome.ErrorCode)
+	}
+	t, err := s.repo.get(ctx, outcome.ResultID)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Transfer: t, Replayed: true}, nil
+}

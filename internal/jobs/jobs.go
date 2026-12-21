@@ -2,6 +2,7 @@
 package jobs
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
 type Config struct {
@@ -38,4 +41,28 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config) (*river.Clie
 		config.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}}
 	}
 	return river.NewClient(riverpgxv5.New(pool), config)
+}
+
+// jobLog writes each job's one summary log line.
+type jobLog struct {
+	river.MiddlewareDefaults
+	logger *slog.Logger
+}
+
+func (m *jobLog) Work(ctx context.Context, job *rivertype.JobRow, doInner func(context.Context) error) error {
+	start := time.Now()
+	err := doInner(ctx)
+	attrs := []slog.Attr{
+		slog.String(logkey.JobKind, job.Kind),
+		slog.Int64(logkey.JobID, job.ID),
+		slog.Int(logkey.JobAttempt, job.Attempt),
+		slog.Int64(logkey.DurationMS, time.Since(start).Milliseconds()),
+	}
+	level := slog.LevelInfo
+	if err != nil {
+		level = slog.LevelError
+		attrs = append(attrs, slog.String(logkey.Error, err.Error()))
+	}
+	m.logger.LogAttrs(ctx, level, "job finished", attrs...)
+	return err
 }

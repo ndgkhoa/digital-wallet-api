@@ -64,7 +64,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Bruno | one folder per domain, requests named `<verb> <noun>` | `transfers/create transfer.yml` |
 | Make targets | verb or verb-noun, documented by `make help` | `make generate`, `make test-e2e` |
 
-The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver`, which only measures durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
+The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver` and `jobs`, which only measure durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
 
 ## Go
 
@@ -77,7 +77,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - Every goroutine has an owner that waits for it, usually an `errgroup`, and stops with its context. No fire-and-forget goroutines.
 - No package-level mutable state. No `init()` except generated code.
 - Time comes from `platform/clock`, so tests control it. Randomness and IDs come from `platform/ids`.
-- Functions stay at cognitive complexity 15 or below. Files stay near 200 lines; split by topic, never only by size.
+- Functions stay at cognitive complexity 15 or below. Files are split by topic, not by size: 150 to 500 lines is normal, as in the Go standard library; split a file when it holds two different jobs, and merge files that are slices of one.
 - Comments follow [comment conventions](comment-conventions.md): only where the code cannot say it, one line, in English.
 
 ## Money
