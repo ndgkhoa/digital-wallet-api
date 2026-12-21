@@ -13,10 +13,9 @@ import (
 func TestService_SystemAccountsExist(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	codes := []ledger.SystemAccount{
-		ledger.BankSettlement, ledger.DepositsInFlight, ledger.WithdrawalsInFlight,
-		ledger.Holds, ledger.FeeRevenue, ledger.Suspense,
-	}
+	codes := append([]ledger.SystemAccount{
+		ledger.BankSettlement, ledger.DepositsInFlight, ledger.WithdrawalsInFlight, ledger.Holds, ledger.Suspense,
+	}, ledger.FeeRevenueAccounts()...)
 	for _, code := range codes {
 		account, err := f.ledger.SystemAccount(t.Context(), code, money.VND)
 		require.NoError(t, err, code)
@@ -29,7 +28,7 @@ func TestService_Post(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	sender, receiver := f.wallet(t, 1_000), f.wallet(t, 0)
-	fees := f.system(t, ledger.FeeRevenue)
+	fees := f.system(t, ledger.FeeRevenueAccounts()[0])
 	entry, err := ledger.NewEntry(ids.New(), "transfer", "transfer-1",
 		ledger.Debit(sender, vnd(t, 101)), ledger.Credit(receiver, vnd(t, 100)), ledger.Credit(fees, vnd(t, 1)))
 	require.NoError(t, err)

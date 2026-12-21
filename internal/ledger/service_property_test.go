@@ -14,7 +14,7 @@ import (
 func TestService_Post_Invariants(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	fees := f.system(t, ledger.FeeRevenue)
+	fees := f.system(t, ledger.FeeRevenueAccounts()[0])
 
 	rapid.Check(t, func(rt *rapid.T) {
 		model := map[uuid.UUID]int64{fees: f.balance(rt, fees)}

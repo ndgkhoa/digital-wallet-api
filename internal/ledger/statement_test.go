@@ -68,3 +68,18 @@ func mustBalance(t *testing.T, account *ledger.Account) int64 {
 	require.NoError(t, err)
 	return balance.Minor()
 }
+
+func TestFeeRevenue_SpreadsKeysOverEveryShard(t *testing.T) {
+	t.Parallel()
+	seen := map[ledger.SystemAccount]int{}
+	for range 2_000 {
+		seen[ledger.FeeRevenue(ids.New())]++
+	}
+	require.Len(t, seen, ledger.FeeRevenueShards)
+	for _, code := range ledger.FeeRevenueAccounts() {
+		require.Positive(t, seen[code], code)
+	}
+	key := ids.New()
+	key[15] = 0x13
+	require.Equal(t, ledger.SystemAccount("fee_revenue_03"), ledger.FeeRevenue(key), "the key's last byte picks the account")
+}

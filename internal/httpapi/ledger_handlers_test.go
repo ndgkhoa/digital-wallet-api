@@ -25,7 +25,7 @@ func (a api) earnFees(t *testing.T, amounts ...int64) (bank, revenue uuid.UUID) 
 	t.Helper()
 	bankAccount, err := a.ledger.SystemAccount(t.Context(), ledger.BankSettlement, money.VND)
 	require.NoError(t, err)
-	revenueAccount, err := a.ledger.SystemAccount(t.Context(), ledger.FeeRevenue, money.VND)
+	revenueAccount, err := a.ledger.SystemAccount(t.Context(), ledger.FeeRevenueAccounts()[0], money.VND)
 	require.NoError(t, err)
 	for _, minor := range amounts {
 		amount, err := money.New(minor, money.VND)
@@ -49,7 +49,7 @@ func TestLedgerAdmin_ShowsAccountsAndPagesPostings(t *testing.T) {
 	account := a.do(t, call{method: http.MethodGet, path: "/v1/admin/ledger/accounts/" + revenue.String(), token: support})
 	require.Equal(t, http.StatusOK, account.Code, account.Body.String())
 	body := decode[map[string]any](t, account)
-	require.Equal(t, "fee_revenue", body["code"])
+	require.Equal(t, "fee_revenue_00", body["code"])
 	require.Equal(t, "600", body["balance"])
 
 	path := "/v1/admin/ledger/accounts/" + revenue.String() + "/postings?limit=2"

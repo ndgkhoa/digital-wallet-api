@@ -15,7 +15,7 @@ func TestSend_MovesAmountAndFeeInOneEntry(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
-	revenue := f.system(t, ledger.FeeRevenue)
+	revenue := f.system(t, ledger.FeeRevenue(alice.wallet.AccountID))
 
 	result, err := f.transfers.Send(t.Context(), send(t, alice, bob, 333_333, newKey()))
 

@@ -176,11 +176,11 @@ func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient i
 	}
 	postings := []ledger.Posting{ledger.Debit(sender.AccountID, debit), ledger.Credit(recipient.AccountID, draft.Amount)}
 	if draft.Fee.IsPositive() {
-		revenue, err := s.deps.Ledger.SystemAccount(ctx, ledger.FeeRevenue, draft.Amount.Currency())
+		revenue, err := s.deps.Ledger.SystemAccountID(ctx, ledger.FeeRevenue(sender.AccountID), draft.Amount.Currency())
 		if err != nil {
 			return ledger.Entry{}, err
 		}
-		postings = append(postings, ledger.Credit(revenue.ID(), draft.Fee))
+		postings = append(postings, ledger.Credit(revenue, draft.Fee))
 	}
 	return ledger.NewEntry(ids.New(), operation, draft.Reference, postings...)
 }

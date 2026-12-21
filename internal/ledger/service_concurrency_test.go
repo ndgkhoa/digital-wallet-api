@@ -22,7 +22,7 @@ func TestService_Post_ConcurrentTransfersKeepTheBooks(t *testing.T) {
 		transfers = 500
 	)
 	f := newFixture(t)
-	fees := f.system(t, ledger.FeeRevenue)
+	fees := f.system(t, ledger.FeeRevenueAccounts()[0])
 	accounts := make([]uuid.UUID, wallets)
 	for i := range accounts {
 		accounts[i] = f.wallet(t, opening)
