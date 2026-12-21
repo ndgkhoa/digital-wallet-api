@@ -13,7 +13,11 @@ var document []byte
 
 // Spec parses the embedded document, kept as plain YAML rather than generated gzip and base64.
 func Spec() (*openapi3.T, error) {
-	spec, err := openapi3.NewLoader().LoadFromData(document)
+	return load(document)
+}
+
+func load(data []byte) (*openapi3.T, error) {
+	spec, err := openapi3.NewLoader().LoadFromData(data)
 	if err != nil {
 		return nil, fmt.Errorf("load OpenAPI document: %w", err)
 	}
