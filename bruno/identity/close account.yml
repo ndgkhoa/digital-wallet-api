@@ -1,0 +1,28 @@
+info:
+  name: close account
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/me/closure"
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "password": "{{password}}"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("closes an account with an empty wallet", function() {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true

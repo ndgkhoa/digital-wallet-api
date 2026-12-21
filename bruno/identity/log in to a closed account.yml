@@ -1,0 +1,27 @@
+info:
+  name: log in to a closed account
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "{{phoneNumber}}",
+        "password": "{{password}}"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses the closed account like any wrong login", function() {
+          expect(res.status).to.equal(401);
+          expect(res.body.code).to.equal("invalid_credentials");
+        });
+
+settings:
+  encodeUrl: true
