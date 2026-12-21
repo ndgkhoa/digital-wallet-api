@@ -87,43 +87,40 @@ func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) er
 	return s.repo.UpsertPIN(ctx, actor.UserID, s.deps.PINHasher.Hash(actor.UserID, cmd.PIN))
 }
 
-// VerifyPIN counts the attempt before checking it, so parallel guesses cannot exceed the limit.
+// VerifyPIN checks and counts the attempt under the PIN row's lock, so parallel guesses cannot pass the limit.
 func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) error {
-	var (
-		state    pinState
-		attempts int
-	)
+	var outcome error
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
-		var err error
-		if state, err = repo.LockPIN(ctx, userID); err != nil {
+		state, err := repo.LockPIN(ctx, userID)
+		if err != nil {
 			return err
 		}
 		now := s.deps.Clock.Now()
 		if state.lockedUntil.After(now) {
-			return &PINLockedError{Until: state.lockedUntil}
+			outcome = &PINLockedError{Until: state.lockedUntil}
+			return nil
 		}
-		if state.failedAttempts >= maxPINAttempts {
-			return &PINLockedError{Until: now.Add(pinLockout)}
+		ok, err := s.deps.PINHasher.Verify(userID, pin, state.hash)
+		switch {
+		case err != nil:
+			return err
+		case ok && state.failedAttempts == 0:
+			outcome = nil
+			return nil
+		case ok:
+			outcome = nil
+			return repo.SavePINAttempts(ctx, userID, 0, time.Time{})
+		case state.failedAttempts+1 < maxPINAttempts:
+			outcome = &PINIncorrectError{AttemptsLeft: maxPINAttempts - state.failedAttempts - 1}
+			return repo.SavePINAttempts(ctx, userID, state.failedAttempts+1, time.Time{})
 		}
-		attempts = state.failedAttempts + 1
-		return repo.SavePINAttempts(ctx, userID, attempts, time.Time{})
+		until := now.Add(pinLockout)
+		outcome = &PINLockedError{Until: until}
+		return repo.SavePINAttempts(ctx, userID, 0, until)
 	})
 	if err != nil {
 		return fmt.Errorf("verify PIN: %w", err)
 	}
-	ok, err := s.deps.PINHasher.Verify(userID, pin, state.hash)
-	switch {
-	case err != nil:
-		return err
-	case ok:
-		return s.repo.SavePINAttempts(ctx, userID, 0, time.Time{})
-	case attempts < maxPINAttempts:
-		return &PINIncorrectError{AttemptsLeft: maxPINAttempts - attempts}
-	}
-	until := s.deps.Clock.Now().Add(pinLockout)
-	if err := s.repo.SavePINAttempts(ctx, userID, 0, until); err != nil {
-		return err
-	}
-	return &PINLockedError{Until: until}
+	return outcome
 }

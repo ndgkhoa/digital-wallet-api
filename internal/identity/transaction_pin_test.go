@@ -96,5 +96,23 @@ func TestVerifyPIN_ParallelGuessesStopAtTheLimit(t *testing.T) {
 			t.Fatalf("unexpected error %v", err)
 		}
 	}
-	require.LessOrEqual(t, checked, 4, "at most five guesses are checked; the fifth locks")
+	require.Equal(t, 4, checked, "four guesses are told they are wrong; the fifth locks")
+}
+
+func TestVerifyPIN_ParallelRightPINsNeverLock(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	actor := f.actor(t, "0912345678")
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.Error(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"))
+
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			if err := f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"); err != nil {
+				t.Errorf("right PIN refused: %v", err)
+			}
+		})
+	}
+	wg.Wait()
 }
