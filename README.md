@@ -20,13 +20,18 @@
 - **Safe database access.** Transactions retry as a whole on serialization failures and deadlocks. The app connects as a role that cannot change the schema; migrations run once even when instances start together.
 - **Operable.** One JSON log line per request with request and trace IDs, secrets redacted. Prometheus metrics, readiness that follows the database, and log level changes without a restart.
 - **Stops cleanly.** On SIGTERM, requests in flight finish before the process exits.
+- **Double-entry ledger.** Every movement of money is a balanced, append-only journal entry; balances carry a version and the balance after each posting.
+- **Identity and access.** Registration with consent, argon2id passwords, EdDSA access tokens with rotating refresh tokens, roles per operation, Redis rate limits, a transaction PIN with lockout, data export and account closure.
+- **Transfers.** Send money with fees and daily and monthly limits in business time; `Idempotency-Key` replays the first answer; `transfer.completed` is recorded with River in the same transaction and run by `wallet worker`.
+- **Measured.** k6 at 200 transfers a second for 10 minutes: p99 17 ms on a Linux runner ([benchmarks](docs/benchmarks.md)).
 
 ## Stack
 
 - **Runtime:** Go 1.27 · Gin · oapi-codegen · one static binary
 - **Data:** PostgreSQL 18 · pgx · goose
+- **Jobs and cache:** River (Postgres job queue) · Redis (rate limits)
 - **Observability:** slog · OpenTelemetry · Prometheus
-- **Testing:** testify · Testcontainers · goleak · Bruno
+- **Testing:** testify · Testcontainers · goleak · Bruno · k6
 - **Ops:** Docker (distroless) · Docker Compose · GitHub Actions · Dependabot
 - **Dev tooling:** golangci-lint · govulncheck · Spectral · oasdiff · squawk · hadolint · actionlint · zizmor · gitleaks · Trivy · commitlint · lefthook
 
@@ -48,11 +53,14 @@ make down
 
 ```
 api/            openapi.yaml, the public contract
-cmd/wallet/     command line — serve · migrate · healthcheck
-internal/       app (wiring) · httpapi · platform (postgres, httpserver, telemetry, clock, ids) · testkit
+cmd/wallet/     command line — serve · worker · migrate · seed · keygen · healthcheck
+internal/       domains: ledger · identity · transfer · idempotency · money
+                adapters: httpapi · jobs (River) · app (wiring)
+                platform: postgres · httpserver · telemetry · ratelimit · redis · clock · ids · testkit
 migrations/     SQL migrations, embedded in the binary
 bruno/          API collection with tests
-deploy/         Dockerfile · Compose file · Postgres roles
+deploy/         Dockerfile · Compose files (stack, load test) · Postgres roles
+test/load/      k6 load tests
 docs/           standards, conventions and decisions
 ```
 
