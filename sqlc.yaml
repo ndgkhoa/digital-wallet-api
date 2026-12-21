@@ -55,3 +55,10 @@ sql:
       go:
         <<: *go
         out: internal/funding/store
+  - engine: postgresql
+    schema: migrations
+    queries: internal/limits/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/limits/store

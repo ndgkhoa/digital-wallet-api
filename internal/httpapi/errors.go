@@ -15,6 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
@@ -69,7 +70,7 @@ var moneyErrors = []errorMapping{
 	{idempotency.ErrReused, codeIdempotencyKeyReused, "This key was used for a different request. Use a new key.", nil},
 	{idempotency.ErrLeaseLost, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.", nil},
 	{ledger.ErrInsufficientFunds, codeInsufficientFunds, "The balance does not cover the amount and fee.", nil},
-	{transfer.ErrLimitExceeded, codeLimitExceeded, "The transfer would pass a per transfer, daily or monthly limit.", nil},
+	{limits.ErrExceeded, codeLimitExceeded, "The amount would pass a per transaction, daily or monthly limit.", nil},
 	{money.ErrUnsupportedCurrency, codeCurrencyNotSupported, "Only VND is enabled.", nil},
 	{transfer.ErrAmountOutOfRange, codeAmountOutOfRange, "", nil},
 	{money.ErrOverflow, codeAmountOutOfRange, "", nil},

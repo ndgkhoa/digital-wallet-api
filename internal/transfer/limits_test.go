@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 )
 
 func TestSend_DailyLimitResetsAtLocalMidnight(t *testing.T) {
@@ -20,7 +20,7 @@ func TestSend_DailyLimitResetsAtLocalMidnight(t *testing.T) {
 		require.NoError(t, err)
 	}
 	_, err := f.transfers.Send(t.Context(), send(t, alice, bob, 10_000_001, newKey()))
-	require.ErrorIs(t, err, transfer.ErrLimitExceeded)
+	require.ErrorIs(t, err, limits.ErrExceeded)
 	_, err = f.transfers.Send(t.Context(), send(t, alice, bob, 10_000_000, newKey()))
 	require.NoError(t, err, "exactly the daily limit is allowed")
 
@@ -43,7 +43,7 @@ func TestSend_MonthlyLimitCountsTheBusinessMonth(t *testing.T) {
 	// 31 December 23:59:59 in Ho Chi Minh City is 16:59:59 UTC.
 	f.clock.Advance(time.Date(2026, 12, 31, 16, 59, 59, 0, time.UTC).Sub(f.clock.Now()))
 	_, err := f.transfers.Send(t.Context(), send(t, alice, bob, 1, newKey()))
-	require.ErrorIs(t, err, transfer.ErrLimitExceeded)
+	require.ErrorIs(t, err, limits.ErrExceeded)
 
 	f.clock.Advance(time.Second)
 	_, err = f.transfers.Send(t.Context(), send(t, alice, bob, 1, newKey()))

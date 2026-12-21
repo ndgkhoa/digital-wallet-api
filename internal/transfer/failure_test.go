@@ -63,7 +63,7 @@ func TestSend_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 	}{
 		{name: "fee account unreadable", privilege: "SELECT", table: "ledger_accounts", wantErr: "ledger"},
 		{name: "key outcome unwritable", privilege: "UPDATE (result_id)", table: "idempotency_keys", wantErr: "finish idempotency key"},
-		{name: "sent amounts unreadable", privilege: "SELECT", table: "transfers", wantErr: "sum transfers sent"},
+		{name: "sent amounts unreadable", privilege: "SELECT", table: "transfers", wantErr: "sum money sent"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -161,8 +161,8 @@ func TestNewService_Rejects(t *testing.T) {
 
 	_, missingEvents := transfer.NewService(transfer.Config{}, deps)
 	deps.Events = jobs.NewEvents(nil)
-	_, missingCalendar := transfer.NewService(transfer.Config{}, deps)
+	_, missingLimits := transfer.NewService(transfer.Config{}, deps)
 
 	require.ErrorContains(t, missingEvents, "needs a database")
-	require.ErrorContains(t, missingCalendar, "business calendar")
+	require.ErrorContains(t, missingLimits, "needs limits")
 }
