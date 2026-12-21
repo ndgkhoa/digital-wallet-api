@@ -1,0 +1,49 @@
+name: load
+
+# On demand or with the load-test label: ten minutes is too long for every push.
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: How long to send 200 transfers a second
+        default: 10m
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  transfers:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'load-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: grafana/setup-k6-action@v1.3.0
+        with:
+          k6-version: 2.4.0
+      - name: Start the stack and seed 1,000 customers
+        run: make load-up LOAD_CUSTOMERS=1000
+      - name: Send 200 transfers a second
+        env:
+          DURATION: ${{ inputs.duration || '10m' }}
+        run: |
+          set -o pipefail
+          make load LOAD_DURATION="$DURATION" 2>&1 | tee k6.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            tail -n 40 k6.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Service logs
+        if: failure()
+        run: docker compose -f deploy/compose.yaml logs --tail 200 wallet postgres
+      - name: Stop the stack
+        if: always()
+        run: make down
