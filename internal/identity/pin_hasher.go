@@ -1,27 +1,30 @@
 package identity
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/google/uuid"
 )
 
-const (
-	pinKeySize      = 32
-	pinHashSchemeID = "hmac-sha256"
-)
+const pinKeySize = 32
 
 var ErrMalformedPINHash = errors.New("malformed PIN hash")
 
-// PINHasher uses a key outside the database: six digits are too few for a slow hash.
+// PINParams is light because a PIN is checked on every transfer; the pepper does the heavy lifting.
+var PINParams = Argon2Params{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
+
+// PINHasher peppers the PIN with an HMAC key kept outside the database, then hashes it with argon2id.
 type PINHasher struct {
 	keys     map[string][]byte
 	activeID string
+	kdf      *PasswordHasher
 }
 
 func NewPINHasher(keys map[string][]byte, activeID string) (*PINHasher, error) {
@@ -29,11 +32,15 @@ func NewPINHasher(keys map[string][]byte, activeID string) (*PINHasher, error) {
 		return nil, fmt.Errorf("PIN keys must contain the active key %q", activeID)
 	}
 	for id, key := range keys {
-		if len(key) != pinKeySize || strings.ContainsAny(id, "$") {
+		if len(key) != pinKeySize || strings.Contains(id, "$") {
 			return nil, fmt.Errorf("PIN key %q must be %d bytes with no $ in its ID", id, pinKeySize)
 		}
 	}
-	return &PINHasher{keys: keys, activeID: activeID}, nil
+	kdf, err := NewPasswordHasher(PINParams, runtime.GOMAXPROCS(0))
+	if err != nil {
+		return nil, err
+	}
+	return &PINHasher{keys: keys, activeID: activeID, kdf: kdf}, nil
 }
 
 func ParsePINKey(encoded string) ([]byte, error) {
@@ -44,30 +51,35 @@ func ParsePINKey(encoded string) ([]byte, error) {
 	return key, nil
 }
 
-// Hash binds the PIN to the user, so equal PINs store different hashes.
-func (h *PINHasher) Hash(userID uuid.UUID, pin string) string {
-	return pinHashSchemeID + "$" + h.activeID + "$" + base64.RawStdEncoding.EncodeToString(h.mac(h.keys[h.activeID], userID, pin))
-}
-
-func (h *PINHasher) Verify(userID uuid.UUID, pin, stored string) (bool, error) {
-	parts := strings.Split(stored, "$")
-	if len(parts) != 3 || parts[0] != pinHashSchemeID {
-		return false, ErrMalformedPINHash
-	}
-	key, ok := h.keys[parts[1]]
-	if !ok {
-		return false, fmt.Errorf("%w: unknown key %q", ErrMalformedPINHash, parts[1])
-	}
-	want, err := base64.RawStdEncoding.DecodeString(parts[2])
+// Hash stores the key ID before the argon2id hash, so rotated keys still verify.
+func (h *PINHasher) Hash(ctx context.Context, userID uuid.UUID, pin string) (string, error) {
+	hash, err := h.kdf.Hash(ctx, h.pepper(h.keys[h.activeID], userID, pin))
 	if err != nil {
-		return false, ErrMalformedPINHash
+		return "", err
 	}
-	return hmac.Equal(h.mac(key, userID, pin), want), nil
+	return h.activeID + hash, nil
 }
 
-func (h *PINHasher) mac(key []byte, userID uuid.UUID, pin string) []byte {
+func (h *PINHasher) Verify(ctx context.Context, userID uuid.UUID, pin, stored string) (bool, error) {
+	keyID, hash, ok := strings.Cut(stored, "$")
+	if !ok {
+		return false, ErrMalformedPINHash
+	}
+	key, ok := h.keys[keyID]
+	if !ok {
+		return false, fmt.Errorf("%w: unknown key %q", ErrMalformedPINHash, keyID)
+	}
+	matched, err := h.kdf.Verify(ctx, h.pepper(key, userID, pin), "$"+hash)
+	if errors.Is(err, ErrMalformedPasswordHash) {
+		return false, ErrMalformedPINHash
+	}
+	return matched, err
+}
+
+// pepper binds the PIN to the user, so equal PINs give different inputs.
+func (h *PINHasher) pepper(key []byte, userID uuid.UUID, pin string) string {
 	m := hmac.New(sha256.New, key)
 	m.Write(userID[:])
 	m.Write([]byte(pin))
-	return m.Sum(nil)
+	return base64.RawStdEncoding.EncodeToString(m.Sum(nil))
 }
