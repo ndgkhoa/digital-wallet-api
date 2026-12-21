@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
@@ -43,4 +44,27 @@ func TestPostings_Rejects(t *testing.T) {
 	require.ErrorIs(t, err, ledger.ErrAccountNotFound)
 	_, _, err = f.ledger.Postings(t.Context(), ledger.Page{AccountID: f.wallet(t, 0), Limit: 101})
 	require.ErrorContains(t, err, "page size")
+}
+
+func TestLockAccounts_ReturnsEachOrFails(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.wallet(t, 100), f.wallet(t, 0)
+
+	require.NoError(t, f.db.InTx(t.Context(), func(tx pgx.Tx) error {
+		locked, err := f.ledger.LockAccounts(t.Context(), tx, b, a)
+		require.NoError(t, err)
+		require.Len(t, locked, 2)
+		require.Equal(t, int64(100), mustBalance(t, locked[a]))
+		_, err = f.ledger.LockAccounts(t.Context(), tx, a, ids.New())
+		require.ErrorIs(t, err, ledger.ErrAccountNotFound)
+		return nil
+	}))
+}
+
+func mustBalance(t *testing.T, account *ledger.Account) int64 {
+	t.Helper()
+	balance, err := account.Balance()
+	require.NoError(t, err)
+	return balance.Minor()
 }
