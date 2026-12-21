@@ -11,3 +11,11 @@ coverage:
 ignore:
   - "internal/httpapi/gen"
   - "internal/*/store/**"
+
+# The comment is enough; per-line annotations bury the diff.
+github_checks:
+  annotations: false
+
+comment:
+  layout: "condensed_header, condensed_files, condensed_footer"
+  require_changes: true
