@@ -12,6 +12,9 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+// RFC9106Params is RFC 9106's second recommended option.
+var RFC9106Params = Argon2Params{MemoryKiB: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 16, KeyLength: 32}
+
 // Argon2Params are the argon2id cost settings stored with every hash.
 type Argon2Params struct {
 	MemoryKiB   uint32
@@ -20,9 +23,6 @@ type Argon2Params struct {
 	SaltLength  uint32
 	KeyLength   uint32
 }
-
-// RFC9106Params is RFC 9106's second recommended option.
-var RFC9106Params = Argon2Params{MemoryKiB: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 16, KeyLength: 32}
 
 // PasswordHasher bounds concurrent hashes, because each one holds MemoryKiB of RAM.
 type PasswordHasher struct {

@@ -16,6 +16,20 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
+const MaxPageSize = 100
+
+// rejections are final: stored with the key and replayed on retry.
+var rejections = []struct {
+	err  error
+	code string
+}{
+	{ledger.ErrInsufficientFunds, "insufficient_funds"},
+	{ErrLimitExceeded, "limit_exceeded"},
+	{ErrSameWallet, "same_wallet"},
+	{ErrWalletFrozen, "wallet_frozen"},
+	{identity.ErrWalletNotFound, "recipient_not_found"},
+}
+
 type Config struct {
 	Fees      FeePolicy
 	Limits    Limits
@@ -82,6 +96,41 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (Result, error) {
 		return Result{}, errors.Join(err, s.reject(ctx, *claim.Lease, draft, code))
 	}
 	return Result{}, errors.Join(err, s.deps.Keys.Release(context.WithoutCancel(ctx), *claim.Lease))
+}
+
+// Get shows a transfer to its sender, and to its recipient once completed.
+func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Transfer, error) {
+	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
+	if err != nil {
+		return Transfer{}, err
+	}
+	t, err := s.repo.get(ctx, id)
+	if err != nil {
+		return Transfer{}, err
+	}
+	if t.senderWalletID != wallet.ID && (t.recipientWalletID != wallet.ID || t.status != Completed) {
+		return Transfer{}, ErrTransferNotFound
+	}
+	return t, nil
+}
+
+// List pages the user's transfers newest first, with whether older ones remain.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, before *uuid.UUID, limit int) ([]Transfer, bool, error) {
+	if limit < 1 || limit > MaxPageSize {
+		return nil, false, fmt.Errorf("page size must be 1 to %d", MaxPageSize)
+	}
+	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	transfers, err := s.repo.list(ctx, wallet.ID, before, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(transfers) > limit {
+		return transfers[:limit], true, nil
+	}
+	return transfers, false, nil
 }
 
 // send returns the draft on failure too, so a rejection can be recorded.
@@ -171,43 +220,6 @@ func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient i
 	return ledger.NewEntry(ids.New(), operation, draft.reference, postings...)
 }
 
-const MaxPageSize = 100
-
-// Get shows a transfer to its sender, and to its recipient once completed.
-func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (Transfer, error) {
-	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
-	if err != nil {
-		return Transfer{}, err
-	}
-	t, err := s.repo.get(ctx, id)
-	if err != nil {
-		return Transfer{}, err
-	}
-	if t.senderWalletID != wallet.ID && (t.recipientWalletID != wallet.ID || t.status != Completed) {
-		return Transfer{}, ErrTransferNotFound
-	}
-	return t, nil
-}
-
-// List pages the user's transfers newest first, with whether older ones remain.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, before *uuid.UUID, limit int) ([]Transfer, bool, error) {
-	if limit < 1 || limit > MaxPageSize {
-		return nil, false, fmt.Errorf("page size must be 1 to %d", MaxPageSize)
-	}
-	wallet, err := s.deps.Identity.WalletOf(ctx, userID)
-	if err != nil {
-		return nil, false, err
-	}
-	transfers, err := s.repo.list(ctx, wallet.ID, before, limit+1)
-	if err != nil {
-		return nil, false, err
-	}
-	if len(transfers) > limit {
-		return transfers[:limit], true, nil
-	}
-	return transfers, false, nil
-}
-
 // checkStatuses treats a closed sender as a stale token, not a rejection stored with the key.
 func checkStatuses(statuses map[uuid.UUID]identity.WalletStatus, sender, recipient uuid.UUID) error {
 	for _, w := range []struct {
@@ -241,18 +253,6 @@ func (s *Service) wallets(ctx context.Context, cmd SendCommand) (sender, recipie
 		return sender, recipient, ErrSameWallet
 	}
 	return sender, recipient, nil
-}
-
-// rejections are final: stored with the key and replayed on retry.
-var rejections = []struct {
-	err  error
-	code string
-}{
-	{ledger.ErrInsufficientFunds, "insufficient_funds"},
-	{ErrLimitExceeded, "limit_exceeded"},
-	{ErrSameWallet, "same_wallet"},
-	{ErrWalletFrozen, "wallet_frozen"},
-	{identity.ErrWalletNotFound, "recipient_not_found"},
 }
 
 func rejectionCode(err error) (string, bool) {

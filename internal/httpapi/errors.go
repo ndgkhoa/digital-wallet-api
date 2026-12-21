@@ -27,14 +27,6 @@ var (
 	codePasswordIncorrect     = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "password_incorrect", Title: "Password incorrect"}
 )
 
-// errorMapping is one row from a domain error to docs/error-codes.md.
-type errorMapping struct {
-	err    error
-	code   httpserver.ErrorCode
-	detail string
-	fields []httpserver.FieldError
-}
-
 // domainErrors and moneyErrors map domain errors to docs/error-codes.md.
 var domainErrors = []errorMapping{
 	{identity.ErrInvalidCredentials, codeInvalidCredentials, "The phone number or password is wrong.", nil},
@@ -52,21 +44,6 @@ var domainErrors = []errorMapping{
 	{identity.ErrInvalidPIN, httpserver.CodeValidationFailed, "The PIN must be 6 digits.", []httpserver.FieldError{{Field: "pin", Code: "pattern"}}},
 	{identity.ErrPINTooSimple, httpserver.CodeValidationFailed, "The PIN must not repeat or count through digits.", []httpserver.FieldError{{Field: "pin", Code: "too_simple"}}},
 	{context.DeadlineExceeded, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.", nil},
-}
-
-// handlerError answers 503 on a deadline: the transaction rolled back, so a retry is safe.
-func handlerError(c *gin.Context, err error) {
-	_ = c.Error(err)
-	if c.Writer.Written() || pinProblem(c, err) {
-		return
-	}
-	for _, mapping := range slices.Concat(moneyErrors, domainErrors) {
-		if errors.Is(err, mapping.err) {
-			httpserver.AbortWithProblem(c, mapping.code, mapping.detail, mapping.fields...)
-			return
-		}
-	}
-	httpserver.AbortWithProblem(c, httpserver.CodeInternalError, "")
 }
 
 var (
@@ -101,6 +78,29 @@ var moneyErrors = []errorMapping{
 	{transfer.ErrTransferNotFound, httpserver.CodeNotFound, "", nil},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},
+}
+
+// errorMapping is one row from a domain error to docs/error-codes.md.
+type errorMapping struct {
+	err    error
+	code   httpserver.ErrorCode
+	detail string
+	fields []httpserver.FieldError
+}
+
+// handlerError answers 503 on a deadline: the transaction rolled back, so a retry is safe.
+func handlerError(c *gin.Context, err error) {
+	_ = c.Error(err)
+	if c.Writer.Written() || pinProblem(c, err) {
+		return
+	}
+	for _, mapping := range slices.Concat(moneyErrors, domainErrors) {
+		if errors.Is(err, mapping.err) {
+			httpserver.AbortWithProblem(c, mapping.code, mapping.detail, mapping.fields...)
+			return
+		}
+	}
+	httpserver.AbortWithProblem(c, httpserver.CodeInternalError, "")
 }
 
 // pinProblem adds attempts_left or Retry-After to the PIN errors.

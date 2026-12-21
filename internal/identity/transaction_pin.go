@@ -29,23 +29,23 @@ type PINIncorrectError struct {
 	AttemptsLeft int
 }
 
-func (e *PINIncorrectError) Error() string {
-	return fmt.Sprintf("PIN is incorrect; %d attempts left", e.AttemptsLeft)
-}
-
 type PINLockedError struct {
 	Until time.Time
 	// RetryAfter is measured on the service clock, so callers need no clock of their own.
 	RetryAfter time.Duration
 }
 
-func (e *PINLockedError) Error() string {
-	return "PIN is locked until " + e.Until.Format(time.RFC3339)
-}
-
 type SetPINCommand struct {
 	Password string
 	PIN      string
+}
+
+func (e *PINIncorrectError) Error() string {
+	return fmt.Sprintf("PIN is incorrect; %d attempts left", e.AttemptsLeft)
+}
+
+func (e *PINLockedError) Error() string {
+	return "PIN is locked until " + e.Until.Format(time.RFC3339)
 }
 
 func (c SetPINCommand) Validate() error {
@@ -56,18 +56,6 @@ func (c SetPINCommand) Validate() error {
 		return ErrPINTooSimple
 	}
 	return nil
-}
-
-// simplePIN rejects one repeated digit and runs such as 123456 or 987654.
-func simplePIN(pin string) bool {
-	same, up, down := true, true, true
-	for i := 1; i < len(pin); i++ {
-		step := int(pin[i]) - int(pin[i-1])
-		same = same && step == 0
-		up = up && step == 1
-		down = down && step == -1
-	}
-	return same || up || down
 }
 
 // SetPIN asks for the password, so a stolen access token cannot set a PIN.
@@ -129,4 +117,16 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 		return fmt.Errorf("verify PIN: %w", err)
 	}
 	return outcome
+}
+
+// simplePIN rejects one repeated digit and runs such as 123456 or 987654.
+func simplePIN(pin string) bool {
+	same, up, down := true, true, true
+	for i := 1; i < len(pin); i++ {
+		step := int(pin[i]) - int(pin[i-1])
+		same = same && step == 0
+		up = up && step == 1
+		down = down && step == -1
+	}
+	return same || up || down
 }

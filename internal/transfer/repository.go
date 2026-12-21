@@ -17,12 +17,12 @@ type repository struct {
 	q *store.Queries
 }
 
-func newRepository(db store.DBTX) *repository {
-	return &repository{q: store.New(db)}
-}
-
 func (r *repository) WithTx(tx pgx.Tx) *repository {
 	return &repository{q: r.q.WithTx(tx)}
+}
+
+func newRepository(db store.DBTX) *repository {
+	return &repository{q: store.New(db)}
 }
 
 func (r *repository) insert(ctx context.Context, t Transfer) error {

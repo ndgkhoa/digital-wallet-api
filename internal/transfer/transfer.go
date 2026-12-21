@@ -21,14 +21,14 @@ const (
 	referenceChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 )
 
-var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
-
-type Status string
-
 const (
 	Completed Status = "completed"
 	Rejected  Status = "rejected"
 )
+
+var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+
+type Status string
 
 // Transfer is built only by the service, so its fields stay unexported.
 type Transfer struct {
@@ -45,6 +45,15 @@ type Transfer struct {
 	createdAt         time.Time
 }
 
+type SendCommand struct {
+	SenderID       uuid.UUID
+	IdempotencyKey string
+	PIN            string
+	Recipient      identity.WalletRef
+	Amount         money.Amount
+	Note           string
+}
+
 func (t Transfer) ID() uuid.UUID                { return t.id }
 func (t Transfer) Reference() string            { return t.reference }
 func (t Transfer) SenderWalletID() uuid.UUID    { return t.senderWalletID }
@@ -56,15 +65,6 @@ func (t Transfer) Status() Status               { return t.status }
 func (t Transfer) FailureCode() string          { return t.failureCode }
 func (t Transfer) EntryID() uuid.UUID           { return t.entryID }
 func (t Transfer) CreatedAt() time.Time         { return t.createdAt }
-
-type SendCommand struct {
-	SenderID       uuid.UUID
-	IdempotencyKey string
-	PIN            string
-	Recipient      identity.WalletRef
-	Amount         money.Amount
-	Note           string
-}
 
 func (c SendCommand) validate(maxAmount int64) error {
 	switch {

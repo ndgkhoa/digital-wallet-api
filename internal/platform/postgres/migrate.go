@@ -20,6 +20,28 @@ const undefinedTable = "42P01"
 
 var ErrMigrationsPending = errors.New("database schema is behind the application")
 
+// SchemaCheck reads goose's table directly; goose would try to create it.
+type SchemaCheck struct {
+	db     *DB
+	latest int64
+}
+
+func NewSchemaCheck(db *DB, migrations fs.FS) (*SchemaCheck, error) {
+	names, err := fs.Glob(migrations, "*.sql")
+	if err != nil {
+		return nil, fmt.Errorf("list migrations: %w", err)
+	}
+	var latest int64
+	for _, name := range names {
+		version, err := goose.NumericComponent(name)
+		if err != nil {
+			return nil, fmt.Errorf("migration %s: %w", name, err)
+		}
+		latest = max(latest, version)
+	}
+	return &SchemaCheck{db: db, latest: latest}, nil
+}
+
 // Migrate holds a session lock, so parallel instances migrate once.
 func Migrate(ctx context.Context, url string, migrations fs.FS, logger *slog.Logger) error {
 	connConfig, err := pgx.ParseConfig(url)
@@ -46,28 +68,6 @@ func Migrate(ctx context.Context, url string, migrations fs.FS, logger *slog.Log
 		logger.InfoContext(ctx, "migration applied", slog.Int64(logkey.MigrationVersion, result.Source.Version))
 	}
 	return nil
-}
-
-// SchemaCheck reads goose's table directly; goose would try to create it.
-type SchemaCheck struct {
-	db     *DB
-	latest int64
-}
-
-func NewSchemaCheck(db *DB, migrations fs.FS) (*SchemaCheck, error) {
-	names, err := fs.Glob(migrations, "*.sql")
-	if err != nil {
-		return nil, fmt.Errorf("list migrations: %w", err)
-	}
-	var latest int64
-	for _, name := range names {
-		version, err := goose.NumericComponent(name)
-		if err != nil {
-			return nil, fmt.Errorf("migration %s: %w", name, err)
-		}
-		latest = max(latest, version)
-	}
-	return &SchemaCheck{db: db, latest: latest}, nil
 }
 
 func (c *SchemaCheck) Check(ctx context.Context) error {

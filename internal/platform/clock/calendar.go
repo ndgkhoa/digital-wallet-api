@@ -11,10 +11,6 @@ type Period struct {
 	End   time.Time
 }
 
-func (p Period) Contains(t time.Time) bool {
-	return !t.Before(p.Start) && t.Before(p.End)
-}
-
 type Calendar struct {
 	location *time.Location
 }
@@ -25,6 +21,10 @@ func NewCalendar(zone string) (Calendar, error) {
 		return Calendar{}, fmt.Errorf("load business time zone %q: %w", zone, err)
 	}
 	return Calendar{location: location}, nil
+}
+
+func (p Period) Contains(t time.Time) bool {
+	return !t.Before(p.Start) && t.Before(p.End)
 }
 
 func (c Calendar) Location() *time.Location {

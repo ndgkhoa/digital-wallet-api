@@ -22,6 +22,12 @@ type Config struct {
 	SoftStopTimeout time.Duration
 }
 
+// jobLog writes each job's one summary log line.
+type jobLog struct {
+	river.MiddlewareDefaults
+	logger *slog.Logger
+}
+
 // NewClient registers all workers, so inserting an unknown kind fails fast.
 func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config) (*river.Client[pgx.Tx], error) {
 	if pool == nil || logger == nil || cfg.Concurrency < 0 {
@@ -41,12 +47,6 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config) (*river.Clie
 		config.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}}
 	}
 	return river.NewClient(riverpgxv5.New(pool), config)
-}
-
-// jobLog writes each job's one summary log line.
-type jobLog struct {
-	river.MiddlewareDefaults
-	logger *slog.Logger
 }
 
 func (m *jobLog) Work(ctx context.Context, job *rivertype.JobRow, doInner func(context.Context) error) error {

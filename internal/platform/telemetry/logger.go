@@ -32,6 +32,12 @@ type LoggerConfig struct {
 	Env     string
 }
 
+type contextHandler struct {
+	next slog.Handler
+}
+
+type requestIDKey struct{}
+
 // NewLogger redacts denied keys and adds request and trace IDs to *Context calls.
 func NewLogger(w io.Writer, cfg LoggerConfig) *slog.Logger {
 	json := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: cfg.Level, ReplaceAttr: replaceAttr})
@@ -40,21 +46,6 @@ func NewLogger(w io.Writer, cfg LoggerConfig) *slog.Logger {
 		slog.String(logkey.Version, cfg.Version),
 		slog.String(logkey.Env, cfg.Env),
 	)
-}
-
-func replaceAttr(_ []string, attr slog.Attr) slog.Attr {
-	if attr.Key == slog.TimeKey && attr.Value.Kind() == slog.KindTime {
-		return slog.Time(slog.TimeKey, attr.Value.Time().UTC())
-	}
-	if _, denied := deniedKeys[strings.ToLower(attr.Key)]; denied {
-		attr.Value = slog.StringValue(redacted)
-		return attr
-	}
-	return attr
-}
-
-type contextHandler struct {
-	next slog.Handler
 }
 
 func (h contextHandler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -82,8 +73,6 @@ func (h contextHandler) WithGroup(name string) slog.Handler {
 	return contextHandler{next: h.next.WithGroup(name)}
 }
 
-type requestIDKey struct{}
-
 func WithRequestID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, requestIDKey{}, id)
 }
@@ -91,4 +80,15 @@ func WithRequestID(ctx context.Context, id string) context.Context {
 func RequestID(ctx context.Context) string {
 	id, _ := ctx.Value(requestIDKey{}).(string)
 	return id
+}
+
+func replaceAttr(_ []string, attr slog.Attr) slog.Attr {
+	if attr.Key == slog.TimeKey && attr.Value.Kind() == slog.KindTime {
+		return slog.Time(slog.TimeKey, attr.Value.Time().UTC())
+	}
+	if _, denied := deniedKeys[strings.ToLower(attr.Key)]; denied {
+		attr.Value = slog.StringValue(redacted)
+		return attr
+	}
+	return attr
 }

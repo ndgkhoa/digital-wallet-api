@@ -9,29 +9,12 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
-type AccountType string
-
 const (
 	Asset     AccountType = "asset"
 	Liability AccountType = "liability"
 	Revenue   AccountType = "revenue"
 	Expense   AccountType = "expense"
 )
-
-func (t AccountType) valid() bool {
-	switch t {
-	case Asset, Liability, Revenue, Expense:
-		return true
-	default:
-		return false
-	}
-}
-
-func (t AccountType) debitNormal() bool {
-	return t == Asset || t == Expense
-}
-
-type SystemAccount string
 
 const (
 	BankSettlement      SystemAccount = "bank_settlement"
@@ -43,6 +26,26 @@ const (
 
 // FeeRevenueShards spreads fee credits so transfers do not queue on one row lock.
 const FeeRevenueShards = 16
+
+type AccountType string
+
+type SystemAccount string
+
+type OpenAccountCommand struct {
+	Type          AccountType
+	Currency      money.Currency
+	AllowNegative bool
+}
+
+type Account struct {
+	id            uuid.UUID
+	code          SystemAccount
+	accountType   AccountType
+	allowNegative bool
+	debits        money.Amount
+	credits       money.Amount
+	version       int64
+}
 
 // FeeRevenue picks a key's fee account; fee revenue is the sum of all shards.
 func FeeRevenue(key uuid.UUID) SystemAccount {
@@ -58,12 +61,6 @@ func FeeRevenueAccounts() []SystemAccount {
 	return codes
 }
 
-type OpenAccountCommand struct {
-	Type          AccountType
-	Currency      money.Currency
-	AllowNegative bool
-}
-
 func (c OpenAccountCommand) Validate() error {
 	if !c.Type.valid() {
 		return fmt.Errorf("%w: type %q", ErrInvalidAccount, c.Type)
@@ -72,16 +69,6 @@ func (c OpenAccountCommand) Validate() error {
 		return fmt.Errorf("%w: %w", ErrInvalidAccount, err)
 	}
 	return nil
-}
-
-type Account struct {
-	id            uuid.UUID
-	code          SystemAccount
-	accountType   AccountType
-	allowNegative bool
-	debits        money.Amount
-	credits       money.Amount
-	version       int64
 }
 
 func (a *Account) ID() uuid.UUID            { return a.id }
@@ -99,6 +86,19 @@ func (a *Account) Balance() (money.Amount, error) {
 		return a.debits.Sub(a.credits)
 	}
 	return a.credits.Sub(a.debits)
+}
+
+func (t AccountType) valid() bool {
+	switch t {
+	case Asset, Liability, Revenue, Expense:
+		return true
+	default:
+		return false
+	}
+}
+
+func (t AccountType) debitNormal() bool {
+	return t == Asset || t == Expense
 }
 
 func (a *Account) apply(p Posting) error {
