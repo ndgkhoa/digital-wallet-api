@@ -4,9 +4,10 @@ coverage:
       default:
         target: auto
         threshold: 1%
+    # New code in a pull request, Google's per-commit floor for a money service.
     patch:
       default:
-        target: 80%
+        target: 90%
 
 ignore:
   - "internal/httpapi/gen"
