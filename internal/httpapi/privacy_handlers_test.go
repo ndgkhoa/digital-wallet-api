@@ -26,4 +26,6 @@ func TestPersonalData_ExportThenClose(t *testing.T) {
 
 	login := a.do(t, call{method: http.MethodPost, path: "/v1/sessions", body: map[string]string{"phone_number": "0912345678", "password": testPassword}})
 	requireProblem(t, login, http.StatusUnauthorized, "invalid_credentials")
+	again := a.do(t, call{method: http.MethodPost, path: "/v1/me/closure", token: token, body: map[string]string{"password": testPassword}})
+	requireProblem(t, again, http.StatusUnauthorized, "unauthenticated")
 }

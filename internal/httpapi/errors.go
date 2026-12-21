@@ -34,6 +34,7 @@ var domainErrors = []struct {
 	{identity.ErrPrivacyPolicyOutdated, codePrivacyPolicyOutdated, "Accept the current privacy policy version.", nil},
 	{identity.ErrInvalidPhoneNumber, httpserver.CodeValidationFailed, "The phone number is not a Vietnamese mobile number.", nil},
 	{identity.ErrInvalidRegistration, httpserver.CodeValidationFailed, "", nil},
+	{identity.ErrUserNotFound, httpserver.CodeUnauthenticated, "The account is closed. Its access token no longer works.", nil},
 	{identity.ErrPasswordIncorrect, codePasswordIncorrect, "The password is wrong.", nil},
 	{ledger.ErrAccountNotFound, httpserver.CodeNotFound, "", nil},
 	{errInvalidCursor, httpserver.CodeValidationFailed, "The cursor is not one this API returned.", []httpserver.FieldError{{Field: "query.cursor", Code: "invalid"}}},
