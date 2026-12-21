@@ -21,6 +21,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: transfers
+    description: Money moved between customers' wallets, and each wallet's statement.
   - name: identity
     description: Registration, sessions and the caller's own profile.
   - name: ledger
@@ -394,8 +396,201 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/transfers:
+    post:
+      operationId: createTransfer
+      tags: [transfers]
+      summary: Send money to another wallet
+      description: |-
+        Moves the amount from the caller's wallet to the recipient's, and the fee to the service, in one journal entry.
+        A retry with the same Idempotency-Key and body returns the first result with Idempotent-Replayed: true,
+        including a business rejection such as insufficient_funds. A different body with the same key is idempotency_key_reused.
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TransactionPin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransferRequest'
+      responses:
+        '201':
+          description: The transfer completed.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/Idempotent-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '423':
+          $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    get:
+      operationId: listTransfers
+      tags: [transfers]
+      summary: List the caller's transfers
+      description: Transfers the caller sent, including rejected ones, and completed transfers they received, newest first.
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of transfers.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/transfers/{transfer_id}:
+    get:
+      operationId: getTransfer
+      tags: [transfers]
+      summary: Get one transfer
+      description: Visible to the sender, and to the recipient once completed; anyone else gets 404.
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/TransferId'
+      responses:
+        '200':
+          description: The transfer.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/wallets/me/statement:
+    get:
+      operationId: getWalletStatement
+      tags: [transfers]
+      summary: List the postings of the caller's wallet
+      description: Every posting to the caller's wallet, newest first, with the balance after each.
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of postings.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostingPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   parameters:
+    TransferId:
+      name: transfer_id
+      in: path
+      required: true
+      description: Transfer ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A new random value for each transfer, reused only when retrying it. A UUID fits.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{16,64}$'
+        minLength: 16
+        maxLength: 64
+    TransactionPin:
+      name: Transaction-PIN
+      in: header
+      required: true
+      description: The caller's six-digit transaction PIN. It is never logged or stored with the request.
+      schema:
+        type: string
+        format: password
+        pattern: '^[0-9]{6}$'
+        minLength: 6
+        maxLength: 6
     AccountId:
       name: account_id
       in: path
@@ -434,6 +629,10 @@ components:
         EdDSA JWT access token from createSession or refreshSession, valid for 15 minutes. Tokens follow
         RFC8725: the algorithm is fixed, and issuer, audience and expiry are always checked.
   headers:
+    Idempotent-Replayed:
+      description: Present and true when the response repeats an earlier request with the same Idempotency-Key.
+      schema:
+        type: boolean
     RateLimit-Limit:
       description: Requests allowed in the current window.
       schema:
@@ -550,6 +749,21 @@ components:
     UnprocessableEntity:
       description: The request is well formed but breaks a business rule.
       headers:
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Locked:
+      description: The transaction PIN is locked after too many wrong attempts; retry after the given number of seconds.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
         RateLimit-Limit:
           $ref: '#/components/headers/RateLimit-Limit'
         RateLimit-Remaining:
@@ -874,6 +1088,125 @@ components:
           maxLength: 22
           description: Pass as cursor for the next page; absent on the last page.
           example: AZPyxHseeMKaUTsOjx0qdw
+    CreateTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [recipient, amount, currency]
+      properties:
+        recipient:
+          $ref: '#/components/schemas/Recipient'
+        amount:
+          type: string
+          description: Amount to send in minor units; the fee is charged on top.
+          pattern: '^[1-9][0-9]{0,18}$'
+          maxLength: 19
+          example: '150000'
+        currency:
+          type: string
+          description: ISO 4217 code; only VND is enabled.
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          example: VND
+        note:
+          type: string
+          description: Message shown to both sides.
+          maxLength: 140
+          pattern: '^[^<>]*$'
+          example: Tiền cơm trưa
+    Recipient:
+      type: object
+      additionalProperties: false
+      description: Who receives the money, by phone number or wallet ID; exactly one.
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The recipient's wallet ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [id, reference, status, sender_wallet_id, recipient_wallet_id, amount, fee, currency, note, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Transfer ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a90
+        reference:
+          type: string
+          pattern: '^TRF-[A-Z2-7]{10}$'
+          maxLength: 14
+          description: Short code to quote to support.
+          example: TRF-7KQ2MZXW4B
+        status:
+          type: string
+          enum: [completed, rejected]
+          description: Completed moved the money; rejected moved nothing.
+          example: completed
+        failure_code:
+          type: string
+          pattern: '^[a-z_]+$'
+          maxLength: 64
+          description: The error code of a rejected transfer.
+          example: insufficient_funds
+        sender_wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Wallet the money left.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        recipient_wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Wallet the money reached.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a79
+        amount:
+          $ref: '#/components/schemas/MinorUnits'
+        fee:
+          $ref: '#/components/schemas/MinorUnits'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        note:
+          type: string
+          maxLength: 140
+          pattern: '^[^<>]*$'
+          description: Message shown to both sides.
+          example: Tiền cơm trưa
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it was made.
+          example: '2026-12-21T03:00:00Z'
+    TransferPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          description: Transfers, newest first.
+          items:
+            $ref: '#/components/schemas/Transfer'
+        next_cursor:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          maxLength: 22
+          description: Pass as cursor for the next page; absent on the last page.
+          example: AZPyxHseeMKaUTsOjx0qdw
     CreateSessionRequest:
       type: object
       additionalProperties: false
@@ -977,8 +1310,7 @@ components:
           example: '2026-12-19T08:00:00Z'
     Problem:
       type: object
-      description: RFC 9457 problem details.
-      additionalProperties: false
+      description: RFC 9457 problem details. Clients must ignore members they do not know, as RFC 9457 section 3.2 says, so new extension members are not breaking.
       required: [type, title, status, code, request_id]
       properties:
         type:
@@ -1018,6 +1350,13 @@ components:
           pattern: '^[A-Za-z0-9-]+$'
           description: The request ID, also sent in the X-Request-ID header.
           example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77
+        attempts_left:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 5
+          description: Wrong PIN attempts left before it locks. Present only with pin_incorrect.
+          example: 3
         errors:
           type: array
           maxItems: 50

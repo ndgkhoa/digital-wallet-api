@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -20,13 +21,16 @@ var (
 	codePasswordIncorrect     = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "password_incorrect", Title: "Password incorrect"}
 )
 
-// domainErrors is the one place that maps domain errors to docs/error-codes.md.
-var domainErrors = []struct {
+// errorMapping is one row from a domain error to docs/error-codes.md.
+type errorMapping struct {
 	err    error
 	code   httpserver.ErrorCode
 	detail string
 	fields []httpserver.FieldError
-}{
+}
+
+// domainErrors and moneyErrors are the one place that maps domain errors to docs/error-codes.md.
+var domainErrors = []errorMapping{
 	{identity.ErrInvalidCredentials, codeInvalidCredentials, "The phone number or password is wrong.", nil},
 	{identity.ErrRefreshTokenReused, httpserver.CodeUnauthenticated, "The refresh token was already used, so the session is revoked. Log in again.", nil},
 	{identity.ErrInvalidRefreshToken, httpserver.CodeUnauthenticated, "The refresh token is invalid, expired or revoked. Log in again.", nil},
@@ -47,10 +51,10 @@ var domainErrors = []struct {
 // handlerError answers 503 when the request deadline ran out, because its transaction rolled back and a retry is safe.
 func handlerError(c *gin.Context, err error) {
 	_ = c.Error(err)
-	if c.Writer.Written() {
+	if c.Writer.Written() || pinProblem(c, err) {
 		return
 	}
-	for _, mapping := range domainErrors {
+	for _, mapping := range slices.Concat(moneyErrors, domainErrors) {
 		if errors.Is(err, mapping.err) {
 			httpserver.AbortWithProblem(c, mapping.code, mapping.detail, mapping.fields...)
 			return

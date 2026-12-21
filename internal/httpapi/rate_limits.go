@@ -18,13 +18,15 @@ import (
 )
 
 var (
-	perClientIP    = ratelimit.Rule{Name: "ip", Limit: redis_rate.PerMinute(600)}
-	registerPerIP  = ratelimit.Rule{Name: "register-ip", Limit: redis_rate.PerHour(20)}
-	loginPerIP     = ratelimit.Rule{Name: "login-ip", Limit: redis_rate.PerMinute(20), FailClosed: true}
-	loginPerPhone  = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
-	refreshPerIP   = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
-	reauthPerUser  = ratelimit.Rule{Name: "reauth-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
-	errRateLimited = errors.New("rate limit reached")
+	perClientIP   = ratelimit.Rule{Name: "ip", Limit: redis_rate.PerMinute(600)}
+	registerPerIP = ratelimit.Rule{Name: "register-ip", Limit: redis_rate.PerHour(20)}
+	loginPerIP    = ratelimit.Rule{Name: "login-ip", Limit: redis_rate.PerMinute(20), FailClosed: true}
+	loginPerPhone = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
+	refreshPerIP  = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
+	reauthPerUser = ratelimit.Rule{Name: "reauth-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
+	// transferPerUser fails open: PIN guesses are capped in Postgres, and money is guarded by locks and limits there.
+	transferPerUser = ratelimit.Rule{Name: "transfer-user", Limit: redis_rate.PerMinute(30)}
+	errRateLimited  = errors.New("rate limit reached")
 )
 
 type check struct {
@@ -46,33 +48,41 @@ func (r rateLimiter) perIP() gin.HandlerFunc {
 	}
 }
 
-// perOperation adds the stricter limits of the operations that take credentials; the last check's headers win.
+// perOperation adds the stricter limits of the operations that take credentials or move money; the last check's headers win.
 func (r rateLimiter) perOperation(f gen.StrictHandlerFunc, _ string) gen.StrictHandlerFunc {
 	return func(c *gin.Context, request any) (any, error) {
-		var checks []check
-		switch req := request.(type) {
-		case gen.RegisterUserRequestObject:
-			checks = []check{{registerPerIP, c.ClientIP()}}
-		case gen.CreateSessionRequestObject:
-			phone := req.Body.PhoneNumber
-			if parsed, err := identity.ParsePhoneNumber(phone); err == nil {
-				phone = parsed.String()
-			}
-			checks = []check{{loginPerIP, c.ClientIP()}, {loginPerPhone, phone}}
-		case gen.RefreshSessionRequestObject:
-			checks = []check{{refreshPerIP, c.ClientIP()}}
-		case gen.SetTransactionPinRequestObject, gen.CloseAccountRequestObject:
-			if actor, ok := identity.ActorFrom(c.Request.Context()); ok {
-				checks = []check{{reauthPerUser, actor.UserID.String()}}
-			}
-		}
-		for _, ch := range checks {
+		for _, ch := range checksFor(c, request) {
 			if !r.enforce(c, ch) {
 				return nil, errRateLimited
 			}
 		}
 		return f(c, request)
 	}
+}
+
+func checksFor(c *gin.Context, request any) []check {
+	actor, signedIn := identity.ActorFrom(c.Request.Context())
+	switch req := request.(type) {
+	case gen.RegisterUserRequestObject:
+		return []check{{registerPerIP, c.ClientIP()}}
+	case gen.CreateSessionRequestObject:
+		phone := req.Body.PhoneNumber
+		if parsed, err := identity.ParsePhoneNumber(phone); err == nil {
+			phone = parsed.String()
+		}
+		return []check{{loginPerIP, c.ClientIP()}, {loginPerPhone, phone}}
+	case gen.RefreshSessionRequestObject:
+		return []check{{refreshPerIP, c.ClientIP()}}
+	case gen.SetTransactionPinRequestObject, gen.CloseAccountRequestObject:
+		if signedIn {
+			return []check{{reauthPerUser, actor.UserID.String()}}
+		}
+	case gen.CreateTransferRequestObject:
+		if signedIn {
+			return []check{{transferPerUser, actor.UserID.String()}}
+		}
+	}
+	return nil
 }
 
 // enforce writes the headers of the check and answers 429 or 503 when the request must stop.

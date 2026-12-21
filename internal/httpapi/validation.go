@@ -60,6 +60,10 @@ func ValidateRequests(spec *openapi3.T, authenticate openapi3filter.Authenticati
 			httpserver.AbortWithProblem(c, httpserver.CodeUnauthenticated, "Send a valid access token in the Authorization header.")
 		case errors.As(err, &contract) && contract.forbidden:
 			httpserver.AbortWithProblem(c, httpserver.CodeForbidden, "")
+		case errors.As(err, &contract) && contract.missing("header.Idempotency-Key"):
+			httpserver.AbortWithProblem(c, codeIdempotencyKeyMissing, "Send a new Idempotency-Key with every money request.")
+		case errors.As(err, &contract) && contract.missing("header.Transaction-PIN"):
+			httpserver.AbortWithProblem(c, codePINRequired, "Send the transaction PIN in the Transaction-PIN header.")
 		case errors.As(err, &contract) && contract.unsupportedMediaType:
 			httpserver.AbortWithProblem(c, httpserver.CodeUnsupportedMediaType, "The body must be application/json.")
 		case errors.As(err, &contract):
@@ -68,6 +72,11 @@ func ValidateRequests(spec *openapi3.T, authenticate openapi3filter.Authenticati
 			httpserver.AbortWithProblem(c, httpserver.CodeValidationFailed, "The request does not match the API contract.")
 		}
 	}, nil
+}
+
+// missing reports a required header or parameter that has its own error code.
+func (v *contractViolation) missing(field string) bool {
+	return slices.Contains(v.fields, httpserver.FieldError{Field: field, Code: "required"})
 }
 
 func violation(errs openapi3.MultiError) *contractViolation {

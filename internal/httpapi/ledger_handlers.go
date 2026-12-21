@@ -44,6 +44,11 @@ func (s *Server) ListLedgerPostings(ctx context.Context, request gen.ListLedgerP
 	if err != nil {
 		return nil, err
 	}
+	page := toPostingPage(lines, more)
+	return gen.ListLedgerPostings200JSONResponse{Body: page}, nil
+}
+
+func toPostingPage(lines []ledger.PostingLine, more bool) gen.PostingPage {
 	page := gen.PostingPage{Items: make([]gen.LedgerPosting, len(lines))}
 	for i, line := range lines {
 		direction := gen.Credit
@@ -65,7 +70,7 @@ func (s *Server) ListLedgerPostings(ctx context.Context, request gen.ListLedgerP
 	if more {
 		page.NextCursor = encodeCursor(lines[len(lines)-1].ID)
 	}
-	return gen.ListLedgerPostings200JSONResponse{Body: page}, nil
+	return page
 }
 
 func minorUnits(a money.Amount) string {

@@ -93,6 +93,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 			Metrics:      httpserver.NewMetrics(registry),
 			Identity:     deps.identity,
 			Ledger:       deps.ledger,
+			Transfers:    deps.transfers,
 			AccessTokens: deps.accessTokens,
 			Limiter:      deps.limiter,
 		},

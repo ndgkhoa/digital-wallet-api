@@ -15,6 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
 const serviceName = "digital-wallet-api"
@@ -30,20 +31,22 @@ type RouterDeps struct {
 	Metrics      *httpserver.Metrics
 	Identity     *identity.Service
 	Ledger       *ledger.Service
+	Transfers    *transfer.Service
 	AccessTokens *identity.AccessTokens
 	Limiter      *ratelimit.Limiter
 }
 
 type Server struct {
-	identity *identity.Service
-	ledger   *ledger.Service
+	identity  *identity.Service
+	ledger    *ledger.Service
+	transfers *transfer.Service
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)
 
 func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
-	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.AccessTokens == nil || deps.Limiter == nil {
-		return nil, errors.New("router needs a logger, metrics, the identity and ledger services, access tokens and a rate limiter")
+	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil || deps.AccessTokens == nil || deps.Limiter == nil {
+		return nil, errors.New("router needs a logger, metrics, the identity, ledger and transfer services, access tokens and a rate limiter")
 	}
 	spec, err := gen.GetSpec()
 	if err != nil {
@@ -74,7 +77,7 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	)
 	router.NoRoute(func(c *gin.Context) { httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "") })
 
-	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity, ledger: deps.Ledger}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
+	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity, ledger: deps.Ledger, transfers: deps.Transfers}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  abortWith(httpserver.CodeValidationFailed, "The request body could not be read."),
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: abortWith(httpserver.CodeInternalError, ""),
