@@ -58,6 +58,7 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `limit_exceeded` | 422 | `FAILED_PRECONDITION` | no | Per transaction, daily or monthly limit |
 | `currency_not_supported` | 422 | `INVALID_ARGUMENT` | no | Only VND is enabled |
 | `amount_out_of_range` | 422 | `INVALID_ARGUMENT` | no | Zero, negative or above the maximum |
+| `recipient_not_found` | 422 | `FAILED_PRECONDITION` | no | No open wallet has this phone number or wallet ID |
 | `same_wallet` | 422 | `INVALID_ARGUMENT` | no | Sender and receiver are the same wallet |
 | `wallet_frozen` | 422 | `FAILED_PRECONDITION` | no | An operator froze the wallet |
 | `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold |
@@ -68,6 +69,7 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | Code | HTTP | gRPC | Retry | Meaning |
 |---|---|---|---|---|
 | `pin_required` | 400 | `INVALID_ARGUMENT` | no | The request needs the PIN header |
+| `pin_not_set` | 422 | `FAILED_PRECONDITION` | after setting a PIN | The user has no transaction PIN yet |
 | `pin_incorrect` | 422 | `FAILED_PRECONDITION` | with the right PIN | Wrong PIN; `attempts_left` is included |
 | `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After` | Too many wrong attempts |
 
