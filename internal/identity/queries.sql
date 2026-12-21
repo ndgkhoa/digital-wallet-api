@@ -89,3 +89,8 @@ UPDATE wallets SET status = 'closed', updated_at = now() WHERE id = @id;
 -- name: RevokeUserSessions :exec
 UPDATE sessions SET revoked_at = @revoked_at, revoke_reason = 'account_closed'
 WHERE user_id = @user_id AND revoked_at IS NULL;
+
+-- name: ClearPIN :exec
+UPDATE transaction_pins
+SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, updated_at = now()
+WHERE user_id = @user_id;

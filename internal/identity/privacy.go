@@ -63,7 +63,7 @@ func (s *Service) Export(ctx context.Context, actor Actor) (Export, error) {
 	return export, nil
 }
 
-// Close pseudonymises the profile and ends every session; the ledger keeps only IDs, as accounting law requires.
+// Close pseudonymises the profile, drops the password and PIN hashes and ends every session; the ledger keeps only IDs, as accounting law requires.
 func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) error {
 	hash, err := s.repo.PasswordHash(ctx, actor.UserID)
 	if err != nil {
