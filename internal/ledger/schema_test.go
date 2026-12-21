@@ -61,7 +61,7 @@ func TestSchema_PostedEntriesCannotChange(t *testing.T) {
 		})
 	}
 	t.Run("owner truncates the journal", func(t *testing.T) {
-		_, err := owner.Exec(t.Context(), "TRUNCATE postings, journal_entries")
+		_, err := owner.Exec(t.Context(), "TRUNCATE postings, journal_entries CASCADE")
 
 		requireSQLState(t, err, restrictViolation)
 	})
