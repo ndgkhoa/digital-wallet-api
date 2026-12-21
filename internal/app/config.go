@@ -75,6 +75,9 @@ type AuthConfig struct {
 	// SigningKeys is key-ID:base64-seed pairs separated by commas, as `wallet keygen` prints them.
 	SigningKeys map[string]string `env:"SIGNING_KEYS" envKeyValSeparator:":"`
 	ActiveKeyID string            `env:"ACTIVE_KEY_ID"`
+	// PINKeys is key-ID:base64-key pairs for the transaction PIN HMAC, in the same format.
+	PINKeys        map[string]string `env:"PIN_KEYS" envKeyValSeparator:":"`
+	PINActiveKeyID string            `env:"PIN_ACTIVE_KEY_ID"`
 }
 
 func LoadConfig() (Config, error) {
@@ -141,12 +144,12 @@ func (c Config) requireServeSettings() error {
 	if err != nil {
 		errs = append(errs, err)
 	}
+	pinKeys, err := c.Auth.pinKeys()
+	if err != nil {
+		errs = append(errs, err)
+	}
 	if c.Env == "staging" || c.Env == "production" {
-		for id, key := range keys {
-			if bytes.Equal(key.Seed(), make([]byte, ed25519.SeedSize)) {
-				errs = append(errs, fmt.Errorf("WALLET_AUTH_SIGNING_KEYS key %q is the local development key", id))
-			}
-		}
+		errs = append(errs, rejectLocalKeys(keys, pinKeys)...)
 	}
 	return errors.Join(errs...)
 }
@@ -171,4 +174,35 @@ func (c Config) requireMigrateURL() error {
 		return errors.New("WALLET_DB_MIGRATE_URL is required")
 	}
 	return nil
+}
+
+func (a AuthConfig) pinKeys() (map[string][]byte, error) {
+	if _, ok := a.PINKeys[a.PINActiveKeyID]; !ok {
+		return nil, errors.New("WALLET_AUTH_PIN_KEYS must contain WALLET_AUTH_PIN_ACTIVE_KEY_ID")
+	}
+	keys := make(map[string][]byte, len(a.PINKeys))
+	for id, encoded := range a.PINKeys {
+		key, err := identity.ParsePINKey(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("WALLET_AUTH_PIN_KEYS key %q: %w", id, err)
+		}
+		keys[id] = key
+	}
+	return keys, nil
+}
+
+// rejectLocalKeys stops staging and production from starting with the all-zero keys of compose and .env.example.
+func rejectLocalKeys(signing map[string]ed25519.PrivateKey, pin map[string][]byte) []error {
+	var errs []error
+	for id, key := range signing {
+		if bytes.Equal(key.Seed(), make([]byte, ed25519.SeedSize)) {
+			errs = append(errs, fmt.Errorf("WALLET_AUTH_SIGNING_KEYS key %q is the local development key", id))
+		}
+	}
+	for id, key := range pin {
+		if bytes.Equal(key, make([]byte, len(key))) {
+			errs = append(errs, fmt.Errorf("WALLET_AUTH_PIN_KEYS key %q is the local development key", id))
+		}
+	}
+	return errs
 }

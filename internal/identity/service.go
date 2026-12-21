@@ -26,6 +26,7 @@ type Deps struct {
 	DB           *postgres.DB
 	Ledger       *ledger.Service
 	Hasher       *PasswordHasher
+	PINHasher    *PINHasher
 	AccessTokens *AccessTokens
 	Clock        clock.Clock
 }
@@ -39,8 +40,8 @@ type Service struct {
 }
 
 func NewService(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Ledger == nil || deps.Hasher == nil || deps.AccessTokens == nil || deps.Clock == nil {
-		return nil, errors.New("identity service needs a database, the ledger, a hasher, access tokens and a clock")
+	if deps.DB == nil || deps.Ledger == nil || deps.Hasher == nil || deps.PINHasher == nil || deps.AccessTokens == nil || deps.Clock == nil {
+		return nil, errors.New("identity service needs a database, the ledger, password and PIN hashers, access tokens and a clock")
 	}
 	if cfg.PrivacyPolicyVersion == "" || cfg.SessionTTL <= 0 {
 		return nil, errors.New("identity service needs a privacy policy version and a session TTL")

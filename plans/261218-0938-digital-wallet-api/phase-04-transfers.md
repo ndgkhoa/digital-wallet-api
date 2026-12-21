@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Transfers"
-status: pending
+status: in-progress
 priority: P1
 dependencies: [2, 3]
 ---
@@ -22,6 +22,9 @@ Wallet-to-wallet transfers with fees, limits and idempotency. This is the main m
 
 ## Carried over
 - `wallet worker`, the River client, and River's schema added as goose migrations with grants for `wallet_app`.
+
+## Decisions
+- PIN check moved from argon2id to a keyed HMAC-SHA256: argon2 took ~25 ms a check and capped the service near 40 PIN checks a second, far from 200 transfers a second; for six digits the secret key, not hash cost, is what resists an offline attack (OWASP Password Storage Cheat Sheet). Measured by a parallel benchmark, 2026-12-21.
 
 ## Implementation steps
 1. Schema and queries for transfers and idempotency records.

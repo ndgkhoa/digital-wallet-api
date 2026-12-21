@@ -16,6 +16,8 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 	t.Setenv("WALLET_REDIS_URL", "redis://127.0.0.1:1/0")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
+	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
+	t.Setenv("WALLET_AUTH_PIN_ACTIVE_KEY_ID", "p1")
 	cfg, err := LoadConfig()
 	require.NoError(t, err)
 	var logs bytes.Buffer

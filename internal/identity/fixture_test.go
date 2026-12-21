@@ -40,7 +40,7 @@ func newFixture(t *testing.T) fixture {
 	tokens := newTokens(t, tokenConfig(map[string]ed25519.PrivateKey{"k1": signingKey(t)}, "k1"), clk)
 	service, err := identity.NewService(t.Context(),
 		identity.Config{PrivacyPolicyVersion: policyVersion, SessionTTL: sessionTTL},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, AccessTokens: tokens, Clock: clk},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(t), AccessTokens: tokens, Clock: clk},
 	)
 	require.NoError(t, err)
 	return fixture{database: database, db: db, clock: clk, ledger: ledgerService, tokens: tokens, identity: service}
