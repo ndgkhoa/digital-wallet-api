@@ -7,7 +7,7 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 ## 1. Design
 - [ ] The change is needed now, sits in the right domain package, and is the simplest version that works.
 - [ ] Dependencies follow `docs/code-standards.md`: adapters → domain → platform. A domain package imports no Gin, gRPC or other domain's tables.
-- [ ] A new dependency or tool is maintained, pinned, worth more than a small amount of own code, and the one most projects use for the job; anything less common needs a reason in `docs/tech-stack.md`.
+- [ ] A new dependency or tool is maintained, pinned, worth more than a small amount of own code, and the one most projects use for the job; anything less common needs a reason in `docs/tech-stack.md`. Its license allows commercial use (MIT, BSD, Apache 2.0, MPL 2.0).
 - [ ] A decision in `docs/` or the plan is not reversed without asking the owner.
 - [ ] The domain has the standard files from `docs/architecture-and-patterns.md`, and each holds only its own kind of code.
 - [ ] Aggregates keep fields unexported and change state only through methods that check the rules. Constructors reject invalid input.
@@ -64,20 +64,26 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 - [ ] Blocking calls take a context with a deadline.
 - [ ] Shared state is guarded on reads too. `go test -race` covers the new path.
 
-## 8. Errors
+## 8. Performance
+- [ ] A change on a hot path (moving money, login, a query on a large table) has a number: a benchmark, or `make load` compared with `docs/benchmarks.md`.
+- [ ] No query runs once per item in a loop; lists are fetched in one query with a limit.
+- [ ] A row every request touches (a system account, a counter) is not locked on the hot path, or is split.
+- [ ] Expensive work (hashing, network calls) stays outside transactions and locks unless the lock is the point.
+
+## 9. Errors
 - [ ] No error is dropped. `_ =` only where failure changes nothing, such as a deferred Close after the result is known.
 - [ ] Errors are wrapped with the action and compared with `errors.Is` or `errors.As`.
 - [ ] Errors are returned or logged, never both.
 - [ ] Clients never see internal details. A 500 has only the request ID.
 
-## 9. Tests
+## 10. Tests
 - [ ] The test fails without the change. Run it that way once.
 - [ ] Behaviour is tested against real Postgres, not mocks of our own code.
 - [ ] Money rules have a property test; concurrent paths have a test with many goroutines on the same account.
 - [ ] Tests check exact errors (`require.ErrorIs`), have no fixed sleeps, and were not weakened to pass.
 - [ ] Test files, names, shape, assertions and doubles follow `docs/testing-conventions.md`.
 
-## 10. Clean code
+## 11. Clean code
 - [ ] Names say what a thing is or does, with one word per concept across the code base.
 - [ ] A function does one thing at one level of detail; errors return early; cognitive complexity is 15 or below.
 - [ ] No boolean parameter switches behaviour. Two results of the same type are named.
@@ -86,7 +92,7 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 - [ ] Comments follow `docs/comment-conventions.md`: only where needed, they say why, and they are true for the current code.
 - [ ] Refactoring and behaviour changes are separate commits.
 
-## 11. Operations
+## 12. Operations
 - [ ] A new failure shows up in a metric, a readiness check or the canonical log line with enough context to act.
 - [ ] Logging follows `docs/logging-conventions.md`: no new log lines in domain code, the right level, keys from `logkey`, no sensitive data.
 - [ ] Metric labels have few values. No user or account IDs.
