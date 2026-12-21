@@ -13,6 +13,8 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	t.Setenv("WALLET_REDIS_URL", "redis://localhost:6379/0")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed+",k0:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
+	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
+	t.Setenv("WALLET_AUTH_PIN_ACTIVE_KEY_ID", "p1")
 
 	cfg, err := LoadConfig()
 
@@ -72,12 +74,18 @@ func TestConfig_CommandRequirements(t *testing.T) {
 	require.ErrorContains(t, err, "WALLET_DB_URL")
 	require.ErrorContains(t, err, "WALLET_REDIS_URL")
 	require.ErrorContains(t, err, "WALLET_AUTH_ACTIVE_KEY_ID")
+	require.ErrorContains(t, err, "WALLET_AUTH_PIN_ACTIVE_KEY_ID")
 
 	cfg.Auth = AuthConfig{SigningKeys: map[string]string{"k1": "c2hvcnQ="}, ActiveKeyID: "k1"}
 	require.ErrorContains(t, cfg.requireServeSettings(), `key "k1"`)
 
 	cfg = Config{Env: "production", DB: DBConfig{URL: "postgres://x"}, Redis: RedisConfig{URL: "redis://x"}}
-	cfg.Auth = AuthConfig{SigningKeys: map[string]string{"local-1": testSeed}, ActiveKeyID: "local-1"}
-	require.ErrorContains(t, cfg.requireServeSettings(), "local development key")
+	cfg.Auth = AuthConfig{
+		SigningKeys: map[string]string{"local-1": testSeed}, ActiveKeyID: "local-1",
+		PINKeys: map[string]string{"local-1": testSeed}, PINActiveKeyID: "local-1",
+	}
+	err = cfg.requireServeSettings()
+	require.ErrorContains(t, err, `WALLET_AUTH_SIGNING_KEYS key "local-1" is the local development key`)
+	require.ErrorContains(t, err, `WALLET_AUTH_PIN_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, cfg.requireMigrateURL(), "WALLET_DB_MIGRATE_URL")
 }

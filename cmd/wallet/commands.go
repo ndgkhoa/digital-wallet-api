@@ -108,7 +108,7 @@ func newKeygenCommand() *cobra.Command {
 	var keyID string
 	command := &cobra.Command{
 		Use:   "keygen",
-		Short: "Print a new token signing key as key-ID:seed, for WALLET_AUTH_SIGNING_KEYS",
+		Short: "Print a new 32-byte key as key-ID:base64, for WALLET_AUTH_SIGNING_KEYS or WALLET_AUTH_PIN_KEYS",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			seed := make([]byte, ed25519.SeedSize)
@@ -117,6 +117,6 @@ func newKeygenCommand() *cobra.Command {
 			return err
 		},
 	}
-	command.Flags().StringVar(&keyID, "id", "k"+clock.System{}.Now().Format("20060102"), "key ID sent in the token header")
+	command.Flags().StringVar(&keyID, "id", "k"+clock.System{}.Now().Format("20060102"), "key ID, sent in the token header or stored with the PIN hash")
 	return command
 }

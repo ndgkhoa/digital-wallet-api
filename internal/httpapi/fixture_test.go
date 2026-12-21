@@ -78,7 +78,7 @@ func newAPIWithRedis(t *testing.T, rdb *goredis.Client) api {
 	require.NoError(t, err)
 	service, err := identity.NewService(t.Context(),
 		identity.Config{PrivacyPolicyVersion: testPolicy, SessionTTL: 24 * time.Hour},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, AccessTokens: tokens, Clock: clk},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(t), AccessTokens: tokens, Clock: clk},
 	)
 	require.NoError(t, err)
 	limiter, err := ratelimit.New(rdb, registry, ids.New().String()+":")
@@ -174,4 +174,11 @@ func requireProblem(t *testing.T, response *httptest.ResponseRecorder, status in
 	require.Equal(t, status, response.Code, response.Body.String())
 	require.True(t, strings.HasPrefix(response.Header().Get("Content-Type"), httpserver.ProblemContentType))
 	require.Equal(t, code, decode[httpserver.Problem](t, response).Code)
+}
+
+func testPINHasher(t *testing.T) *identity.PINHasher {
+	t.Helper()
+	hasher, err := identity.NewPINHasher(map[string][]byte{"p1": bytes.Repeat([]byte{1}, 32)}, "p1")
+	require.NoError(t, err)
+	return hasher
 }

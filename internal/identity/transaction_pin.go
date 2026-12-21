@@ -84,11 +84,7 @@ func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) er
 	if !ok {
 		return ErrPasswordIncorrect
 	}
-	pinHash, err := s.deps.Hasher.Hash(ctx, cmd.PIN)
-	if err != nil {
-		return err
-	}
-	return s.repo.UpsertPIN(ctx, actor.UserID, pinHash)
+	return s.repo.UpsertPIN(ctx, actor.UserID, s.deps.PINHasher.Hash(actor.UserID, cmd.PIN))
 }
 
 // VerifyPIN counts the attempt before checking it, so parallel guesses cannot exceed the limit.
@@ -116,7 +112,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 	if err != nil {
 		return fmt.Errorf("verify PIN: %w", err)
 	}
-	ok, err := s.deps.Hasher.Verify(ctx, pin, state.hash)
+	ok, err := s.deps.PINHasher.Verify(userID, pin, state.hash)
 	switch {
 	case err != nil:
 		return err
