@@ -61,7 +61,8 @@ func newMigrateCommand() *cobra.Command {
 }
 
 func newSeedCommand() *cobra.Command {
-	return &cobra.Command{
+	var opts app.SeedOptions
+	command := &cobra.Command{
 		Use:   "seed",
 		Short: "Create sample customers and one user per staff role, in local and test only",
 		Args:  cobra.NoArgs,
@@ -70,9 +71,11 @@ func newSeedCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return app.Seed(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
+			return app.Seed(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout}, opts)
 		},
 	}
+	command.Flags().IntVar(&opts.Customers, "customers", 0, "also create this many load-test customers, 0910000000 and up, with 1,000,000 VND each")
+	return command
 }
 
 // The distroless image has no curl, so the health check calls the binary.

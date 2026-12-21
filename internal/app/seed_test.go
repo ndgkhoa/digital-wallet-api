@@ -22,8 +22,9 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 	require.NoError(t, err)
 	var logs bytes.Buffer
 
-	require.NoError(t, Seed(t.Context(), cfg, Info{Stdout: &logs}))
-	require.NoError(t, Seed(t.Context(), cfg, Info{Stdout: &logs}))
+	require.NoError(t, Seed(t.Context(), cfg, Info{Stdout: &logs}, SeedOptions{}))
+	require.NoError(t, Seed(t.Context(), cfg, Info{Stdout: &logs}, SeedOptions{}))
+	require.NoError(t, Seed(t.Context(), cfg, Info{Stdout: &logs}, SeedOptions{Customers: 3}))
 
 	var roles []string
 	rows, err := database.Connect(t).Pool().Query(t.Context(), "SELECT role FROM users ORDER BY phone_number")
@@ -34,13 +35,24 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 		roles = append(roles, role)
 	}
 	require.NoError(t, rows.Err())
-	require.Equal(t, []string{"customer", "customer", "customer", "support", "operator", "admin"}, roles)
-	require.Equal(t, 6, bytes.Count(logs.Bytes(), []byte("seeded user")))
+	require.Equal(t, []string{"customer", "customer", "customer", "support", "operator", "admin", "customer", "customer", "customer"}, roles)
+	require.Equal(t, 21, bytes.Count(logs.Bytes(), []byte("seeded user")))
+	var balance, pins int64
+	pool := database.Connect(t).Pool()
+	require.NoError(t, pool.QueryRow(t.Context(), `
+		SELECT a.credits - a.debits FROM ledger_accounts a
+		JOIN wallets w ON w.account_id = a.id JOIN users u ON u.id = w.user_id
+		WHERE u.phone_number = '+84900000001'`).Scan(&balance))
+	require.Equal(t, int64(10_000_000), balance, "the deposit is made once")
+	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM transaction_pins").Scan(&pins))
+	require.Equal(t, int64(9), pins)
 	require.NotContains(t, logs.String(), "0900000001")
 }
 
 func TestSeed_RefusesOutsideLocalAndTest(t *testing.T) {
 	t.Parallel()
-	err := Seed(t.Context(), Config{Env: "production"}, Info{})
+	err := Seed(t.Context(), Config{Env: "production"}, Info{}, SeedOptions{})
 	require.ErrorContains(t, err, "only in local and test")
+	err = Seed(t.Context(), Config{Env: "test"}, Info{}, SeedOptions{Customers: 10_001})
+	require.ErrorContains(t, err, "at most")
 }
