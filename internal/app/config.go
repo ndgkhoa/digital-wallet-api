@@ -25,12 +25,13 @@ type Config struct {
 	OTLPEndpoint     string     `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
 	PrivacyPolicy    string     `env:"WALLET_PRIVACY_POLICY_VERSION" envDefault:"2026-01"`
 
-	HTTP  HTTPConfig  `envPrefix:"WALLET_HTTP_"`
-	Admin AdminConfig `envPrefix:"WALLET_ADMIN_"`
-	DB    DBConfig    `envPrefix:"WALLET_DB_"`
-	Redis RedisConfig `envPrefix:"WALLET_REDIS_"`
-	Auth  AuthConfig  `envPrefix:"WALLET_AUTH_"`
-	Money MoneyConfig `envPrefix:"WALLET_"`
+	HTTP   HTTPConfig   `envPrefix:"WALLET_HTTP_"`
+	Admin  AdminConfig  `envPrefix:"WALLET_ADMIN_"`
+	DB     DBConfig     `envPrefix:"WALLET_DB_"`
+	Redis  RedisConfig  `envPrefix:"WALLET_REDIS_"`
+	Auth   AuthConfig   `envPrefix:"WALLET_AUTH_"`
+	Money  MoneyConfig  `envPrefix:"WALLET_"`
+	Worker WorkerConfig `envPrefix:"WALLET_WORKER_"`
 }
 
 type HTTPConfig struct {

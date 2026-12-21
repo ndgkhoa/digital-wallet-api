@@ -81,7 +81,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 
 	registry := telemetry.NewRegistry()
-	deps, err := newDomain(ctx, cfg, db, registry)
+	deps, err := newDomain(ctx, cfg, db, registry, logger)
 	if err != nil {
 		return err
 	}
