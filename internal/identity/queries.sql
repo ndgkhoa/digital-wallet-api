@@ -94,3 +94,18 @@ WHERE user_id = @user_id AND revoked_at IS NULL;
 UPDATE transaction_pins
 SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, updated_at = now()
 WHERE user_id = @user_id;
+
+-- name: GetWalletByUser :one
+SELECT * FROM wallets WHERE user_id = @user_id AND currency = 'VND';
+
+-- name: GetWalletByID :one
+SELECT * FROM wallets WHERE id = @id;
+
+-- name: GetWalletByPhone :one
+SELECT sqlc.embed(w)
+FROM wallets w
+JOIN users u ON u.id = w.user_id
+WHERE u.phone_number = @phone_number AND w.currency = 'VND';
+
+-- name: GetWalletStatuses :many
+SELECT id, status FROM wallets WHERE id = ANY(@ids::uuid[]);

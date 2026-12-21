@@ -282,3 +282,43 @@ func (r *repository) RevokeUserSessions(ctx context.Context, userID uuid.UUID, a
 	}
 	return nil
 }
+
+func (r *repository) WalletByUser(ctx context.Context, userID uuid.UUID) (Wallet, error) {
+	return toWallet(r.q.GetWalletByUser(ctx, userID))
+}
+
+func (r *repository) WalletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
+	return toWallet(r.q.GetWalletByID(ctx, id))
+}
+
+func (r *repository) WalletByPhone(ctx context.Context, phone PhoneNumber) (Wallet, error) {
+	number := phone.String()
+	row, err := r.q.GetWalletByPhone(ctx, &number)
+	return toWallet(row.Wallet, err)
+}
+
+func (r *repository) WalletStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
+	rows, err := r.q.GetWalletStatuses(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("get wallet statuses: %w", err)
+	}
+	statuses := make(map[uuid.UUID]WalletStatus, len(rows))
+	for _, row := range rows {
+		statuses[row.ID] = WalletStatus(row.Status)
+	}
+	return statuses, nil
+}
+
+func toWallet(row store.Wallet, err error) (Wallet, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Wallet{}, ErrWalletNotFound
+	}
+	if err != nil {
+		return Wallet{}, fmt.Errorf("get wallet: %w", err)
+	}
+	currency, err := money.ParseCurrency(row.Currency)
+	if err != nil {
+		return Wallet{}, err
+	}
+	return Wallet{ID: row.ID, UserID: row.UserID, AccountID: row.AccountID, Currency: currency, Status: WalletStatus(row.Status)}, nil
+}

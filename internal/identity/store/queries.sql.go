@@ -146,6 +146,99 @@ func (q *Queries) GetWallet(ctx context.Context, userID uuid.UUID) (GetWalletRow
 	return i, err
 }
 
+const getWalletByID = `-- name: GetWalletByID :one
+SELECT id, user_id, account_id, currency, status, created_at, updated_at FROM wallets WHERE id = $1
+`
+
+func (q *Queries) GetWalletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
+	row := q.db.QueryRow(ctx, getWalletByID, id)
+	var i Wallet
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.AccountID,
+		&i.Currency,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getWalletByPhone = `-- name: GetWalletByPhone :one
+SELECT w.id, w.user_id, w.account_id, w.currency, w.status, w.created_at, w.updated_at
+FROM wallets w
+JOIN users u ON u.id = w.user_id
+WHERE u.phone_number = $1 AND w.currency = 'VND'
+`
+
+type GetWalletByPhoneRow struct {
+	Wallet Wallet
+}
+
+func (q *Queries) GetWalletByPhone(ctx context.Context, phoneNumber *string) (GetWalletByPhoneRow, error) {
+	row := q.db.QueryRow(ctx, getWalletByPhone, phoneNumber)
+	var i GetWalletByPhoneRow
+	err := row.Scan(
+		&i.Wallet.ID,
+		&i.Wallet.UserID,
+		&i.Wallet.AccountID,
+		&i.Wallet.Currency,
+		&i.Wallet.Status,
+		&i.Wallet.CreatedAt,
+		&i.Wallet.UpdatedAt,
+	)
+	return i, err
+}
+
+const getWalletByUser = `-- name: GetWalletByUser :one
+SELECT id, user_id, account_id, currency, status, created_at, updated_at FROM wallets WHERE user_id = $1 AND currency = 'VND'
+`
+
+func (q *Queries) GetWalletByUser(ctx context.Context, userID uuid.UUID) (Wallet, error) {
+	row := q.db.QueryRow(ctx, getWalletByUser, userID)
+	var i Wallet
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.AccountID,
+		&i.Currency,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getWalletStatuses = `-- name: GetWalletStatuses :many
+SELECT id, status FROM wallets WHERE id = ANY($1::uuid[])
+`
+
+type GetWalletStatusesRow struct {
+	ID     uuid.UUID
+	Status string
+}
+
+func (q *Queries) GetWalletStatuses(ctx context.Context, ids []uuid.UUID) ([]GetWalletStatusesRow, error) {
+	rows, err := q.db.Query(ctx, getWalletStatuses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetWalletStatusesRow{}
+	for rows.Next() {
+		var i GetWalletStatusesRow
+		if err := rows.Scan(&i.ID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertRefreshToken = `-- name: InsertRefreshToken :exec
 INSERT INTO refresh_tokens (session_id, token_hash)
 VALUES ($1, $2)

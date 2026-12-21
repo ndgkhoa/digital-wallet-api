@@ -10,6 +10,18 @@ import (
 	"github.com/google/uuid"
 )
 
+type IdempotencyKey struct {
+	UserID      uuid.UUID
+	Key         string
+	Operation   string
+	RequestHash []byte
+	LockedUntil *time.Time
+	ResultID    *uuid.UUID
+	ErrorCode   *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type JournalEntry struct {
 	ID        uuid.UUID
 	Kind      string
@@ -65,6 +77,21 @@ type TransactionPin struct {
 	LockedUntil    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type Transfer struct {
+	ID                uuid.UUID
+	Reference         string
+	SenderWalletID    uuid.UUID
+	RecipientWalletID uuid.UUID
+	Amount            int64
+	Fee               int64
+	Currency          string
+	Note              string
+	Status            string
+	FailureCode       *string
+	EntryID           *uuid.UUID
+	CreatedAt         time.Time
 }
 
 type User struct {
