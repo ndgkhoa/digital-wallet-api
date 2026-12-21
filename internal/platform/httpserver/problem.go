@@ -42,6 +42,8 @@ type Problem struct {
 	Detail    string       `json:"detail,omitempty"`
 	RequestID string       `json:"request_id"`
 	Errors    []FieldError `json:"errors,omitempty"`
+	// AttemptsLeft is set on pin_incorrect.
+	AttemptsLeft *int `json:"attempts_left,omitempty"`
 }
 
 type FieldError struct {
@@ -50,18 +52,24 @@ type FieldError struct {
 }
 
 func AbortWithProblem(c *gin.Context, code ErrorCode, detail string, fieldErrors ...FieldError) {
+	AbortWithProblemFunc(c, code, detail, func(p *Problem) { p.Errors = fieldErrors })
+}
+
+// AbortWithProblemFunc lets the caller add extension members, such as attempts_left.
+func AbortWithProblemFunc(c *gin.Context, code ErrorCode, detail string, extend func(*Problem)) {
 	c.Set(problemCodeKey, code.Code)
 	c.Header("Content-Type", ProblemContentType)
 	if code.Status == http.StatusUnauthorized {
 		c.Header("WWW-Authenticate", "Bearer")
 	}
-	c.AbortWithStatusJSON(code.Status, Problem{
+	problem := Problem{
 		Type:      problemTypeBase + code.Code,
 		Title:     code.Title,
 		Status:    code.Status,
 		Code:      code.Code,
 		Detail:    detail,
 		RequestID: telemetry.RequestID(c.Request.Context()),
-		Errors:    fieldErrors,
-	})
+	}
+	extend(&problem)
+	c.AbortWithStatusJSON(code.Status, problem)
 }
