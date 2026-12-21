@@ -169,3 +169,18 @@ func TestGet_OnlyThePartiesSeeATransfer(t *testing.T) {
 	_, err = f.transfers.Get(t.Context(), carol.id, result.Transfer.ID)
 	require.ErrorIs(t, err, transfer.ErrTransferNotFound)
 }
+
+func TestSend_ClosedSenderIsUnauthenticatedAndLeavesTheKeyFree(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	alice, bob := f.user(t, "0912345678", 0), f.user(t, "0987654321", 0)
+	actor := identity.Actor{UserID: alice.id, Role: identity.RoleCustomer}
+	require.NoError(t, f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password}))
+	cmd := send(t, alice, bob, 1_000, newKey())
+
+	_, err := f.transfers.Send(t.Context(), cmd)
+
+	require.ErrorIs(t, err, identity.ErrUserNotFound)
+	_, err = f.keys.Claim(t.Context(), idempotency.Request{UserID: alice.id, Key: cmd.IdempotencyKey, Operation: "transfer", Fingerprint: transfer.Fingerprint(cmd)})
+	require.NoError(t, err, "nothing was claimed")
+}
