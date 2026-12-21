@@ -97,7 +97,7 @@ A finding needs a concrete failure: this input or state gives this wrong result.
 - [ ] Logging follows `docs/logging-conventions.md`: no new log lines in domain code, the right level, keys from `logkey`, no sensitive data.
 - [ ] Metric labels have few values. No user or account IDs.
 - [ ] Every new outbound call has the timeout, retry rule and failure behaviour from `docs/timeouts-and-failure-modes.md`.
-- [ ] New configuration has a safe default, is validated at start-up, and is documented in `.env.example`.
+- [ ] New configuration has a safe default, is validated at start-up, and is listed in `docs/configuration.md`; `.env.example` changes only if a local run needs it.
 - [ ] A rolling restart from the previous version works: old and new code run together for a while.
 - [ ] README, `docs/` and the runbook still match the code.
 

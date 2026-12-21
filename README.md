@@ -47,7 +47,7 @@ make down
 ```
 
 - **Public API** `:8080` · **Health, readiness, metrics and log level** `:8081`
-- Configuration is read from `WALLET_*` environment variables, see [.env.example](.env.example).
+- Configuration is read from `WALLET_*` environment variables: every one is in [configuration](docs/configuration.md), and [.env.example](.env.example) has what a local run needs.
 
 ## Project structure
 

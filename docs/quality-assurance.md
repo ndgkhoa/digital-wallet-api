@@ -16,7 +16,7 @@ A change is done only when:
 - [ ] It follows [code standards](code-standards.md) and passes [the review checklist](code-review-checklist.md).
 - [ ] Tests exist at the right level (see the test strategy below) and fail without the change.
 - [ ] `make check` is green locally and every CI job is green.
-- [ ] `openapi.yaml`, protos, Bruno, README, `docs/` and `.env.example` are updated in the same pull request.
+- [ ] `openapi.yaml`, protos, Bruno, README and `docs/` (with `docs/configuration.md`) are updated in the same pull request.
 - [ ] Metrics, logs and alerts cover the new failure modes.
 - [ ] The commit history is clean: conventional, scoped, one change per commit.
 
@@ -88,7 +88,7 @@ Before merging the release pull request:
 - [ ] Backup and restore: dump, restore into an empty database, the invariant checker passes.
 - [ ] trivy finds no high or critical issue in the image; govulncheck is clean.
 - [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
-- [ ] README, runbook and `.env.example` match the release.
+- [ ] README, runbook, `docs/configuration.md` and `.env.example` match the release.
 - [ ] The personal-data table in `docs/security-and-data-protection.md` matches the schema, and its check against Decree 356/2025 is recorded in an ADR.
 
 After the release workflow:

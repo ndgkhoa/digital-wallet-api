@@ -2,6 +2,8 @@ package app
 
 import (
 	"log/slog"
+	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -120,4 +122,24 @@ func TestMoneyConfig_Validate(t *testing.T) {
 		tt.change(&cfg)
 		require.ErrorContains(t, cfg.validate(10*time.Second), tt.want, name)
 	}
+}
+
+func TestConfigurationDocs_ListEveryVariable(t *testing.T) {
+	t.Parallel()
+	docs, err := os.ReadFile("../../docs/configuration.md")
+	require.NoError(t, err)
+	var walk func(reflect.Type, string)
+	walk = func(typ reflect.Type, prefix string) {
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			if nested, ok := field.Tag.Lookup("envPrefix"); ok {
+				walk(field.Type, prefix+nested)
+				continue
+			}
+			if name, ok := field.Tag.Lookup("env"); ok {
+				require.Contains(t, string(docs), "`"+prefix+name+"`", "docs/configuration.md misses %s", prefix+name)
+			}
+		}
+	}
+	walk(reflect.TypeFor[Config](), "")
 }
