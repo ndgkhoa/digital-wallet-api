@@ -63,5 +63,15 @@ services:
       redis:
         condition: service_healthy
 
+  worker:
+    image: ${WALLET_IMAGE:-digital-wallet-api:local}
+    command: ["worker"]
+    environment:
+      WALLET_ENV: local
+      WALLET_DB_URL: postgres://wallet_app:${WALLET_APP_PASSWORD:-app-local}@postgres:5432/wallet?sslmode=disable
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   postgres-data:
