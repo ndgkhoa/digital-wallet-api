@@ -36,6 +36,7 @@ Users, sessions and roles, so every money endpoint knows who is calling and what
 
 ## Progress (2026-12-19, PR #3)
 - Done: registration with consent, login, refresh rotation with reuse revocation, logout, `/v1/me`; argon2id; EdDSA tokens with `kid` rotation and `wallet keygen`; spec-driven auth with `x-roles`; Redis rate limits (fail closed for credentials); transaction PIN with lockout; export and closure; admin ledger read API with cursor pagination; `wallet seed`; Redis 8 in compose; Bruno flows.
+- Code review 2026-12-21: 1 important + 1 medium + 2 nits fixed (closed-account token gave 500; PIN hash kept on closure; Bearer case; 503 wording). Report: `plans/reports/code-review-261221-0837-identity-and-access-report.md`.
 - Moved to phase 04, where they are first used: wallet limits per transaction, day and month; per-user limits on money endpoints; PIN check on money endpoints (`identity.VerifyPIN` is ready).
 
 ## Success criteria
