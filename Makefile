@@ -14,7 +14,7 @@ COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/main
 
 .DEFAULT_GOAL := help
-.PHONY: help setup generate tidy lint lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
+.PHONY: help setup generate generated tidy lint lint-tests lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -49,6 +49,15 @@ lint-contracts: $(NODE_DEPS) ## Lint the OpenAPI document and check it for break
 		rm -f .openapi-base.yaml; exit $$status; \
 	else echo "no api/openapi.yaml on $(BASE_REF); breaking check skipped"; fi
 
+TEST_FILES := $(shell find internal cmd -name '*_test.go' -not -path '*/gen/*')
+
+lint-tests: ## Check the test conventions the Go linters cannot see
+	@! grep -nE '^func Test[A-Za-z0-9]+_[A-Za-z0-9]+_' $(TEST_FILES) || { echo "test names are Test<Subject>_<Behaviour>, with one underscore"; exit 1; }
+	@! grep -nE 'range (\[\]struct|map\[)' $(TEST_FILES) || { echo "name a table tests := []struct{...} and run each case with t.Run"; exit 1; }
+
+generated: generate ## Fail if generated code is not up to date
+	git diff --exit-code -- internal/httpapi/gen 'internal/*/store'
+
 lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql
 	$(TOOL) sqlc vet
@@ -69,7 +78,7 @@ vuln: ## Check dependencies for known vulnerabilities
 secrets: ## Scan the Git history for secrets
 	$(TOOL) gitleaks git --no-banner --redact
 
-check: tidy lint test vuln ## Everything CI checks on Go code
+check: tidy generated lint lint-tests lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
 
 binary: ## Compile bin/wallet
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/wallet ./cmd/wallet

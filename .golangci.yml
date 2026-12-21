@@ -31,12 +31,16 @@ linters:
     - sloglint
     - sqlclosecheck
     - testifylint
+    - testpackage
     - thelper
     - unconvert
     - unparam
     - usestdlibvars
     - wastedassign
   settings:
+    testpackage:
+      # White-box tests live in *_internal_test.go, so the exception is visible in the file name.
+      skip-regexp: _internal_test\.go$
     depguard:
       rules:
         assertions:
@@ -94,6 +98,8 @@ linters:
       forbid:
         - pattern: ^time\.Now$
           msg: take time from platform/clock so tests control it
+        - pattern: ^(require|assert)\.Error$
+          msg: assert the error with ErrorIs or ErrorAs, or ErrorContains for errors from outside code
         - pattern: ^fmt\.Print(f|ln)?$
           msg: write logs with slog; only cmd prints
         - pattern: ^log\.(Print|Fatal|Panic)(f|ln)?$

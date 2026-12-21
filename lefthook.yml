@@ -13,6 +13,14 @@ pre-commit:
       run: go mod tidy -diff && cd tools && go mod tidy -diff
     - name: secrets
       run: go tool -modfile=tools/go.mod gitleaks git --staged --no-banner --redact
+    - name: test conventions
+      glob: "*_test.go"
+      run: make --silent lint-tests
+
+pre-push:
+  jobs:
+    - name: checks that run in a minute or two; CI runs the full suite
+      run: make --silent tidy generated lint lint-tests lint-sql
 
 commit-msg:
   jobs:
