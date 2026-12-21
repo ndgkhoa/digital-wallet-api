@@ -93,3 +93,27 @@ func TestTransfers_WrongPINCountsDownThenLocks(t *testing.T) {
 	require.Equal(t, "900", locked.Header().Get("Retry-After"))
 	requireProblem(t, a.do(t, transferCall(alice, "0987654321", "1000", ids.New().String())), http.StatusLocked, "pin_locked")
 }
+
+func TestTransfers_PagesShowFailuresAndAcceptWalletIDs(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	alice, bob := a.customer(t, "0912345678", 100_000), a.customer(t, "0987654321", 0)
+	byWallet := transferCall(alice, "", "1000", ids.New().String())
+	byWallet.body.(map[string]any)["recipient"] = map[string]string{"wallet_id": bob.walletID}
+	require.Equal(t, http.StatusCreated, a.do(t, byWallet).Code)
+	a.do(t, transferCall(alice, "0987654321", "500000", ids.New().String()))
+
+	first := decode[map[string]any](t, a.do(t, call{method: http.MethodGet, path: "/v1/transfers?limit=1", token: alice.token}))
+	rejected := first["items"].([]any)[0].(map[string]any)
+	require.Equal(t, "rejected", rejected["status"])
+	require.Equal(t, "insufficient_funds", rejected["failure_code"])
+	next := decode[map[string]any](t, a.do(t, call{method: http.MethodGet, path: "/v1/transfers?limit=1&cursor=" + first["next_cursor"].(string), token: alice.token}))
+	require.Equal(t, bob.walletID, next["items"].([]any)[0].(map[string]any)["recipient_wallet_id"])
+
+	for _, path := range []string{"/v1/wallets/me/statement", "/v1/transfers"} {
+		bad := a.do(t, call{method: http.MethodGet, path: path + "?cursor=AAAAAAAAAAAAAAAAAAAAAA", token: alice.token})
+		requireProblem(t, bad, http.StatusBadRequest, "validation_failed")
+	}
+	tooBig := a.do(t, transferCall(alice, "0987654321", "9999999999999999999", ids.New().String()))
+	requireProblem(t, tooBig, http.StatusUnprocessableEntity, "amount_out_of_range")
+}
