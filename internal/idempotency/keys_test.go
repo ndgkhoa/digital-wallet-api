@@ -157,3 +157,24 @@ func TestKeys_SameKeyForAnotherOperationIsReused(t *testing.T) {
 
 	require.ErrorIs(t, err, idempotency.ErrReused)
 }
+
+func TestNewKeys_Rejects(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	_, err := idempotency.NewKeys(nil, f.clock, leaseTTL)
+	require.Error(t, err)
+	_, err = idempotency.NewKeys(f.db, f.clock, 0)
+	require.Error(t, err)
+}
+
+func TestKeys_ReportDatabaseFailures(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	claim, err := f.keys.Claim(t.Context(), f.request(key, "a"))
+	require.NoError(t, err)
+	f.db.Close()
+
+	_, err = f.keys.Claim(t.Context(), f.request("key-fedcba9876543210", "a"))
+	require.ErrorContains(t, err, "claim idempotency key")
+	require.ErrorContains(t, f.keys.Release(t.Context(), *claim.Lease), "release idempotency key")
+}

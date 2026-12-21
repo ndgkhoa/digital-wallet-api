@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
@@ -56,4 +58,27 @@ func TestKeygenCommand_PrintsAKeyTheServiceAccepts(t *testing.T) {
 	require.Equal(t, "k1", id)
 	_, err := identity.ParseSigningKey(seed)
 	require.NoError(t, err)
+}
+
+func TestCommands_StopOnMissingConfiguration(t *testing.T) {
+	t.Setenv("WALLET_ENV", "test")
+	t.Setenv("WALLET_DB_URL", "")
+	for _, tt := range []struct {
+		command func() *cobra.Command
+		args    []string
+		want    string
+	}{
+		{newServeCommand, nil, "WALLET_DB_URL"},
+		{newWorkerCommand, nil, "WALLET_DB_URL"},
+		{newSeedCommand, []string{"--customers", "1"}, "WALLET_DB_URL"},
+		{newMigrateCommand, nil, "WALLET_DB_MIGRATE_URL"},
+	} {
+		command := tt.command()
+		command.SetArgs(tt.args)
+		command.SetOut(io.Discard)
+		command.SetErr(io.Discard)
+		require.ErrorContains(t, command.ExecuteContext(t.Context()), tt.want, command.Use)
+	}
+	t.Setenv("WALLET_ENV", "nowhere")
+	require.ErrorContains(t, newWorkerCommand().ExecuteContext(t.Context()), "WALLET_ENV")
 }
