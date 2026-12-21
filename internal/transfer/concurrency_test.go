@@ -38,6 +38,7 @@ func TestSend_ConcurrentSpendsNeverOverdraw(t *testing.T) {
 	require.Equal(t, int64(175), refused.Load())
 	require.Zero(t, f.balance(t, alice.wallet.AccountID))
 	require.Equal(t, int64(250_000), f.balance(t, bob.wallet.AccountID))
+	require.Equal(t, 25, f.events(t))
 	f.requireLedgerConsistent(t)
 }
 

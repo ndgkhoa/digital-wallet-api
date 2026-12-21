@@ -142,7 +142,7 @@ linters:
   exclusions:
     generated: strict
     rules:
-      - path: internal/platform/(clock|httpserver)/
+      - path: internal/platform/(clock|httpserver)/|internal/jobs/job_log\.go
         linters: [forbidigo]
         text: time\.Now
       - path: cmd/

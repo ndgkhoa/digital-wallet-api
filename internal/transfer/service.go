@@ -29,6 +29,7 @@ type Deps struct {
 	Ledger   *ledger.Service
 	Identity *identity.Service
 	Keys     *idempotency.Keys
+	Events   Events
 	Clock    clock.Clock
 }
 
@@ -45,8 +46,8 @@ type Result struct {
 }
 
 func NewService(cfg Config, deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Ledger == nil || deps.Identity == nil || deps.Keys == nil || deps.Clock == nil {
-		return nil, errors.New("transfer service needs a database, the ledger, identity, idempotency keys and a clock")
+	if deps.DB == nil || deps.Ledger == nil || deps.Identity == nil || deps.Keys == nil || deps.Events == nil || deps.Clock == nil {
+		return nil, errors.New("transfer service needs a database, the ledger, identity, idempotency keys, events and a clock")
 	}
 	if cfg.Calendar.Location() == nil || cfg.MaxAmount <= 0 {
 		return nil, errors.New("transfer service needs a business calendar and a maximum amount")
@@ -123,6 +124,9 @@ func (s *Service) send(ctx context.Context, lease idempotency.Lease, cmd SendCom
 		completed := draft
 		completed.EntryID = posted.ID()
 		if err := s.repo.WithTx(tx).insert(ctx, completed); err != nil {
+			return err
+		}
+		if err := s.deps.Events.TransferCompleted(ctx, tx, completed.completedEvent()); err != nil {
 			return err
 		}
 		return s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: draft.ID})

@@ -3,6 +3,7 @@ package transfer_test
 import (
 	"bytes"
 	"crypto/ed25519"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
@@ -75,9 +77,11 @@ func newFixture(t *testing.T) fixture {
 	require.NoError(t, err)
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(t, err)
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{})
+	require.NoError(t, err)
 	transfers, err := transfer.NewService(
 		transfer.Config{Fees: fees, Limits: limits, MaxAmount: 1_000_000_000_000, Calendar: calendar},
-		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Clock: clk},
+		transfer.Deps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Events: jobs.NewEvents(riverClient), Clock: clk},
 	)
 	require.NoError(t, err)
 	return fixture{db: db, clock: clk, ledger: ledgerService, identity: identityService, keys: keys, transfers: transfers}
@@ -150,4 +154,12 @@ func send(t *testing.T, from, to user, amount int64, key string) transfer.SendCo
 
 func newKey() string {
 	return ids.New().String()
+}
+
+// events counts transfer.completed jobs, the events recorded with completed transfers.
+func (f fixture) events(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.db.Pool().QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = 'transfer.completed'").Scan(&n))
+	return n
 }
