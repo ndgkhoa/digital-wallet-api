@@ -50,15 +50,25 @@ func (s *Service) Account(ctx context.Context, id uuid.UUID) (*Account, error) {
 
 // LockAccount holds the account until the caller's transaction ends, so its balance cannot change meanwhile.
 func (s *Service) LockAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Account, error) {
-	locked, err := s.repo.WithTx(tx).LockAccounts(ctx, []uuid.UUID{id})
+	locked, err := s.LockAccounts(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
-	account, ok := locked[id]
-	if !ok {
-		return nil, fmt.Errorf("account %s: %w", id, ErrAccountNotFound)
+	return locked[id], nil
+}
+
+// LockAccounts locks every account in one statement in ID order, the order Post uses, so callers cannot deadlock each other.
+func (s *Service) LockAccounts(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]*Account, error) {
+	locked, err := s.repo.WithTx(tx).LockAccounts(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	return account, nil
+	for _, id := range ids {
+		if _, ok := locked[id]; !ok {
+			return nil, fmt.Errorf("account %s: %w", id, ErrAccountNotFound)
+		}
+	}
+	return locked, nil
 }
 
 func (s *Service) SystemAccount(ctx context.Context, code SystemAccount, currency money.Currency) (*Account, error) {
