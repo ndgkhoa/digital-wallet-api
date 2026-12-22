@@ -71,3 +71,10 @@ sql:
       go:
         <<: *go
         out: internal/hold/store
+  - engine: postgresql
+    schema: migrations
+    queries: internal/audit/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/audit/store
