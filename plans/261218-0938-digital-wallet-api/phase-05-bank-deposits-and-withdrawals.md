@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Bank simulator, deposits and withdrawals"
-status: in-progress
+status: completed
 priority: P1
 dependencies: [4]
 ---
@@ -31,10 +31,10 @@ Money entering and leaving through an outside bank that behaves like a real one:
 1. Bank simulator with its own tests and fault switches. Done.
 2. Bank client: breaker, retries for payouts only, single-try lookups, `wallet_bank_calls_total`. Done.
 3. Deposit flow and suspense handling: per-wallet `DEP-` reference, signed callback inbox with dedup, `deposit.reported` job that confirms with the bank before posting, suspense for unmatched money, Bruno flow through banksim. Done.
-4. Withdrawal flow through the in-flight accounts from phase 02; worker with `MaxAttempts` and `UniqueOpts`.
-5. Status-check job for withdrawals stuck in `processing`.
-6. Toxiproxy between the app and the simulator; QC scenarios 8 to 11.
+4. Withdrawal flow through the in-flight accounts from phase 02; worker with `MaxAttempts` and `UniqueOpts`: `POST /v1/withdrawals` (PIN, idempotency key, shared `limits` package and `wallet_outgoing` view), `withdrawal.requested` job, account numbers sealed with AES-256-GCM bound to the reference. Done.
+5. Status-check job for withdrawals stuck in `processing`: the same `Advance` asks by reference, resends under the same key when the bank never got it, snoozes 30 s while the bank processes; payout callbacks add `withdrawal.reported`. Done.
+6. Toxiproxy between the app and the simulator; QC scenarios 8 to 11: latency and reset toxics in `TestAdvance_NetworkFaultsKeepTheWithdrawalProcessing`; QC 8–9 in the deposit tests and Bruno, QC 10 in `TestAdvance_UnknownOutcomeKeepsProcessingAndPaysOnce`, QC 11 in `TestAdvance_ReleasesTheMoneyWhenTheBankRefuses`. Done.
 
 ## Success criteria
-- [ ] No transaction is open during a bank call. A test blocks the bank and checks `pg_stat_activity`.
-- [ ] Killing the worker at any point leaves every withdrawal recoverable and the ledger balanced.
+- [x] No transaction is open during a bank call. `TestAdvance_HoldsNoTransactionWhileTheBankIsSlow` reads `pg_stat_activity` while the bank is delayed; it fails when the call is moved into a transaction.
+- [x] Killing the worker at any point leaves every withdrawal recoverable and the ledger balanced. Each step is a separate commit (hold, marked sent, bank call, outcome), each is repeatable, and River runs a killed worker's job again after 2 minutes. Tests fail each step in turn (`TestAdvance_FailureMarkingItSentSendsNothing`, `TestAdvance_FailurePostingTheOutcomeIsRetried`, lost replies, network faults) and check one posting and a balanced ledger.

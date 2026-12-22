@@ -70,7 +70,7 @@ Run by the e2e suite on every pull request. Each row ends with the invariant che
 | 7 | Monthly limit reached | 422 `limit_exceeded` at the right total |
 | 8 | Deposit, bank confirms | Balance rises once |
 | 9 | Deposit, bank callback arrives twice | Balance rises once |
-| 10 | Withdrawal, bank times out | Stays `pending`; status check later settles it |
+| 10 | Withdrawal, bank times out | Stays `processing`; status check later settles it, paid once |
 | 11 | Withdrawal, bank rejects after the hold | Hold released, balance restored |
 | 12 | Hold, partial capture, release the rest | Captured amount moves; the rest returns |
 | 13 | Hold expires | Released by the worker; event sent |

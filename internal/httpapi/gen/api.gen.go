@@ -175,6 +175,38 @@ func (e TransferStatus) Valid() bool {
 	}
 }
 
+// Defines values for WithdrawalStatus.
+const (
+	Failed     WithdrawalStatus = "failed"
+	Pending    WithdrawalStatus = "pending"
+	Processing WithdrawalStatus = "processing"
+	Succeeded  WithdrawalStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WithdrawalStatus enum.
+func (e WithdrawalStatus) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Pending:
+		return true
+	case Processing:
+		return true
+	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// BankAccount defines model for BankAccount.
+type BankAccount struct {
+	// AccountNumber The account to pay; stored encrypted and shown only by its last four digits.
+	//
+	// Example: 0123456789
+	AccountNumber string `json:"account_number"`
+}
+
 // BankCallback Unknown fields are allowed, so the bank can add some without breaking callbacks.
 type BankCallback struct {
 	// Transaction The bank's record as it was when the notice was sent; the job reads it again.
@@ -192,6 +224,11 @@ type BankTransaction struct {
 	//
 	// Example: DP01JFQ3X6W2T9C8B7A6Z5Y4X3
 	Id string `json:"id"`
+
+	// Reference Our reference on the transaction, such as a withdrawal's WDR code.
+	//
+	// Example: WDR-7KQ2MZXW4B
+	Reference *string `json:"reference,omitempty"`
 }
 
 // CloseAccountRequest defines model for CloseAccountRequest.
@@ -234,6 +271,20 @@ type CreateTransferRequest struct {
 
 	// Recipient Who receives the money, by phone number or wallet ID; exactly one.
 	Recipient Recipient `json:"recipient"`
+}
+
+// CreateWithdrawalRequest defines model for CreateWithdrawalRequest.
+type CreateWithdrawalRequest struct {
+	// Amount Amount to withdraw in minor units.
+	//
+	// Example: 500000
+	Amount      string      `json:"amount"`
+	BankAccount BankAccount `json:"bank_account"`
+
+	// Currency ISO 4217 code; only VND is enabled.
+	//
+	// Example: VND
+	Currency string `json:"currency"`
 }
 
 // DepositReference defines model for DepositReference.
@@ -735,6 +786,61 @@ type TransferPage struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
+// Withdrawal defines model for Withdrawal.
+type Withdrawal struct {
+	// Amount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	//
+	// Example: 150000
+	Amount MinorUnits `json:"amount"`
+
+	// BankAccountLast4 Last four digits of the bank account.
+	//
+	// Example: 6789
+	BankAccountLast4 string `json:"bank_account_last4"`
+
+	// CreatedAt When it was requested.
+	//
+	// Example: 2026-12-21T03:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Currency ISO 4217 code.
+	//
+	// Example: VND
+	Currency string `json:"currency"`
+
+	// FailureReason Why the bank refused a failed withdrawal.
+	//
+	// Example: account_closed
+	FailureReason *string `json:"failure_reason,omitempty"`
+
+	// Id Withdrawal ID.
+	//
+	// Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a91
+	Id openapi_types.UUID `json:"id"`
+
+	// Reference Code the bank shows on the payout.
+	//
+	// Example: WDR-7KQ2MZXW4B
+	Reference string `json:"reference"`
+
+	// Status pending: held, not yet sent. processing: at the bank. succeeded: paid out.
+	// failed: the bank refused it and the money is back in the wallet.
+	//
+	// Example: processing
+	Status WithdrawalStatus `json:"status"`
+
+	// UpdatedAt When its status last changed.
+	//
+	// Example: 2026-12-21T03:00:05Z
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// WithdrawalStatus pending: held, not yet sent. processing: at the bank. succeeded: paid out.
+// failed: the bank refused it and the money is back in the wallet.
+//
+// Example: processing
+type WithdrawalStatus string
+
 // AccountId defines model for AccountId.
 type AccountId = openapi_types.UUID
 
@@ -752,6 +858,9 @@ type TransactionPin = string
 
 // TransferId defines model for TransferId.
 type TransferId = openapi_types.UUID
+
+// WithdrawalId defines model for WithdrawalId.
+type WithdrawalId = openapi_types.UUID
 
 // BadRequest RFC 9457 problem details. Clients must ignore members they do not know, as RFC 9457 section 3.2 says, so new extension members are not breaking.
 //
@@ -844,6 +953,15 @@ type GetWalletStatementParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateWithdrawalParams defines parameters for CreateWithdrawal.
+type CreateWithdrawalParams struct {
+	// IdempotencyKey A new random value for each transfer, reused only when retrying it. A UUID fits.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// TransactionPIN The caller's six-digit transaction PIN. It is never logged or stored with the request.
+	TransactionPIN TransactionPin `json:"Transaction-PIN"`
+}
+
 // ReceiveBankCallbackJSONRequestBody defines body for ReceiveBankCallback for application/json ContentType.
 type ReceiveBankCallbackJSONRequestBody = BankCallback
 
@@ -864,6 +982,9 @@ type CreateTransferJSONRequestBody = CreateTransferRequest
 
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = RegisterUserRequest
+
+// CreateWithdrawalJSONRequestBody defines body for CreateWithdrawal for application/json ContentType.
+type CreateWithdrawalJSONRequestBody = CreateWithdrawalRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -915,6 +1036,12 @@ type ServerInterface interface {
 	// GetWalletStatement List the postings of the caller's wallet
 	// (GET /v1/wallets/me/statement)
 	GetWalletStatement(c *gin.Context, params GetWalletStatementParams)
+	// CreateWithdrawal Withdraw money to a bank account
+	// (POST /v1/withdrawals)
+	CreateWithdrawal(c *gin.Context, params CreateWithdrawalParams)
+	// GetWithdrawal Get one withdrawal
+	// (GET /v1/withdrawals/{withdrawal_id})
+	GetWithdrawal(c *gin.Context, withdrawalId WithdrawalId)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1285,6 +1412,96 @@ func (siw *ServerInterfaceWrapper) GetWalletStatement(c *gin.Context) {
 	siw.Handler.GetWalletStatement(c, params)
 }
 
+// CreateWithdrawal operation middleware
+func (siw *ServerInterfaceWrapper) CreateWithdrawal(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateWithdrawalParams
+
+	headers := c.Request.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for Idempotency-Key, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter Idempotency-Key: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Header parameter Idempotency-Key is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required header parameter "Transaction-PIN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Transaction-PIN")]; found {
+		var TransactionPIN TransactionPin
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for Transaction-PIN, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Transaction-PIN", valueList[0], &TransactionPIN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "password"})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter Transaction-PIN: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.TransactionPIN = TransactionPIN
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Header parameter Transaction-PIN is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateWithdrawal(c, params)
+}
+
+// GetWithdrawal operation middleware
+func (siw *ServerInterfaceWrapper) GetWithdrawal(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "withdrawal_id" -------------
+	var withdrawalId WithdrawalId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "withdrawal_id", c.Param("withdrawal_id"), &withdrawalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter withdrawal_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetWithdrawal(c, withdrawalId)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -1327,6 +1544,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/v1/transfers/:transfer_id", wrapper.GetTransfer)
 	router.GET(options.BaseURL+"/v1/wallets/me/statement", wrapper.GetWalletStatement)
 	router.GET(options.BaseURL+"/v1/wallets/me/deposit-reference", wrapper.GetDepositReference)
+	router.POST(options.BaseURL+"/v1/withdrawals", wrapper.CreateWithdrawal)
+	router.GET(options.BaseURL+"/v1/withdrawals/:withdrawal_id", wrapper.GetWithdrawal)
 	router.POST(options.BaseURL+"/v1/bank/callbacks", wrapper.ReceiveBankCallback)
 }
 
@@ -6279,6 +6498,801 @@ func (response GetWalletStatement503ApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type CreateWithdrawalRequestObject struct {
+	Params CreateWithdrawalParams
+	Body   *CreateWithdrawalJSONRequestBody
+}
+
+type CreateWithdrawalResponseObject interface {
+	VisitCreateWithdrawalResponse(w http.ResponseWriter) error
+}
+
+type CreateWithdrawal202ResponseHeaders struct {
+	IdempotentReplayed *bool
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type CreateWithdrawal202JSONResponse struct {
+	Body    Withdrawal
+	Headers CreateWithdrawal202ResponseHeaders
+}
+
+func (response CreateWithdrawal202JSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.IdempotentReplayed != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Idempotent-Replayed", *response.Headers.IdempotentReplayed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "boolean", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Idempotent-Replayed: %w", err)
+			}
+			w.Header().Set("Idempotent-Replayed", v)
+		}
+	}
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal400ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal401ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal403ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal409ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal415ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal422ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal423ApplicationProblemPlusJSONResponse struct {
+	LockedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal423ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(423)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal429ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal500ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWithdrawal503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWithdrawal503ApplicationProblemPlusJSONResponse) VisitCreateWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawalRequestObject struct {
+	WithdrawalId WithdrawalId `json:"withdrawal_id"`
+}
+
+type GetWithdrawalResponseObject interface {
+	VisitGetWithdrawalResponse(w http.ResponseWriter) error
+}
+
+type GetWithdrawal200ResponseHeaders struct {
+	RateLimitLimit     *int32
+	RateLimitRemaining *int32
+	RateLimitReset     *int32
+}
+
+type GetWithdrawal200JSONResponse struct {
+	Body    Withdrawal
+	Headers GetWithdrawal200ResponseHeaders
+}
+
+func (response GetWithdrawal200JSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal400ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal401ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal403ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal404ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal429ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal500ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWithdrawal503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetWithdrawal503ApplicationProblemPlusJSONResponse) VisitGetWithdrawalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ServiceUnavailableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetLedgerAccount Get a ledger account
@@ -6329,6 +7343,12 @@ type StrictServerInterface interface {
 	// GetWalletStatement List the postings of the caller's wallet
 	// (GET /v1/wallets/me/statement)
 	GetWalletStatement(ctx context.Context, request GetWalletStatementRequestObject) (GetWalletStatementResponseObject, error)
+	// CreateWithdrawal Withdraw money to a bank account
+	// (POST /v1/withdrawals)
+	CreateWithdrawal(ctx context.Context, request CreateWithdrawalRequestObject) (CreateWithdrawalResponseObject, error)
+	// GetWithdrawal Get one withdrawal
+	// (GET /v1/withdrawals/{withdrawal_id})
+	GetWithdrawal(ctx context.Context, request GetWithdrawalRequestObject) (GetWithdrawalResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -6907,6 +7927,76 @@ func (sh *strictHandler) GetWalletStatement(ctx *gin.Context, params GetWalletSt
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetWalletStatementResponseObject); ok {
 		if err := validResponse.VisitGetWalletStatementResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateWithdrawal operation middleware
+func (sh *strictHandler) CreateWithdrawal(ctx *gin.Context, params CreateWithdrawalParams) {
+	var request CreateWithdrawalRequestObject
+
+	request.Params = params
+
+	var body CreateWithdrawalJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateWithdrawal(ctx, request.(CreateWithdrawalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWithdrawal")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateWithdrawalResponseObject); ok {
+		if err := validResponse.VisitCreateWithdrawalResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWithdrawal operation middleware
+func (sh *strictHandler) GetWithdrawal(ctx *gin.Context, withdrawalId WithdrawalId) {
+	var request GetWithdrawalRequestObject
+
+	request.WithdrawalId = withdrawalId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.GetWithdrawal(ctx, request.(GetWithdrawalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWithdrawal")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetWithdrawalResponseObject); ok {
+		if err := validResponse.VisitGetWithdrawalResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

@@ -33,7 +33,7 @@ Double-entry digital wallet backend in Go: wallets on an append-only ledger in P
 | 02 | [Ledger core](phase-02-ledger-core.md) | completed |
 | 03 | [Identity and access](phase-03-identity-and-access.md) | completed |
 | 04 | [Transfers](phase-04-transfers.md) | completed |
-| 05 | [Bank simulator, deposits and withdrawals](phase-05-bank-deposits-and-withdrawals.md) | in-progress |
+| 05 | [Bank simulator, deposits and withdrawals](phase-05-bank-deposits-and-withdrawals.md) | completed |
 | 06 | [Holds, refunds and the internal gRPC API](phase-06-holds-refunds-and-grpc.md) | pending |
 | 07 | [Reconciliation](phase-07-reconciliation.md) | pending |
 | 08 | [Operations: audit, webhooks, telemetry](phase-08-operations.md) | pending |

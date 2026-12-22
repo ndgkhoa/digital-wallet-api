@@ -19,6 +19,7 @@ const (
 	JobKind     = "job.kind"
 	JobID       = "job.id"
 	JobAttempt  = "job.attempt"
+	Outcome     = "outcome"
 	Concurrency = "concurrency"
 	Breaker     = "breaker"
 	From        = "from"

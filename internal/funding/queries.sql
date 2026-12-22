@@ -23,3 +23,28 @@ INSERT INTO deposits (id, bank_transaction_id, reference, wallet_id, amount, cur
 VALUES (
   @id, @bank_transaction_id, @reference, sqlc.narg(wallet_id), @amount, @currency, @status, @entry_id, @created_at
 );
+
+-- name: InsertWithdrawal :exec
+INSERT INTO withdrawals (
+  id, reference, wallet_id, account_id, amount, currency, bank_account_key_id, bank_account_ciphertext,
+  bank_account_last4, bank_account_hmac, status, hold_entry_id, created_at, updated_at
+) VALUES (
+  @id, @reference, @wallet_id, @account_id, @amount, @currency, @bank_account_key_id, @bank_account_ciphertext,
+  @bank_account_last4, @bank_account_hmac, @status, @hold_entry_id, @created_at, @updated_at
+);
+
+-- name: GetWithdrawal :one
+SELECT * FROM withdrawals WHERE id = @id;
+
+-- Locked so the callback job and the payout job settle a withdrawal once.
+-- name: LockWithdrawal :one
+SELECT * FROM withdrawals WHERE id = @id FOR UPDATE;
+
+-- name: WithdrawalIDByReference :one
+SELECT id FROM withdrawals WHERE reference = @reference;
+
+-- name: UpdateWithdrawal :exec
+UPDATE withdrawals
+SET status = @status, failure_reason = sqlc.narg(failure_reason), bank_transaction_id = sqlc.narg(bank_transaction_id),
+  final_entry_id = sqlc.narg(final_entry_id), updated_at = @updated_at
+WHERE id = @id;

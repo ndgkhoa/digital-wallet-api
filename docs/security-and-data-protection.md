@@ -47,6 +47,7 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 | `refresh-ip` | client IP | 60 a minute | 503 |
 | `reauth-user` | user | 5 in 15 minutes, for setting the PIN and closing the account, which ask for the password | 503 |
 | `transfer-user` | user | 30 a minute, for sending money | open: PIN guesses are capped in Postgres, and locks and limits there protect the money |
+| `withdrawal-user` | user | 10 a minute, for withdrawals | open, for the same reason |
 
 ## Database roles
 
@@ -64,7 +65,7 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 |---|---|---|---|
 | Phone number | login, finding a recipient | plain (it is the login), masked in logs | while the account is open, then pseudonymised |
 | Full name | showing the recipient before a transfer | plain | as above |
-| Bank account number | withdrawals | AES-256-GCM encrypted in the app, plus last four digits and an HMAC for lookups | as above |
+| Bank account number | withdrawals | AES-256-GCM in the app with a key ID, bound to the withdrawal's reference, plus last four digits and an HMAC for lookups | as above |
 | Password | authentication | argon2id hash | until changed |
 | Transaction PIN | confirming transfers | HMAC pepper, then argon2id | until changed; replaced on closure |
 | Transfer note | message between sender and recipient | plain, max 140 characters | with the transfer |

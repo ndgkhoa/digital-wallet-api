@@ -110,3 +110,88 @@ func (r *repository) insertDeposit(ctx context.Context, d Deposit) error {
 	}
 	return nil
 }
+
+func (r *repository) insertWithdrawal(ctx context.Context, w Withdrawal) error {
+	err := r.q.InsertWithdrawal(ctx, store.InsertWithdrawalParams{
+		ID: w.id, Reference: w.reference, WalletID: w.walletID, AccountID: w.accountID, Amount: w.amount.Minor(),
+		Currency: string(w.amount.Currency()), BankAccountKeyID: w.bankAccount.keyID, BankAccountCiphertext: w.bankAccount.ciphertext,
+		BankAccountLast4: w.bankAccount.last4, BankAccountHmac: w.bankAccount.lookup, Status: string(w.status),
+		HoldEntryID: w.holdEntryID, CreatedAt: w.createdAt, UpdatedAt: w.updatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("insert withdrawal: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) withdrawal(ctx context.Context, id uuid.UUID) (Withdrawal, error) {
+	row, err := r.q.GetWithdrawal(ctx, id)
+	return toWithdrawal(row, err)
+}
+
+func (r *repository) lockWithdrawal(ctx context.Context, id uuid.UUID) (Withdrawal, error) {
+	row, err := r.q.LockWithdrawal(ctx, id)
+	return toWithdrawal(row, err)
+}
+
+func (r *repository) withdrawalByReference(ctx context.Context, reference string) (uuid.UUID, error) {
+	id, err := r.q.WithdrawalIDByReference(ctx, reference)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrWithdrawalNotFound
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("find withdrawal: %w", err)
+	}
+	return id, nil
+}
+
+func (r *repository) updateWithdrawal(ctx context.Context, w Withdrawal) error {
+	params := store.UpdateWithdrawalParams{ID: w.id, Status: string(w.status), UpdatedAt: w.updatedAt}
+	if w.failureReason != "" {
+		params.FailureReason = &w.failureReason
+	}
+	if w.bankTransactionID != "" {
+		params.BankTransactionID = &w.bankTransactionID
+	}
+	if w.finalEntryID != uuid.Nil {
+		params.FinalEntryID = &w.finalEntryID
+	}
+	if err := r.q.UpdateWithdrawal(ctx, params); err != nil {
+		return fmt.Errorf("update withdrawal: %w", err)
+	}
+	return nil
+}
+
+func toWithdrawal(row store.Withdrawal, err error) (Withdrawal, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Withdrawal{}, ErrWithdrawalNotFound
+	}
+	if err != nil {
+		return Withdrawal{}, fmt.Errorf("read withdrawal: %w", err)
+	}
+	currency, err := money.ParseCurrency(row.Currency)
+	if err != nil {
+		return Withdrawal{}, err
+	}
+	amount, err := money.New(row.Amount, currency)
+	if err != nil {
+		return Withdrawal{}, err
+	}
+	w := Withdrawal{
+		id: row.ID, reference: row.Reference, walletID: row.WalletID, accountID: row.AccountID, amount: amount,
+		bankAccount: sealedAccount{
+			keyID: row.BankAccountKeyID, ciphertext: row.BankAccountCiphertext, last4: row.BankAccountLast4, lookup: row.BankAccountHmac,
+		},
+		status: WithdrawalStatus(row.Status), holdEntryID: row.HoldEntryID, createdAt: row.CreatedAt, updatedAt: row.UpdatedAt,
+	}
+	if row.FailureReason != nil {
+		w.failureReason = *row.FailureReason
+	}
+	if row.BankTransactionID != nil {
+		w.bankTransactionID = *row.BankTransactionID
+	}
+	if row.FinalEntryID != nil {
+		w.finalEntryID = *row.FinalEntryID
+	}
+	return w, nil
+}

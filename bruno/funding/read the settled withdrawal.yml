@@ -1,0 +1,27 @@
+info:
+  name: read the settled withdrawal
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/withdrawals/{{withdrawalId}}"
+  auth:
+    type: bearer
+    token: "{{withdrawerToken}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // The worker pays it out and the bank's callback settles it a moment later.
+        await bru.sleep(4000);
+    - type: tests
+      code: |-
+        test("settles once the bank confirms the payout", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.status).to.equal("succeeded");
+        });
+
+settings:
+  encodeUrl: true

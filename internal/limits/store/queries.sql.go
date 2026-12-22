@@ -16,8 +16,8 @@ const sumOutgoing = `-- name: SumOutgoing :one
 SELECT
   coalesce(sum(amount) FILTER (WHERE created_at >= $1), 0)::bigint AS day,
   coalesce(sum(amount), 0)::bigint AS month
-FROM transfers
-WHERE sender_wallet_id = $2 AND status = 'completed' AND created_at >= $3 AND created_at < $4
+FROM wallet_outgoing
+WHERE wallet_id = $2 AND created_at >= $3 AND created_at < $4
 `
 
 type SumOutgoingParams struct {

@@ -17,6 +17,9 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	t.Setenv("WALLET_REDIS_URL", "redis://localhost:6379/0")
 	t.Setenv("WALLET_BANK_URL", "http://127.0.0.1:1")
 	t.Setenv("WALLET_BANK_CALLBACK_SECRET", "bank-callback-secret-0123456789ab")
+	t.Setenv("WALLET_BANK_ACCOUNT_KEYS", "a1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	t.Setenv("WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID", "a1")
+	t.Setenv("WALLET_BANK_ACCOUNT_LOOKUP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed+",k0:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
@@ -95,9 +98,14 @@ func TestConfig_CommandRequirements(t *testing.T) {
 		SigningKeys: map[string]string{"local-1": testSeed}, ActiveKeyID: "local-1",
 		PINKeys: map[string]string{"local-1": testSeed}, PINActiveKeyID: "local-1",
 	}
+	cfg.Bank = BankConfig{
+		AccountKeys: map[string]string{"local-1": testSeed}, AccountActiveKeyID: "local-1", AccountLookupKey: testSeed,
+	}
 	err = cfg.requireServeSettings()
 	require.ErrorContains(t, err, `WALLET_AUTH_SIGNING_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, `WALLET_AUTH_PIN_KEYS key "local-1" is the local development key`)
+	require.ErrorContains(t, err, `WALLET_BANK_ACCOUNT_KEYS key "local-1" is the local development key`)
+	require.ErrorContains(t, err, "WALLET_BANK_ACCOUNT_LOOKUP_KEY is the local development key")
 	require.ErrorContains(t, cfg.requireMigrateURL(), "WALLET_DB_MIGRATE_URL")
 }
 
@@ -151,4 +159,26 @@ func TestConfigurationDocs_ListEveryVariable(t *testing.T) {
 		}
 	}
 	walk(reflect.TypeFor[Config](), "")
+}
+
+func TestBankConfig_AccountKeys(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		bank    BankConfig
+		wantErr string
+	}{
+		{name: "no active key", bank: BankConfig{AccountActiveKeyID: "a1"}, wantErr: "must contain WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID"},
+		{name: "short key", bank: BankConfig{AccountKeys: map[string]string{"a1": "c2hvcnQ="}, AccountActiveKeyID: "a1"}, wantErr: `key "a1"`},
+		{name: "no lookup key", bank: BankConfig{AccountKeys: map[string]string{"a1": testSeed}, AccountActiveKeyID: "a1"}, wantErr: "WALLET_BANK_ACCOUNT_LOOKUP_KEY"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := tt.bank.requireAccountKeys("local")
+
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
 }

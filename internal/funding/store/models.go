@@ -236,3 +236,29 @@ type Wallet struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
+
+type WalletOutgoing struct {
+	WalletID  uuid.UUID
+	Amount    int64
+	CreatedAt time.Time
+}
+
+type Withdrawal struct {
+	ID                    uuid.UUID
+	Reference             string
+	WalletID              uuid.UUID
+	AccountID             uuid.UUID
+	Amount                int64
+	Currency              string
+	BankAccountKeyID      string
+	BankAccountCiphertext []byte
+	BankAccountLast4      string
+	BankAccountHmac       []byte
+	Status                string
+	FailureReason         *string
+	BankTransactionID     *string
+	HoldEntryID           uuid.UUID
+	FinalEntryID          *uuid.UUID
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}

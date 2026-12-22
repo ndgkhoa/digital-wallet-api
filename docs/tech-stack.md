@@ -32,7 +32,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Metrics | prometheus/client_golang | v1.25 | |
 | Traces | opentelemetry-go, otelgin, otelgrpc, otelpgx | v1.48, v0.14 | [opentelemetry.io](https://opentelemetry.io/docs/languages/go/) |
 | Tests | testify, testcontainers-go (postgres), rapid, goleak | v1.12, v0.45, v1.3, v1.3 | [golang.testcontainers.org](https://golang.testcontainers.org/modules/postgres/) |
-| Network faults | Shopify/toxiproxy | v2 | [README](https://github.com/Shopify/toxiproxy) |
+| Network faults | Shopify/toxiproxy, run by the testcontainers toxiproxy module | v2.13, v0.45 | [README](https://github.com/Shopify/toxiproxy) |
 | Coverage | Codecov, uploaded with GitHub OIDC (no token secret) | | [docs.codecov.com](https://docs.codecov.com/docs) |
 | Load tests | k6 | v2.4 | [grafana.com/docs/k6](https://grafana.com/docs/k6/latest/) |
 | API collection | Bruno, OpenCollection YAML, `bru` CLI | v4.4 | [docs.usebruno.com](https://docs.usebruno.com/) |

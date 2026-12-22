@@ -10,7 +10,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 func TestDeposits_ReferenceIsMadeOnceAndKept(t *testing.T) {
@@ -102,6 +101,9 @@ func TestDepositsConfirm_RefusesWhatTheBankDoesNotConfirm(t *testing.T) {
 		id   func(f fixture) string
 	}{
 		{name: "unknown to the bank", id: func(fixture) string { return "DP-FORGED" }},
+		{name: "no amount", id: func(f fixture) string {
+			return f.bank.Deposit("DEP-AAAAAAAAAA", 0, "VND", false).ID
+		}},
 		{name: "a currency the ledger does not hold", id: func(f fixture) string {
 			return f.bank.Deposit("DEP-AAAAAAAAAA", 100, "USD", false).ID
 		}},
@@ -128,7 +130,7 @@ func TestDepositsConfirm_BankDownCreditsNothing(t *testing.T) {
 	f := newFixture(t)
 	down := httptest.NewServer(nil)
 	down.Close()
-	deposits := newDeposits(t, f.db, f.ledger, testkit.NewClock(start), down.URL)
+	deposits := f.newDeposits(t, newBankClient(t, down.URL))
 
 	_, err := deposits.Confirm(t.Context(), "DP1")
 

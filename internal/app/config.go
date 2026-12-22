@@ -12,6 +12,7 @@ import (
 
 	"github.com/caarlos0/env/v11"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
@@ -41,6 +42,10 @@ type Config struct {
 type BankConfig struct {
 	URL            string `env:"URL"`
 	CallbackSecret string `env:"CALLBACK_SECRET"`
+	// AccountKeys is key-ID:base64-key pairs that encrypt bank account numbers.
+	AccountKeys        map[string]string `env:"ACCOUNT_KEYS" envKeyValSeparator:":"`
+	AccountActiveKeyID string            `env:"ACCOUNT_ACTIVE_KEY_ID"`
+	AccountLookupKey   string            `env:"ACCOUNT_LOOKUP_KEY"`
 }
 
 type HTTPConfig struct {
@@ -189,6 +194,44 @@ func (c Config) requireServeSettings() error {
 	}
 	if c.Env == "staging" || c.Env == "production" {
 		errs = append(errs, rejectLocalKeys(keys, pinKeys)...)
+	}
+	return errors.Join(append(errs, c.Bank.requireAccountKeys(c.Env))...)
+}
+
+// accountKeys decodes the keys of the account cipher, the lookup key last.
+func (b BankConfig) accountKeys() (map[string][]byte, []byte, error) {
+	if _, ok := b.AccountKeys[b.AccountActiveKeyID]; !ok {
+		return nil, nil, errors.New("WALLET_BANK_ACCOUNT_KEYS must contain WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID")
+	}
+	keys := make(map[string][]byte, len(b.AccountKeys))
+	for id, encoded := range b.AccountKeys {
+		key, err := funding.ParseAccountKey(encoded)
+		if err != nil {
+			return nil, nil, fmt.Errorf("WALLET_BANK_ACCOUNT_KEYS key %q: %w", id, err)
+		}
+		keys[id] = key
+	}
+	lookup, err := funding.ParseAccountKey(b.AccountLookupKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("WALLET_BANK_ACCOUNT_LOOKUP_KEY: %w", err)
+	}
+	return keys, lookup, nil
+}
+
+// requireAccountKeys refuses the all-zero local keys in staging and production.
+func (b BankConfig) requireAccountKeys(env string) error {
+	keys, lookup, err := b.accountKeys()
+	if err != nil || (env != "staging" && env != "production") {
+		return err
+	}
+	var errs []error
+	for id, key := range keys {
+		if bytes.Equal(key, make([]byte, len(key))) {
+			errs = append(errs, fmt.Errorf("WALLET_BANK_ACCOUNT_KEYS key %q is the local development key", id))
+		}
+	}
+	if bytes.Equal(lookup, make([]byte, len(lookup))) {
+		errs = append(errs, errors.New("WALLET_BANK_ACCOUNT_LOOKUP_KEY is the local development key"))
 	}
 	return errors.Join(errs...)
 }

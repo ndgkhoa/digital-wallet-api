@@ -27,11 +27,30 @@ func TestInboxRecord_StoresEachCallbackOnce(t *testing.T) {
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'deposit.reported' AND args->>'bank_transaction_id' = 'DP1'"))
 }
 
-func TestInboxRecord_SchedulesOnlyDepositConfirmations(t *testing.T) {
+func TestInboxRecord_SchedulesTheWithdrawalAPayoutNames(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	_, w := f.requested(t)
+	known := callback("payout.succeeded", "PO1")
+	known.Reference = w.Reference()
+	unknown := callback("payout.failed", "PO2")
+	unknown.Reference = "WDR-AAAAAAAAAA"
+
+	_, err := f.inbox.Record(t.Context(), known)
+	require.NoError(t, err)
+	stored, err := f.inbox.Record(t.Context(), unknown)
+	require.NoError(t, err)
+
+	require.True(t, stored, "a payout we did not send is still kept")
+	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'withdrawal.reported' AND args->>'withdrawal_id' = $1", w.ID().String()))
+	require.Equal(t, 2, f.count(t, "SELECT count(*) FROM bank_callbacks"))
+}
+
+func TestInboxRecord_KeepsEventsItDoesNotOn(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
-	stored, err := f.inbox.Record(t.Context(), callback("payout.succeeded", "PO1"))
+	stored, err := f.inbox.Record(t.Context(), callback("account.updated", "AC1"))
 
 	require.NoError(t, err)
 	require.True(t, stored)

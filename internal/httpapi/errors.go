@@ -79,6 +79,10 @@ var moneyErrors = []errorMapping{
 	{identity.ErrWalletNotFound, codeRecipientNotFound, "No open wallet has this phone number or ID.", nil},
 	{transfer.ErrTransferNotFound, httpserver.CodeNotFound, "", nil},
 	{funding.ErrInvalidCallback, httpserver.CodeValidationFailed, "The callback names no transaction or event type.", nil},
+	{funding.ErrAmountOutOfRange, codeAmountOutOfRange, "", nil},
+	{funding.ErrWalletFrozen, codeWalletFrozen, "", nil},
+	{funding.ErrWithdrawalNotFound, httpserver.CodeNotFound, "", nil},
+	{funding.ErrBankAccountInvalid, httpserver.CodeValidationFailed, "The bank account number must be 6 to 19 digits.", []httpserver.FieldError{{Field: "bank_account.account_number", Code: "pattern"}}},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},
 }

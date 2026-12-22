@@ -69,8 +69,8 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 | `WALLET_TRANSFER_FEE_BPS` | `0` | percentage fee in basis points; set this or the flat fee |
 | `WALLET_TRANSFER_FEE_MIN` | `0` | smallest percentage fee, in VND |
 | `WALLET_TRANSFER_FEE_MAX` | `0` | largest percentage fee, in VND; 0 means no cap |
-| `WALLET_LIMIT_PER_TRANSFER` | `20000000` | most a transfer may send, in VND |
-| `WALLET_LIMIT_DAILY` | `50000000` | most sent per business day |
+| `WALLET_LIMIT_PER_TRANSFER` | `20000000` | most one transfer or withdrawal may send, in VND |
+| `WALLET_LIMIT_DAILY` | `50000000` | most sent by transfers and withdrawals per business day |
 | `WALLET_LIMIT_MONTHLY` | `100000000` | most sent per business month, the State Bank cap for e-wallets |
 
 ## Bank
@@ -78,6 +78,9 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 |---|---|---|
 | `WALLET_BANK_URL` | **R** | base URL of the bank API; its timeouts, retries and breaker are fixed by `bank.Defaults` (see `docs/timeouts-and-failure-modes.md`) |
 | `WALLET_BANK_CALLBACK_SECRET` | **R** for serve | shared HMAC secret of the bank's callbacks, at least 32 bytes |
+| `WALLET_BANK_ACCOUNT_KEYS` | **R** | `key-ID:base64` pairs of 32-byte AES keys that encrypt bank account numbers, comma-separated; old keys stay to read old withdrawals |
+| `WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID` | **R** | key that encrypts new account numbers |
+| `WALLET_BANK_ACCOUNT_LOOKUP_KEY` | **R** | base64 32-byte HMAC key for finding equal account numbers; never rotated; staging and production refuse the all-zero local keys |
 
 ## Worker
 | Variable | Default | Meaning |
