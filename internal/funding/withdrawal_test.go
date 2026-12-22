@@ -1,6 +1,7 @@
 package funding_test
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -150,4 +151,34 @@ func TestWithdrawalsGet_OnlyTheOwnerSeesAWithdrawal(t *testing.T) {
 	require.Equal(t, result.Withdrawal.Reference(), got.Reference())
 	require.ErrorIs(t, stranger, funding.ErrWithdrawalNotFound)
 	require.ErrorIs(t, missing, funding.ErrWithdrawalNotFound)
+}
+
+func TestWithdraw_ConcurrentRequestsNeverOverdraw(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c := f.customer(t, "0901000001", 1_000_000)
+	const requests = 20
+
+	var wg sync.WaitGroup
+	errs := make(chan error, requests)
+	for range requests {
+		wg.Go(func() {
+			_, err := f.withdrawals.Withdraw(t.Context(), withdraw(t, c, 100_000, ids.New().String()))
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(errs)
+
+	accepted := 0
+	for err := range errs {
+		if err == nil {
+			accepted++
+			continue
+		}
+		require.ErrorIs(t, err, ledger.ErrInsufficientFunds)
+	}
+	require.Equal(t, 10, accepted, "exactly what the balance covers")
+	require.Zero(t, f.balance(t, c.wallet.AccountID))
+	f.requireLedgerConsistent(t)
 }
