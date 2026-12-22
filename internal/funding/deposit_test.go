@@ -44,7 +44,7 @@ func TestDepositsConfirm_CreditsTheWalletOnce(t *testing.T) {
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE id = $1 AND kind = 'deposit' AND reference = $2", first.EntryID(), received.ID))
 	require.Equal(t, first.ID(), again.ID())
 	require.Equal(t, int64(500_000), f.balance(t, wallet.AccountID))
-	require.Equal(t, int64(500_000), f.balance(t, f.system(t, ledger.BankSettlement)))
+	require.Equal(t, int64(500_000), f.total(t, ledger.BankSettlement))
 	f.requireLedgerConsistent(t)
 }
 

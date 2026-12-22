@@ -97,7 +97,7 @@ func (d *Deposits) Confirm(ctx context.Context, bankTransactionID string) (Depos
 		return Deposit{}, err
 	}
 	// Read outside the transaction: a second connection inside can starve the pool.
-	accounts, err := d.accounts(ctx, draft.amount.Currency())
+	accounts, err := d.accounts(ctx, draft.amount.Currency(), wallet.AccountID)
 	if err != nil {
 		return Deposit{}, err
 	}
@@ -170,8 +170,9 @@ type systemAccounts struct {
 	suspense   uuid.UUID
 }
 
-func (d *Deposits) accounts(ctx context.Context, currency money.Currency) (systemAccounts, error) {
-	settlement, err := d.deps.Ledger.SystemAccountID(ctx, ledger.BankSettlement, currency)
+// accounts picks the wallet's settlement shard, or the first with no wallet.
+func (d *Deposits) accounts(ctx context.Context, currency money.Currency, walletAccount uuid.UUID) (systemAccounts, error) {
+	settlement, err := d.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.BankSettlement, walletAccount), currency)
 	if err != nil {
 		return systemAccounts{}, err
 	}

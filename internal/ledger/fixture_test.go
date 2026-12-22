@@ -58,7 +58,7 @@ func (f fixture) wallet(tb testingT, balance int64) uuid.UUID {
 	})
 	require.NoError(tb, err)
 	if balance > 0 {
-		f.mustPost(tb, "deposit", ledger.Debit(f.system(tb, ledger.BankSettlement), vnd(tb, balance)),
+		f.mustPost(tb, "deposit", ledger.Debit(f.system(tb, ledger.Shard(ledger.BankSettlement, account.ID())), vnd(tb, balance)),
 			ledger.Credit(account.ID(), vnd(tb, balance)))
 	}
 	return account.ID()

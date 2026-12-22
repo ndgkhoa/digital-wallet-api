@@ -52,7 +52,7 @@ func TestSend_RejectionThatCannotBeRecordedFreesTheKey(t *testing.T) {
 	require.ErrorIs(t, err, ledger.ErrInsufficientFunds)
 	require.ErrorContains(t, err, "record rejected transfer")
 	f.healInserts(t, "transfers")
-	f.post(t, "deposit", ledger.Debit(f.system(t, ledger.BankSettlement), vnd(t, 10_000)), ledger.Credit(alice.wallet.AccountID, vnd(t, 10_000)))
+	f.post(t, "deposit", ledger.Debit(f.system(t, ledger.Shard(ledger.BankSettlement, alice.wallet.AccountID)), vnd(t, 10_000)), ledger.Credit(alice.wallet.AccountID, vnd(t, 10_000)))
 	f.requireKeyFree(t, cmd)
 }
 

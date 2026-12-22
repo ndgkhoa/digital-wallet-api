@@ -23,7 +23,7 @@ func (a api) token(tb testing.TB, role identity.Role) string {
 
 func (a api) earnFees(tb testing.TB, amounts ...int64) (bank, revenue uuid.UUID) {
 	tb.Helper()
-	bankAccount, err := a.ledger.SystemAccount(tb.Context(), ledger.BankSettlement, money.VND)
+	bankAccount, err := a.ledger.SystemAccount(tb.Context(), ledger.ShardsOf(ledger.BankSettlement)[0], money.VND)
 	require.NoError(tb, err)
 	revenueAccount, err := a.ledger.SystemAccount(tb.Context(), ledger.FeeRevenueAccounts()[0], money.VND)
 	require.NoError(tb, err)

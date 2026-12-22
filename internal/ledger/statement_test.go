@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +15,7 @@ func TestPostings_PagesNewestFirst(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, 0)
-	bank := f.system(t, ledger.BankSettlement)
+	bank := f.system(t, ledger.ShardsOf(ledger.BankSettlement)[0])
 	for _, amount := range []int64{100, 200, 300} {
 		f.mustPost(t, "deposit", ledger.Debit(bank, vnd(t, amount)), ledger.Credit(wallet, vnd(t, amount)))
 	}
@@ -75,11 +76,20 @@ func TestFeeRevenue_SpreadsKeysOverEveryShard(t *testing.T) {
 	for range 2_000 {
 		seen[ledger.FeeRevenue(ids.New())]++
 	}
-	require.Len(t, seen, ledger.FeeRevenueShards)
+	require.Len(t, seen, ledger.Shards)
 	for _, code := range ledger.FeeRevenueAccounts() {
 		require.Positive(t, seen[code], code)
 	}
 	key := ids.New()
 	key[15] = 0x13
 	require.Equal(t, ledger.SystemAccount("fee_revenue_03"), ledger.FeeRevenue(key), "the key's last byte picks the account")
+}
+
+func TestShard_KeepsAKeyOnOneRowOfTheAccount(t *testing.T) {
+	t.Parallel()
+	key := uuid.MustParse("0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a13")
+
+	require.Equal(t, ledger.SystemAccount("bank_settlement_03"), ledger.Shard(ledger.BankSettlement, key), "0x13 is 19, and 19 mod 16 is 3")
+	require.Equal(t, ledger.SystemAccount("withdrawals_in_flight_03"), ledger.Shard(ledger.WithdrawalsInFlight, key), "both accounts pick by the same key")
+	require.Len(t, ledger.ShardsOf(ledger.WithdrawalsInFlight), ledger.Shards)
 }

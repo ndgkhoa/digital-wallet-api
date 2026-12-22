@@ -119,7 +119,7 @@ func (s *Withdrawals) withdraw(ctx context.Context, lease idempotency.Lease, cmd
 	if err := s.cfg.Limits.CheckAmount(cmd.Amount.Minor()); err != nil {
 		return Withdrawal{}, err
 	}
-	inFlight, err := s.deps.Ledger.SystemAccountID(ctx, ledger.WithdrawalsInFlight, cmd.Amount.Currency())
+	inFlight, err := s.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.WithdrawalsInFlight, wallet.AccountID), cmd.Amount.Currency())
 	if err != nil {
 		return Withdrawal{}, err
 	}

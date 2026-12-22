@@ -249,7 +249,7 @@ func (a api) customer(tb testing.TB, phone string, balance int64) customer {
 	var accountID uuid.UUID
 	require.NoError(tb, a.db.Pool().QueryRow(tb.Context(), "SELECT account_id FROM wallets WHERE id = $1", walletID).Scan(&accountID))
 	if balance > 0 {
-		bank, err := a.ledger.SystemAccount(tb.Context(), ledger.BankSettlement, money.VND)
+		bank, err := a.ledger.SystemAccount(tb.Context(), ledger.Shard(ledger.BankSettlement, accountID), money.VND)
 		require.NoError(tb, err)
 		amount, err := money.New(balance, money.VND)
 		require.NoError(tb, err)

@@ -50,8 +50,8 @@ func TestAdvance_SettlesOnceTheBankPays(t *testing.T) {
 	require.Equal(t, funding.Succeeded, settled.Status())
 	require.Equal(t, funding.Succeeded, again.Status())
 	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
-	require.Zero(t, f.balance(t, f.system(t, ledger.WithdrawalsInFlight)))
-	require.Equal(t, int64(700_000), f.balance(t, f.system(t, ledger.BankSettlement)), "1,000,000 deposited, 300,000 paid out")
+	f.requireShardsEmpty(t, ledger.WithdrawalsInFlight)
+	require.Equal(t, int64(700_000), f.total(t, ledger.BankSettlement), "1,000,000 deposited, 300,000 paid out")
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"))
 	f.requireLedgerConsistent(t)
 }
@@ -73,7 +73,7 @@ func TestAdvance_ReleasesTheMoneyWhenTheBankRefuses(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "account_closed", reread.FailureReason())
 	require.Equal(t, int64(1_000_000), f.balance(t, c.wallet.AccountID), "the hold is released")
-	require.Zero(t, f.balance(t, f.system(t, ledger.WithdrawalsInFlight)))
+	f.requireShardsEmpty(t, ledger.WithdrawalsInFlight)
 	f.requireLedgerConsistent(t)
 }
 

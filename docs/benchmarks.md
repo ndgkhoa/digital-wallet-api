@@ -22,3 +22,13 @@ Load-test results, with the hardware they ran on. How to run them: `make load-up
 ### Shared runners vary
 On 2026-12-22 the same `develop` commit ran at 9.1 ms p50 in one run and 2.6 s in two others, with runners started at the same time as the pull request's. Compare a change only against a run of its base made beside it, and repeat a run that misses the objective before reading anything into it.
 
+## Withdrawals: BenchmarkWithdraw_ManyWallets
+Concurrent withdrawals from 32 wallets (`go test -bench BenchmarkWithdraw_ManyWallets -benchtime 3000x -count 3 -cpu 8 ./internal/funding/`), Apple M4, Postgres in Testcontainers.
+
+| Date | Change | Time per withdrawal, 3 runs |
+|---|---|---|
+| 2026-12-22 | one `withdrawals_in_flight` and one `bank_settlement` row | 2.12, 2.12, 2.17 ms |
+| 2026-12-22 | sixteen of each, picked by wallet | 1.26, 1.32, 1.43 ms |
+
+Every hold locked the single in-flight row; sixteen let holds from different wallets commit side by side.
+
