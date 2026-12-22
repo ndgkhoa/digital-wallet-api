@@ -42,6 +42,8 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 	response := gen.CreateTransfer201JSONResponse{Body: toTransfer(result.Transfer)}
 	if result.Replayed {
 		response.Headers.IdempotentReplayed = &result.Replayed
+	} else if result.Transfer.Status() == transfer.Completed {
+		s.business.transferred(result.Transfer.Amount())
 	}
 	return response, nil
 }
