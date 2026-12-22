@@ -12,11 +12,12 @@ PROMETHEUS_IMAGE := prom/prometheus:v3.17.0
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
+BACKUP ?= backups/wallet-$(shell date -u +%Y%m%dT%H%M%SZ).dump
 # Pull requests target develop, so local checks compare with it as CI does.
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up up-observability down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up up-observability backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -126,6 +127,19 @@ load: ## Send 200 transfers a second for LOAD_DURATION against the stack started
 
 up-observability: image $(CERTS) ## Start the stack with the collector, Prometheus, Tempo, Loki and Grafana on :3000
 	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 $(COMPOSE) --profile observability up -d --wait
+
+backup: ## Dump the stack's database, with its owner and grants, to BACKUP (default backups/wallet-<UTC time>.dump)
+	@mkdir -p $(dir $(BACKUP))
+	$(COMPOSE) exec -T postgres pg_dump -U postgres --dbname wallet --create --format custom > $(BACKUP)
+	@echo $(BACKUP)
+
+restore: ## Replace the stack's database with BACKUP, then check every balance with wallet verify
+	@test -f "$(BACKUP)" || { echo "BACKUP=backups/<file>.dump is required"; exit 1; }
+	$(COMPOSE) stop wallet worker
+	$(COMPOSE) exec -T postgres dropdb -U postgres --force --if-exists wallet
+	$(COMPOSE) exec -T postgres pg_restore -U postgres --dbname postgres --create --exit-on-error < $(BACKUP)
+	$(COMPOSE) start wallet worker
+	$(COMPOSE) run --rm --no-deps worker verify
 
 down: ## Stop the stack and delete its data
 	$(COMPOSE) --profile observability down -v

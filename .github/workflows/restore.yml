@@ -1,0 +1,46 @@
+name: restore
+
+# Weekly, as the release checklist asks: a backup is only good if it restores and the ledger still balances.
+on:
+  schedule:
+    - cron: "30 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-and-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Start the stack and seed it
+        run: |
+          make up
+          make seed
+      - name: Back up
+        run: make backup BACKUP=backups/weekly.dump
+      - name: Restore into an empty database
+        run: |
+          make down
+          make up
+          make restore BACKUP=backups/weekly.dump
+      - name: The restored stack still serves the Bruno collection
+        run: |
+          npm ci --no-audit --no-fund
+          cd bruno && npx --no -- bru run --env ci --exclude-tags=grpc
+      - name: Service logs
+        if: failure()
+        run: docker compose -f deploy/compose.yaml logs --no-color
