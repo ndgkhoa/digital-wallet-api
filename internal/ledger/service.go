@@ -135,6 +135,9 @@ func (s *Service) Verify(ctx context.Context) (VerifyReport, error) {
 	var report VerifyReport
 	err := s.db.InSnapshot(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
+		if err := repo.AllowReportStatements(ctx); err != nil {
+			return err
+		}
 		var err error
 		if report.MismatchedAccounts, err = repo.BalanceMismatches(ctx); err != nil {
 			return err

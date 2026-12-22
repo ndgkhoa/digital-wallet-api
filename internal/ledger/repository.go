@@ -121,6 +121,14 @@ func (r *Repository) SaveBalances(ctx context.Context, accounts []*Account) erro
 	return nil
 }
 
+// AllowReportStatements raises the statement timeout until the transaction ends.
+func (r *Repository) AllowReportStatements(ctx context.Context) error {
+	if err := r.q.AllowReportStatements(ctx); err != nil {
+		return fmt.Errorf("raise statement timeout: %w", err)
+	}
+	return nil
+}
+
 func (r *Repository) BalanceMismatches(ctx context.Context) ([]uuid.UUID, error) {
 	ids, err := r.q.ListBalanceMismatches(ctx)
 	if err != nil {

@@ -12,6 +12,16 @@ import (
 	"github.com/google/uuid"
 )
 
+const allowReportStatements = `-- name: AllowReportStatements :exec
+SELECT set_config('statement_timeout', '60s', true)
+`
+
+// The check reads every posting, so it gets the reports' 60 s instead of the app's 5 s, for its transaction only.
+func (q *Queries) AllowReportStatements(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, allowReportStatements)
+	return err
+}
+
 const getAccount = `-- name: GetAccount :one
 SELECT id, code, type, currency, allow_negative, debits, credits, version, created_at, updated_at FROM ledger_accounts WHERE id = $1
 `

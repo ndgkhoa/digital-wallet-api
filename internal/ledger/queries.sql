@@ -59,3 +59,7 @@ JOIN journal_entries e ON e.id = p.entry_id
 WHERE p.account_id = @account_id AND (sqlc.narg(before_id)::uuid IS NULL OR p.id < sqlc.narg(before_id)::uuid)
 ORDER BY p.id DESC
 LIMIT @row_limit;
+
+-- The check reads every posting, so it gets the reports' 60 s instead of the app's 5 s, for its transaction only.
+-- name: AllowReportStatements :exec
+SELECT set_config('statement_timeout', '60s', true);
