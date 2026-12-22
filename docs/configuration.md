@@ -11,7 +11,7 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 | `WALLET_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; can change at run time on the admin port |
 | `WALLET_BUSINESS_TIMEZONE` | `Asia/Ho_Chi_Minh` | time zone of business days and months |
 | `WALLET_PRIVACY_POLICY_VERSION` | `2026-01` | version a user must accept to register |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP endpoint for traces; empty turns tracing off |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP endpoint for traces of `serve` and `worker`; empty turns tracing off. `make up-observability` points it at the collector |
 
 ## HTTP
 | Variable | Default | Meaning |

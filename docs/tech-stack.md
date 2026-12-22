@@ -30,6 +30,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Config | caarlos0/env | v11.4 | [README](https://github.com/caarlos0/env) |
 | Logs | log/slog | stdlib | |
 | Metrics | prometheus/client_golang | v1.25 | |
+| Webhook signatures | standard-webhooks Go library | v1.4 | [standardwebhooks.com](https://www.standardwebhooks.com/) |
 | Traces | opentelemetry-go, otelgin, otelgrpc, otelhttp (bank client), otelpgx, otelriver (rivercontrib) | v1.48, v0.73, v0.14, v0.12 | [opentelemetry.io](https://opentelemetry.io/docs/languages/go/) |
 | Tests | testify, testcontainers-go (postgres), rapid, goleak | v1.12, v0.45, v1.3, v1.3 | [golang.testcontainers.org](https://golang.testcontainers.org/modules/postgres/) |
 | Network faults | Shopify/toxiproxy, run by the testcontainers toxiproxy module | v2.13, v0.45 | [README](https://github.com/Shopify/toxiproxy) |
@@ -48,6 +49,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | OpenAPI | Spectral, `spectral:oas` and OWASP rules | v6.17 |
 | OpenAPI changes | `oasdiff breaking` | v1.46 |
 | Protobuf | `buf lint`, `buf breaking` | v1.76 |
+| Alert rules | `promtool check config`, `promtool test rules` | v3.17 |
 | Dockerfile | hadolint | v2.16 |
 | Workflows | actionlint, zizmor | v1.7, v1.33 |
 | Shell | shellcheck | v0.12 |
@@ -110,3 +112,15 @@ Each tool is pinned to an exact version. No `latest`.
 
 ### Releases
 - release-please with `include-component-in-tag: false`, so tags are `v1.2.3`, and `bump-minor-pre-major: true` until 1.0.
+
+## Observability stack
+
+Started by `make up-observability` only; pinned in `deploy/compose.yaml`.
+
+| Part | Image | Version |
+|---|---|---|
+| Collector (traces in, container logs read) | otel/opentelemetry-collector-contrib | 0.167 |
+| Metrics and alert rules | prom/prometheus | v3.17 |
+| Traces | grafana/tempo, monolithic on local disk | 3.1 |
+| Logs | grafana/loki, OTLP ingestion | 3.7 |
+| Dashboards | grafana/grafana | 13.4 |

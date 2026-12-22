@@ -19,7 +19,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 | A service taking payments it should not | the gRPC API requires a client certificate from the payments CA (mTLS, TLS 1.3, as the OWASP gRPC cheat sheet advises); its URI SAN must name an active merchant; a merchant sees and changes only its own payments | `TestPaymentService_AuthenticatesTheCaller` |
 | A merchant holding money the customer never agreed to | a merchant names no wallet; money is held only when the customer approves the payment with their PIN, in their own wallet, as PayPal orders and wallet QR checkouts do | `TestApprove_Refuses`, `TestApprove_TwoCustomersAtOnceOnlyOnePays` |
 | Insider moving money | a reconciliation correction posts only when an operator other than the one who proposed it approves it (maker-checker, also a database check); every operator action audited in the same transaction; the app role cannot update or delete journal or audit rows | `TestApprove_Refuses`, `TestLog_AppCannotChangeARecord`, role test |
-| SSRF through merchant webhook URLs | HTTPS only, no redirects, private and link-local addresses refused after DNS resolution | webhook URL tests |
+| SSRF through merchant webhook URLs | HTTPS only, no redirects, no proxy, and private, loopback, link-local, multicast and shared (100.64/10) addresses refused at connect time, after DNS resolution; `WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS` opens them in local and test only | `TestSender_RefusesPrivateAddresses`, `TestSender_DoesNotFollowRedirects`, `TestCreateEndpoint_RefusesURLs` |
 | Secret leaks | secrets only from the environment; redacting types and handler; gitleaks in CI and lefthook | log scan in e2e, gitleaks |
 | Vulnerable or tampered dependencies | pinned versions, govulncheck, trivy, Dependabot, SBOM, cosign signature | CI gates |
 | Denial of service | timeouts, body and header limits, max page size, rate limits | load tests |
@@ -76,6 +76,7 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 | Payment description | what a merchant shows the customer about a hold | plain, at most 140 characters | with the payment |
 | Deposit reference | matching a bank transfer to the wallet it is for | plain, one per wallet | with the wallet |
 | Settlement file rows | proving our books match the bank's, and disputes | each row as the bank wrote it | 10 years, per the Law on Accounting |
+| Webhook signing secret | lets a merchant check that an event came from us | AES-256-GCM under `WALLET_WEBHOOK_SECRET_KEYS`, bound to the endpoint; shown once when created | while the endpoint exists |
 | Bank callbacks | what the bank reported, for disputes and reconciliation; a real bank's may name the sender and their account | the signed JSON as received | 10 years, per the Law on Accounting |
 | IP address, user agent | security and audit | plain in audit rows | 1 year |
 | Logs | operations | no personal data except masked values | 30 days |

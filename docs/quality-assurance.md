@@ -77,7 +77,7 @@ Run by the e2e suite on every pull request. Each row ends with the invariant che
 | 14 | Refund more than was captured | 422, nothing posted |
 | 15 | Process killed during a transfer | After restart: either fully posted or not at all |
 | 16 | Settlement file with a missing, an extra and a wrong amount | Three breaks, each with a reason |
-| 17 | Wrong PIN five times | PIN locked; audit record written |
+| 17 | Wrong PIN five times | PIN locked; audit record written (`TestService_AuditsWhatHappensToAnAccount`) |
 | 18 | User A reads user B's wallet | 404 |
 
 ### Release checklist
