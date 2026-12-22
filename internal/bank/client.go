@@ -25,6 +25,8 @@ const (
 	breakerMinRequests = 20
 	breakerFailRatio   = 0.5
 	maxResponseBody    = 64 << 10
+	// maxSettlementFile fits a day of 500,000 rows with room to spare.
+	maxSettlementFile = 64 << 20
 )
 
 var (
@@ -143,7 +145,7 @@ func (c *Client) Payout(ctx context.Context, req PayoutRequest) (Transaction, er
 			c.calls.WithLabelValues("payout", "retry").Inc()
 			c.logger.WarnContext(ctx, "bank call retried", slog.Int(logkey.Attempt, attempt))
 		}
-		raw, err := c.call(ctx, "payout", http.MethodPost, "/v1/payouts", req.IdempotencyKey, body)
+		raw, err := c.call(ctx, "payout", http.MethodPost, "/v1/payouts", req.IdempotencyKey, body, maxResponseBody)
 		if errors.As(err, new(definite)) {
 			return nil, backoff.Permanent(err)
 		}
@@ -165,9 +167,14 @@ func (c *Client) Transaction(ctx context.Context, id string) (Transaction, error
 	return c.lookup(ctx, "transaction_status", "/v1/transactions/"+url.PathEscape(id))
 }
 
+// SettlementFile downloads the bank's file for a business date, given as YYYY-MM-DD.
+func (c *Client) SettlementFile(ctx context.Context, date string) ([]byte, error) {
+	return c.call(ctx, "settlement_file", http.MethodGet, "/v1/settlements/"+url.PathEscape(date), "", nil, maxSettlementFile)
+}
+
 // lookup tries once: the job that asks retries on its own schedule, so there is no retry inside a retry.
 func (c *Client) lookup(ctx context.Context, operation, path string) (Transaction, error) {
-	raw, err := c.call(ctx, operation, http.MethodGet, path, "", nil)
+	raw, err := c.call(ctx, operation, http.MethodGet, path, "", nil, maxResponseBody)
 	if err != nil {
 		return Transaction{}, err
 	}
@@ -175,7 +182,7 @@ func (c *Client) lookup(ctx context.Context, operation, path string) (Transactio
 }
 
 // call is one attempt through the breaker, classified as success, definite refusal or unknown outcome.
-func (c *Client) call(ctx context.Context, operation, method, path, key string, body []byte) ([]byte, error) {
+func (c *Client) call(ctx context.Context, operation, method, path, key string, body []byte, limit int64) ([]byte, error) {
 	before := c.breaker.State()
 	raw, err := c.breaker.Execute(func() ([]byte, error) {
 		attemptCtx, cancel := context.WithTimeout(ctx, c.cfg.AttemptTimeout)
@@ -193,7 +200,7 @@ func (c *Client) call(ctx context.Context, operation, method, path, key string, 
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		defer func() { _ = response.Body.Close() }()
-		raw, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBody))
+		raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 		switch {
 		case err != nil || response.StatusCode >= http.StatusInternalServerError:
 			return nil, fmt.Errorf("%w: status %d", ErrUnavailable, response.StatusCode)
@@ -201,6 +208,9 @@ func (c *Client) call(ctx context.Context, operation, method, path, key string, 
 			return nil, definite{ErrNotFound}
 		case response.StatusCode >= http.StatusBadRequest:
 			return nil, definite{fmt.Errorf("%w: status %d", ErrRejected, response.StatusCode)}
+		case int64(len(raw)) > limit:
+			// A cut reply may hide a payout that went through, so it is no answer.
+			return nil, fmt.Errorf("%w: reply longer than %d bytes", ErrUnavailable, limit)
 		}
 		return raw, nil
 	})
