@@ -43,28 +43,12 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 		return nil, errors.New("jobs need a pool, a logger and a concurrency of zero or more")
 	}
 	workers := river.NewWorkers()
-	if err := river.AddWorkerSafely(workers, &TransferCompletedWorker{}); err != nil {
+	if err := addEventWorkers(workers, deps); err != nil {
 		return nil, err
 	}
-	if deps.Deposits != nil {
-		if err := river.AddWorkerSafely(workers, &DepositReportedWorker{deposits: deps.Deposits}); err != nil {
-			return nil, err
-		}
-	}
-	var periodic []*river.PeriodicJob
-	if deps.Holds != nil {
-		if err := river.AddWorkerSafely(workers, &HoldsExpiredWorker{holds: deps.Holds}); err != nil {
-			return nil, err
-		}
-		periodic = append(periodic, holdExpiryJob())
-	}
-	if deps.Payouts != nil {
-		if err := river.AddWorkerSafely(workers, &WithdrawalRequestedWorker{payouts: deps.Payouts}); err != nil {
-			return nil, err
-		}
-		if err := river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts}); err != nil {
-			return nil, err
-		}
+	periodic, err := addPeriodicWorkers(workers, deps)
+	if err != nil {
+		return nil, err
 	}
 	config := &river.Config{
 		Logger:          logger,
@@ -79,6 +63,37 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 		config.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}}
 	}
 	return river.NewClient(riverpgxv5.New(pool), config)
+}
+
+// addEventWorkers registers the workers of jobs that a change inserts in its transaction.
+func addEventWorkers(workers *river.Workers, deps Workers) error {
+	if err := river.AddWorkerSafely(workers, &TransferCompletedWorker{}); err != nil {
+		return err
+	}
+	if deps.Deposits != nil {
+		if err := river.AddWorkerSafely(workers, &DepositReportedWorker{deposits: deps.Deposits}); err != nil {
+			return err
+		}
+	}
+	if deps.Payouts != nil {
+		if err := river.AddWorkerSafely(workers, &WithdrawalRequestedWorker{payouts: deps.Payouts}); err != nil {
+			return err
+		}
+		return river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts})
+	}
+	return nil
+}
+
+// addPeriodicWorkers registers the workers River's scheduler starts, and their schedules.
+func addPeriodicWorkers(workers *river.Workers, deps Workers) ([]*river.PeriodicJob, error) {
+	var periodic []*river.PeriodicJob
+	if deps.Holds != nil {
+		if err := river.AddWorkerSafely(workers, &HoldsExpiredWorker{holds: deps.Holds}); err != nil {
+			return nil, err
+		}
+		periodic = append(periodic, holdExpiryJob())
+	}
+	return periodic, nil
 }
 
 func (m *jobLog) Work(ctx context.Context, job *rivertype.JobRow, doInner func(context.Context) error) error {
