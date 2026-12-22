@@ -69,6 +69,10 @@ linters:
               desc: generated queries stay behind the domain's repository.go
             - pkg: github.com/ndgkhoa/digital-wallet-api/internal/transfer/store
               desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/funding/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/hold/store
+              desc: generated queries stay behind the domain's repository.go
         domain:
           files:
             - "**/internal/money/**"
