@@ -7,13 +7,14 @@ package store
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 const auditRecordsOf = `-- name: AuditRecordsOf :many
-SELECT id, actor_id, action, subject_id, details, created_at FROM audit_records WHERE subject_id = $1 ORDER BY created_at, id
+SELECT id, actor_id, action, subject_id, details, client_ip, user_agent, created_at FROM audit_records WHERE subject_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) AuditRecordsOf(ctx context.Context, subjectID uuid.UUID) ([]AuditRecord, error) {
@@ -31,6 +32,8 @@ func (q *Queries) AuditRecordsOf(ctx context.Context, subjectID uuid.UUID) ([]Au
 			&i.Action,
 			&i.SubjectID,
 			&i.Details,
+			&i.ClientIp,
+			&i.UserAgent,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -44,8 +47,8 @@ func (q *Queries) AuditRecordsOf(ctx context.Context, subjectID uuid.UUID) ([]Au
 }
 
 const insertAuditRecord = `-- name: InsertAuditRecord :exec
-INSERT INTO audit_records (id, actor_id, action, subject_id, details, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO audit_records (id, actor_id, action, subject_id, details, client_ip, user_agent, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertAuditRecordParams struct {
@@ -54,6 +57,8 @@ type InsertAuditRecordParams struct {
 	Action    string
 	SubjectID uuid.UUID
 	Details   []byte
+	ClientIp  *netip.Addr
+	UserAgent *string
 	CreatedAt time.Time
 }
 
@@ -64,6 +69,8 @@ func (q *Queries) InsertAuditRecord(ctx context.Context, arg InsertAuditRecordPa
 		arg.Action,
 		arg.SubjectID,
 		arg.Details,
+		arg.ClientIp,
+		arg.UserAgent,
 		arg.CreatedAt,
 	)
 	return err
