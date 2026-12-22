@@ -23,6 +23,8 @@ const (
 	WithdrawalsInFlight SystemAccount = "withdrawals_in_flight"
 	Holds               SystemAccount = "holds"
 	Suspense            SystemAccount = "suspense"
+	// ReconciliationAdjustments takes corrections that are no one's money, such as a bank's fee.
+	ReconciliationAdjustments SystemAccount = "reconciliation_adjustments"
 )
 
 // Shards spreads a hot system account, so postings do not queue on one lock.

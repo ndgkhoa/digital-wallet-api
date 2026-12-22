@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
@@ -45,6 +47,7 @@ type FileError struct {
 
 // Line is one row of a settlement file, with its text as the bank sent it.
 type Line struct {
+	id        uuid.UUID
 	number    int
 	raw       string
 	settledOn time.Time
@@ -108,6 +111,7 @@ func ParseFile(date time.Time, data []byte) ([]Line, error) {
 	return lines, nil
 }
 
+func (l Line) ID() uuid.UUID        { return l.id }
 func (l Line) Number() int          { return l.number }
 func (l Line) Raw() string          { return l.raw }
 func (l Line) SettledOn() time.Time { return l.settledOn }
