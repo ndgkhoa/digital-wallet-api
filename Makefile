@@ -31,8 +31,9 @@ $(GOLANGCI_LINT):
 $(NODE_DEPS): package-lock.json
 	npm ci --no-audit --no-fund
 
-generate: ## Regenerate code from the OpenAPI document and the SQL queries
+generate: ## Regenerate code from the OpenAPI document, the protos and the SQL queries
 	$(TOOL) oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
+	$(TOOL) buf generate
 	$(TOOL) sqlc generate
 
 tidy: ## Fail if go.mod or go.sum need tidying
@@ -42,7 +43,12 @@ tidy: ## Fail if go.mod or go.sum need tidying
 lint: $(GOLANGCI_LINT) ## Run Go linters and formatters
 	$(GOLANGCI_LINT) run
 
-lint-contracts: $(NODE_DEPS) ## Lint the OpenAPI document and check it for breaking changes against BASE_REF
+lint-contracts: $(NODE_DEPS) ## Lint the OpenAPI document and the protos, and check both for breaking changes against BASE_REF
+	$(TOOL) buf format --diff --exit-code
+	$(TOOL) buf lint
+	@if git cat-file -e $(BASE_REF):api/proto 2>/dev/null; then \
+		$(TOOL) buf breaking --against '.git#ref=$(BASE_REF),subdir=api/proto'; \
+	else echo "no api/proto on $(BASE_REF); buf breaking skipped"; fi
 	$(SPECTRAL) lint --fail-severity warn api/openapi.yaml
 	@if git cat-file -e $(BASE_REF):api/openapi.yaml 2>/dev/null; then \
 		git show $(BASE_REF):api/openapi.yaml > .openapi-base.yaml; \
@@ -57,7 +63,7 @@ lint-tests: ## Check the test conventions the Go linters cannot see
 	@! grep -nE 'range (\[\]struct|map\[)' $(TEST_FILES) || { echo "name a table tests := []struct{...} and run each case with t.Run"; exit 1; }
 
 generated: generate ## Fail if generated code is not up to date
-	git diff --exit-code -- internal/httpapi/gen 'internal/*/store'
+	git diff --exit-code -- internal/httpapi/gen internal/grpcapi/gen 'internal/*/store'
 
 lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql

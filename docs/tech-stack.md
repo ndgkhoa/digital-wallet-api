@@ -96,7 +96,7 @@ Each tool is pinned to an exact version. No `latest`.
 - Compare errors with `errors.Is(err, jwt.ErrTokenExpired)`, not by message.
 
 ### gRPC
-- `buf.yaml` v2 with `lint: STANDARD` and `breaking: FILE`. CI runs `buf breaking` against `main`.
+- `buf.yaml` v2 with `lint: STANDARD` and `breaking: FILE`. `make lint-contracts` runs `buf breaking` against `BASE_REF`: the base branch of a pull request, or the previous commit on a push.
 - Remote plugins in `buf.gen.yaml` are pinned. Generated code is committed and checked for drift.
 - Trace with `otelgrpc.NewServerHandler` through `grpc.StatsHandler`; the interceptor API was removed.
 
