@@ -1,7 +1,6 @@
 package webhook
 
 import (
-	"errors"
 	"time"
 	"unicode/utf8"
 
@@ -64,13 +63,9 @@ func (d *Delivery) attempted(statusCode int, sendErr error, at time.Time) {
 	d.lastError = truncate(sendErr.Error())
 }
 
-// abandon ends a delivery whose retries ran out; the merchant may redeliver it.
-func (d *Delivery) abandon(at time.Time) error {
-	if d.status != Pending {
-		return errors.New("only a pending delivery can be abandoned")
-	}
+// abandon ends a pending delivery whose retries ran out; the merchant may redeliver it.
+func (d *Delivery) abandon(at time.Time) {
 	d.status, d.updatedAt = Failed, at
-	return nil
 }
 
 // redeliver queues a finished delivery again; a pending one is already queued.

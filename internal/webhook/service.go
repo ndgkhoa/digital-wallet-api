@@ -196,9 +196,7 @@ func (s *Service) Abandon(ctx context.Context, id uuid.UUID) error {
 		if err != nil || d.status != Pending {
 			return err
 		}
-		if err := d.abandon(s.deps.Clock.Now()); err != nil {
-			return err
-		}
+		d.abandon(s.deps.Clock.Now())
 		return repo.updateDelivery(ctx, d)
 	})
 }
