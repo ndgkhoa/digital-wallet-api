@@ -6,17 +6,20 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
 
 func TestAuthorize_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
+		kind  string
 		table string
 	}{
-		{name: "hold entry", table: "postings"},
-		{name: "hold row", table: "holds"},
-		{name: "first operation", table: "hold_operations"},
+		{name: "hold entry", kind: "INSERT", table: "postings"},
+		{name: "payment row", kind: "INSERT", table: "holds"},
+		{name: "first operation", kind: "INSERT", table: "hold_operations"},
+		{name: "approval of the payment", kind: "UPDATE", table: "holds"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -25,7 +28,7 @@ func TestAuthorize_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 			wallet := f.customer(t, "0901000001", 1_000_000)
 			shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
 			cmd := authorize(t, shop, wallet, 300_000)
-			f.failInserts(t, tt.table)
+			f.failOn(t, tt.kind, tt.table)
 
 			_, failed := f.authorize(t, cmd)
 			f.heal(t, tt.table)
@@ -64,11 +67,18 @@ func TestHolds_ReportUnreadableTables(t *testing.T) {
 	_, shop, h := f.authorized(t, 100_000)
 	f.asOwner(t, "REVOKE SELECT ON holds FROM wallet_app")
 
+	payer, err := f.wallets.Find(t.Context(), h.WalletID())
+	require.NoError(t, err)
+
 	_, getErr := f.holds.Get(t.Context(), shop, h.ID())
+	_, customerErr := f.approvals.Get(t.Context(), payer.UserID, h.ID())
+	_, approveErr := f.approvals.Approve(t.Context(), approval(payer, h, ids.New().String()))
 	_, expireErr := f.holds.ReleaseExpired(t.Context(), 10)
 	_, captureErr := f.holds.Capture(t.Context(), change(t, shop, h, 1))
 
 	require.ErrorContains(t, getErr, "read hold")
+	require.ErrorContains(t, customerErr, "read hold")
+	require.ErrorContains(t, approveErr, "read hold")
 	require.ErrorContains(t, expireErr, "find expired holds")
 	require.ErrorContains(t, captureErr, "read hold")
 }

@@ -221,12 +221,6 @@ func vnd(tb testing.TB, minor int64) money.Amount {
 	return a
 }
 
-// failInserts makes every insert into table fail, as a broken disk or a full table would.
-func (f fixture) failInserts(tb testing.TB, table string) {
-	tb.Helper()
-	f.failOn(tb, "INSERT", table)
-}
-
 // failOn makes every statement of kind on table fail, like a crash at that step.
 func (f fixture) failOn(tb testing.TB, kind, table string) {
 	tb.Helper()
