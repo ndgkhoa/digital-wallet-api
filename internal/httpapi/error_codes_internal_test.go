@@ -18,7 +18,7 @@ import (
 )
 
 // domainPackages are the packages whose errors can reach a handler.
-var domainPackages = []string{"funding", "hold", "idempotency", "identity", "ledger", "limits", "money", "transfer"}
+var domainPackages = []string{"audit", "funding", "hold", "idempotency", "identity", "ledger", "limits", "money", "reconcile", "transfer"}
 
 // internalErrors never reach a client: caught, retried, or a 500 by design.
 var internalErrors = []string{
@@ -37,6 +37,9 @@ var internalErrors = []string{
 	"ledger.ErrInvalidEntry",    // services build entries; a bad one is a bug
 	"ledger.ErrUnbalancedEntry", // services build entries; a bad one is a bug
 	"money.ErrCurrencyMismatch", // amounts are checked against the wallet first; a mismatch here is a bug
+	"audit.ErrInvalidRecord",    // services name their actions; a bad one is a bug
+	// files are imported by the worker and the reconcile command, never over HTTP
+	"reconcile.ErrFileNotFound", "reconcile.ErrFileConflict", "reconcile.ErrInvalidFile", "reconcile.ErrDateNotFinished",
 }
 
 var docRow = regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| ([0-9]{3}) \\|")

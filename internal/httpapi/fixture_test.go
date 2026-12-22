@@ -20,6 +20,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
@@ -36,6 +37,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
+	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
@@ -47,15 +49,16 @@ const (
 )
 
 type api struct {
-	router   *gin.Engine
-	tokens   *identity.AccessTokens
-	ledger   *ledger.Service
-	db       *postgres.DB
-	logs     *testkit.SyncBuffer
-	clock    *testkit.Clock
-	identity *identity.Service
-	holds    *hold.Service
-	ownerURL string
+	router    *gin.Engine
+	tokens    *identity.AccessTokens
+	ledger    *ledger.Service
+	db        *postgres.DB
+	logs      *testkit.SyncBuffer
+	clock     *testkit.Clock
+	identity  *identity.Service
+	holds     *hold.Service
+	reconcile *reconcile.Service
+	ownerURL  string
 }
 
 func newAPI(tb testing.TB) api {
@@ -87,19 +90,20 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	require.NoError(tb, err)
 	deposits, withdrawals, inbox := newFundingForTest(tb, db, ledgerService, service, clk)
 	holds, payments := newPaymentsForTest(tb, db, ledgerService, service, clk)
+	reconciliation := newReconcileForTest(tb, db, ledgerService, clk)
 
 	router, err := httpapi.NewRouter(
 		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10, BankCallbackSecret: []byte(testBankSecret)},
 		httpapi.RouterDeps{
 			Logger: logger, Metrics: httpserver.NewMetrics(registry),
 			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
-			Deposits: deposits, Withdrawals: withdrawals, Payments: payments, Inbox: inbox, Clock: clk,
+			Deposits: deposits, Withdrawals: withdrawals, Payments: payments, Reconcile: reconciliation, Inbox: inbox, Clock: clk,
 		},
 	)
 	require.NoError(tb, err)
 	return api{
 		router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk,
-		identity: service, holds: holds, ownerURL: database.OwnerURL,
+		identity: service, holds: holds, reconcile: reconciliation, ownerURL: database.OwnerURL,
 	}
 }
 
@@ -218,6 +222,24 @@ func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Ser
 	)
 	require.NoError(tb, err)
 	return deposits, withdrawals, inbox
+}
+
+// newReconcileForTest never reaches the bank: tests import their files directly.
+func newReconcileForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, clk *testkit.Clock) *reconcile.Service {
+	tb.Helper()
+	client, err := bank.NewClient(bank.Defaults("http://127.0.0.1:1"), prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
+	require.NoError(tb, err)
+	keys, err := idempotency.NewKeys(db, clk, 30*time.Second)
+	require.NoError(tb, err)
+	auditLog, err := audit.NewLog(db, clk)
+	require.NoError(tb, err)
+	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
+	require.NoError(tb, err)
+	service, err := reconcile.NewService(reconcile.Deps{
+		DB: db, Ledger: ledgerService, Bank: client, Audit: auditLog, Keys: keys, Calendar: calendar, Clock: clk,
+	})
+	require.NoError(tb, err)
+	return service
 }
 
 func newPaymentsForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) (*hold.Service, *hold.Approvals) {

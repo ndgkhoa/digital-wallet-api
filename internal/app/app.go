@@ -99,6 +99,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 			Deposits:     deps.deposits,
 			Withdrawals:  deps.withdrawals,
 			Payments:     deps.payments,
+			Reconcile:    deps.reconcile,
 			Inbox:        deps.inbox,
 			Clock:        deps.clock,
 		},

@@ -61,9 +61,15 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `recipient_not_found` | 422 | `FAILED_PRECONDITION` | no | No open wallet has this phone number or wallet ID |
 | `same_wallet` | 422 | `INVALID_ARGUMENT` | no | Sender and receiver are the same wallet |
 | `wallet_frozen` | 422 | `FAILED_PRECONDITION` | no | An operator froze the wallet |
-| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold or approving a payment twice or too late |
+| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold, approving a payment twice or too late, or changing a resolved settlement break |
 | `capture_exceeds_hold` | — | `FAILED_PRECONDITION` | no | A capture is more than what the payment still holds |
 | `refund_exceeds_capture` | 422 | `FAILED_PRECONDITION` | no | Refunds would exceed the captured amount |
+
+## Reconciliation
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `second_operator_required` | 403 | — | by another operator | The operator who proposed a correction tried to approve or reject it |
 
 ## PIN
 

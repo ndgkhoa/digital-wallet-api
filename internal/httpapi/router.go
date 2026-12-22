@@ -19,6 +19,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -49,6 +50,7 @@ type RouterDeps struct {
 	Deposits     *funding.Deposits
 	Withdrawals  *funding.Withdrawals
 	Payments     *hold.Approvals
+	Reconcile    *reconcile.Service
 	Inbox        *funding.Inbox
 	Clock        clock.Clock
 }
@@ -60,13 +62,14 @@ type Server struct {
 	deposits    *funding.Deposits
 	withdrawals *funding.Withdrawals
 	payments    *hold.Approvals
+	reconcile   *reconcile.Service
 	inbox       *funding.Inbox
 }
 
 func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	if deps.Logger == nil || deps.Metrics == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil ||
-		deps.AccessTokens == nil || deps.Limiter == nil || deps.Deposits == nil || deps.Withdrawals == nil || deps.Payments == nil || deps.Inbox == nil || deps.Clock == nil {
-		return nil, errors.New("router needs a logger, metrics, the identity, ledger, transfer, funding and payment services, access tokens, a rate limiter and a clock")
+		deps.AccessTokens == nil || deps.Limiter == nil || deps.Deposits == nil || deps.Withdrawals == nil || deps.Payments == nil || deps.Reconcile == nil || deps.Inbox == nil || deps.Clock == nil {
+		return nil, errors.New("router needs a logger, metrics, the identity, ledger, transfer, funding, payment and reconciliation services, access tokens, a rate limiter and a clock")
 	}
 	if len(cfg.BankCallbackSecret) < minBankSecret {
 		return nil, fmt.Errorf("router needs a bank callback secret of at least %d bytes", minBankSecret)
@@ -100,7 +103,7 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	)
 	router.NoRoute(func(c *gin.Context) { httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "") })
 
-	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity, ledger: deps.Ledger, transfers: deps.Transfers, deposits: deps.Deposits, withdrawals: deps.Withdrawals, payments: deps.Payments, inbox: deps.Inbox}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
+	handler := gen.NewStrictHandlerWithOptions(&Server{identity: deps.Identity, ledger: deps.Ledger, transfers: deps.Transfers, deposits: deps.Deposits, withdrawals: deps.Withdrawals, payments: deps.Payments, reconcile: deps.Reconcile, inbox: deps.Inbox}, []gen.StrictMiddlewareFunc{limits.perOperation}, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  abortWith(httpserver.CodeValidationFailed, "The request body could not be read."),
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: abortWith(httpserver.CodeInternalError, ""),
