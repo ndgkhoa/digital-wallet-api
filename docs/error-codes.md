@@ -80,7 +80,7 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `service_unavailable` | 503 | `UNAVAILABLE` | same key, with backoff | A dependency is down; nothing was changed |
 | `internal_error` | 500 | `INTERNAL` | same key, with backoff | A bug; only `request_id` is returned |
 
-A withdrawal never fails because the bank is slow: it is accepted as `processing` (202) and settles later.
+A withdrawal never fails because the bank is slow: it is accepted as `pending` (202), moves to `processing` and settles later.
 
 ## Rules
 - The mapping lives in one table in `httpapi` and one in `grpcapi`, generated from the domain errors. A test checks every `Err*` in the domain has a row and every code here appears in `openapi.yaml`.

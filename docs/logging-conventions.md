@@ -18,7 +18,7 @@ Each HTTP request, gRPC call, River job and outgoing bank call ends with exactly
 |---|---|---|
 | HTTP request | `http request` | `http.request.method`, `http.route`, `http.response.status_code`, `duration_ms`, `user_id`, `client_ip`, `idempotency_key_hash`, `error.type` |
 | gRPC call | `grpc call` | `rpc.method`, `rpc.grpc.status_code`, `duration_ms`, `client_service`, `error.type` |
-| Job | `job finished` | `job.kind`, `job.id`, `job.attempt`, `duration_ms`, `outcome` (`succeeded`, `retry`, `discarded`), `error.type` |
+| Job | `job finished` | `job.kind`, `job.id`, `job.attempt`, `duration_ms`, `outcome` (`succeeded`, `snoozed` while the bank is still processing, `retry`, `discarded`), `error.type` |
 | Bank call | `bank call` | `bank.operation`, `bank.reference`, `http.response.status_code`, `duration_ms`, `outcome`, `error.type` |
 
 Domain fields added along the way: `transfer_id`, `withdrawal_id`, `hold_id`, `wallet_id`, `amount_minor`, `currency`, `state_from`, `state_to`.

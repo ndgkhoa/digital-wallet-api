@@ -29,6 +29,9 @@ func lifecycleConfig(tb testing.TB) Config {
 	tb.Setenv("WALLET_REDIS_URL", "redis://127.0.0.1:1/0")
 	tb.Setenv("WALLET_BANK_URL", "http://127.0.0.1:1")
 	tb.Setenv("WALLET_BANK_CALLBACK_SECRET", "bank-callback-secret-0123456789ab")
+	tb.Setenv("WALLET_BANK_ACCOUNT_KEYS", "a1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	tb.Setenv("WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID", "a1")
+	tb.Setenv("WALLET_BANK_ACCOUNT_LOOKUP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	tb.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
 	tb.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	tb.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
@@ -81,6 +84,15 @@ func TestWork_IsReadyThenStopsCleanly(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Contains(t, logs, `"msg":"jobs stopped"`)
+}
+
+func TestWork_RefusesAccountKeysItCannotUse(t *testing.T) {
+	cfg := lifecycleConfig(t)
+	cfg.Bank.AccountActiveKeyID = "missing"
+
+	err := Work(t.Context(), cfg, Info{Stdout: io.Discard})
+
+	require.ErrorContains(t, err, "WALLET_BANK_ACCOUNT_KEYS")
 }
 
 func TestWork_RejectsMissingSettings(t *testing.T) {

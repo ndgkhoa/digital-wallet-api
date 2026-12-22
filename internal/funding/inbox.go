@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
@@ -14,7 +16,10 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
-const depositReceived = "deposit.received"
+const (
+	depositReceived   = "deposit.received"
+	payoutEventPrefix = "payout."
+)
 
 var (
 	ErrInvalidCallback = errors.New("bank callback is malformed")
@@ -24,6 +29,7 @@ var (
 // Callback is a signed hint from the bank, never proof that money moved.
 type Callback struct {
 	BankTransactionID string
+	Reference         string
 	EventType         string
 	Payload           []byte
 }
@@ -31,6 +37,8 @@ type Callback struct {
 // Events inserts jobs in the caller's transaction, so they commit together.
 type Events interface {
 	DepositReported(ctx context.Context, tx pgx.Tx, bankTransactionID string) error
+	WithdrawalRequested(ctx context.Context, tx pgx.Tx, id uuid.UUID) error
+	WithdrawalReported(ctx context.Context, tx pgx.Tx, id uuid.UUID) error
 }
 
 type InboxDeps struct {
@@ -60,14 +68,33 @@ func (i *Inbox) Record(ctx context.Context, cb Callback) (bool, error) {
 	var stored bool
 	err := i.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		var err error
-		stored, err = i.repo.WithTx(tx).insertCallback(ctx, cb, i.deps.Clock.Now(), ids.New())
-		if err != nil || !stored || cb.EventType != depositReceived {
+		repo := i.repo.WithTx(tx)
+		stored, err = repo.insertCallback(ctx, cb, i.deps.Clock.Now(), ids.New())
+		if err != nil || !stored {
 			return err
 		}
-		return i.deps.Events.DepositReported(ctx, tx, cb.BankTransactionID)
+		return i.schedule(ctx, tx, repo, cb)
 	})
 	if err != nil {
 		return false, fmt.Errorf("record bank callback: %w", err)
 	}
 	return stored, nil
+}
+
+// schedule starts the job that asks the bank; an unknown payout is only kept.
+func (i *Inbox) schedule(ctx context.Context, tx pgx.Tx, repo *repository, cb Callback) error {
+	if cb.EventType == depositReceived {
+		return i.deps.Events.DepositReported(ctx, tx, cb.BankTransactionID)
+	}
+	if !strings.HasPrefix(cb.EventType, payoutEventPrefix) {
+		return nil
+	}
+	id, err := repo.withdrawalByReference(ctx, cb.Reference)
+	if errors.Is(err, ErrWithdrawalNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return i.deps.Events.WithdrawalReported(ctx, tx, id)
 }

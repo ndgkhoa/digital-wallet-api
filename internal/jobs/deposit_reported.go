@@ -12,8 +12,8 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 )
 
-// depositAttempts with River's backoff keeps asking for about three weeks.
-const depositAttempts = 25
+// bankAttempts with River's backoff keeps asking for about three weeks.
+const bankAttempts = 25
 
 type DepositReportedArgs struct {
 	BankTransactionID string `json:"bank_transaction_id"`
@@ -32,7 +32,7 @@ type DepositReportedWorker struct {
 func (DepositReportedArgs) Kind() string { return "deposit.reported" }
 
 func (DepositReportedArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{MaxAttempts: depositAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+	return bankJobOpts()
 }
 
 // Timeout leaves room for one bank attempt and the posting.

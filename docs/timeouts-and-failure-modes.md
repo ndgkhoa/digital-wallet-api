@@ -20,7 +20,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Postgres (reports, reconcile) | `statement_timeout` 60 s | no | no |
 | Redis | dial 2 s, read and write 500 ms, pool wait 1 s | no | no |
 | Bank API | connect 3 s, 10 s per attempt | 3 attempts, exponential backoff 200 ms–2 s with jitter, only for calls that carry our idempotency key; never on 4xx | opens after 5 failures in a row or 50% of 20 calls in 30 s; half-open after 30 s |
-| Bank status check job | 10 s | River backoff until a definite answer; alert after 30 min in `processing` | shares the bank breaker |
+| Withdrawal jobs (`withdrawal.requested`, `withdrawal.reported`) | 60 s: one status query and one payout with its retries | no answer: River backoff for 25 attempts; bank still processing: asked again every 30 s; a job of a killed worker runs again after 2 min | shares the bank breaker |
 | Deposit confirmation job | 30 s | River backoff for 25 attempts, about three weeks, until the bank answers; cancelled at once if the bank has no such deposit | shares the bank breaker |
 | Bank callback endpoint | the request timeout | none: the bank resends; a repeat is stored once | no |
 | Outgoing webhooks | 5 s, no redirects | River backoff over 24 hours, then `discarded` with manual redelivery | per merchant endpoint |

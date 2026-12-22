@@ -82,14 +82,14 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	transfers := newTransfersForTest(tb, db, ledgerService, service, clk)
 	limiter, err := ratelimit.New(rdb, registry, ids.New().String()+":")
 	require.NoError(tb, err)
-	deposits, inbox := newFundingForTest(tb, db, ledgerService, clk)
+	deposits, withdrawals, inbox := newFundingForTest(tb, db, ledgerService, service, clk)
 
 	router, err := httpapi.NewRouter(
 		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10, BankCallbackSecret: []byte(testBankSecret)},
 		httpapi.RouterDeps{
 			Logger: logger, Metrics: httpserver.NewMetrics(registry),
 			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
-			Deposits: deposits, Inbox: inbox, Clock: clk,
+			Deposits: deposits, Withdrawals: withdrawals, Inbox: inbox, Clock: clk,
 		},
 	)
 	require.NoError(tb, err)
@@ -186,7 +186,7 @@ func testPINHasher(tb testing.TB) *identity.PINHasher {
 const testPIN = "482917"
 
 // newFundingForTest points the bank nowhere: handlers never call it.
-func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, clk *testkit.Clock) (*funding.Deposits, *funding.Inbox) {
+func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) (*funding.Deposits, *funding.Withdrawals, *funding.Inbox) {
 	tb.Helper()
 	client, err := bank.NewClient(bank.Defaults("http://127.0.0.1:1"), prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
 	require.NoError(tb, err)
@@ -194,11 +194,23 @@ func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Ser
 	require.NoError(tb, err)
 	deposits, err := funding.NewDeposits(funding.DepositsDeps{DB: db, Ledger: ledgerService, Wallets: wallets, Bank: client, Clock: clk})
 	require.NoError(tb, err)
-	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{Deposits: deposits})
+	accounts, err := funding.NewAccountCipher(map[string][]byte{"a1": bytes.Repeat([]byte{2}, 32)}, "a1", bytes.Repeat([]byte{3}, 32))
 	require.NoError(tb, err)
-	inbox, err := funding.NewInbox(funding.InboxDeps{DB: db, Events: jobs.NewEvents(riverClient), Clock: clk})
+	payouts, err := funding.NewPayouts(funding.PayoutsDeps{DB: db, Ledger: ledgerService, Bank: client, Accounts: accounts, Clock: clk})
 	require.NoError(tb, err)
-	return deposits, inbox
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{Deposits: deposits, Payouts: payouts})
+	require.NoError(tb, err)
+	events := jobs.NewEvents(riverClient)
+	inbox, err := funding.NewInbox(funding.InboxDeps{DB: db, Events: events, Clock: clk})
+	require.NoError(tb, err)
+	keys, err := idempotency.NewKeys(db, clk, 30*time.Second)
+	require.NoError(tb, err)
+	withdrawals, err := funding.NewWithdrawals(
+		funding.WithdrawalsConfig{MaxAmount: 1_000_000_000_000, Limits: testLimits(tb)},
+		funding.WithdrawalsDeps{DB: db, Ledger: ledgerService, Identity: identityService, Keys: keys, Events: events, Accounts: accounts, Clock: clk},
+	)
+	require.NoError(tb, err)
+	return deposits, withdrawals, inbox
 }
 
 func newTransfersForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) *transfer.Service {

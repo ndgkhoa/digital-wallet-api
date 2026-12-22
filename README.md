@@ -24,6 +24,7 @@
 - **Identity and access.** Registration with consent, argon2id passwords, EdDSA access tokens with rotating refresh tokens, roles per operation, Redis rate limits, a transaction PIN with lockout, data export and account closure.
 - **Transfers.** Send money with fees and daily and monthly limits in business time; `Idempotency-Key` replays the first answer; `transfer.completed` is recorded with River in the same transaction and run by `wallet worker`.
 - **Deposits.** Each wallet gets a reference to write on a bank transfer. The bank's signed callback is stored once and answered at once; a worker job asks the bank before crediting, and money it cannot match goes to suspense. The bank client has timeouts, retries only with an idempotency key, and a circuit breaker.
+- **Withdrawals.** The amount is held in `withdrawals_in_flight` at once; a worker pays it out of any transaction, asks again after a timeout instead of failing, and settles or returns the money only on a definite answer. Account numbers are encrypted with AES-256-GCM.
 - **Measured.** k6 at 200 transfers a second for 10 minutes: p99 17 ms on a Linux runner ([benchmarks](docs/benchmarks.md)).
 
 ## Stack

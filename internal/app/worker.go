@@ -48,12 +48,12 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if err != nil {
 		return err
 	}
-	deposits, err := newDeposits(cfg, db, ledgerService, registry, logger, clock.System{})
+	bankSide, err := newBankSide(cfg, db, ledgerService, registry, logger, clock.System{})
 	if err != nil {
 		return err
 	}
 	client, err := jobs.NewClient(db.Pool(), logger,
-		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, jobs.Workers{Deposits: deposits})
+		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, bankSide.workers())
 	if err != nil {
 		return err
 	}

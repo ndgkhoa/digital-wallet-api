@@ -44,6 +44,35 @@ func (q *Queries) DepositReferenceByWallet(ctx context.Context, walletID uuid.UU
 	return reference, err
 }
 
+const getWithdrawal = `-- name: GetWithdrawal :one
+SELECT id, reference, wallet_id, account_id, amount, currency, bank_account_key_id, bank_account_ciphertext, bank_account_last4, bank_account_hmac, status, failure_reason, bank_transaction_id, hold_entry_id, final_entry_id, created_at, updated_at FROM withdrawals WHERE id = $1
+`
+
+func (q *Queries) GetWithdrawal(ctx context.Context, id uuid.UUID) (Withdrawal, error) {
+	row := q.db.QueryRow(ctx, getWithdrawal, id)
+	var i Withdrawal
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.WalletID,
+		&i.AccountID,
+		&i.Amount,
+		&i.Currency,
+		&i.BankAccountKeyID,
+		&i.BankAccountCiphertext,
+		&i.BankAccountLast4,
+		&i.BankAccountHmac,
+		&i.Status,
+		&i.FailureReason,
+		&i.BankTransactionID,
+		&i.HoldEntryID,
+		&i.FinalEntryID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertBankCallback = `-- name: InsertBankCallback :one
 INSERT INTO bank_callbacks (id, bank_transaction_id, event_type, payload, received_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -123,6 +152,111 @@ func (q *Queries) InsertDepositReference(ctx context.Context, arg InsertDepositR
 	return err
 }
 
+const insertWithdrawal = `-- name: InsertWithdrawal :exec
+INSERT INTO withdrawals (
+  id, reference, wallet_id, account_id, amount, currency, bank_account_key_id, bank_account_ciphertext,
+  bank_account_last4, bank_account_hmac, status, hold_entry_id, created_at, updated_at
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7, $8,
+  $9, $10, $11, $12, $13, $14
+)
+`
+
+type InsertWithdrawalParams struct {
+	ID                    uuid.UUID
+	Reference             string
+	WalletID              uuid.UUID
+	AccountID             uuid.UUID
+	Amount                int64
+	Currency              string
+	BankAccountKeyID      string
+	BankAccountCiphertext []byte
+	BankAccountLast4      string
+	BankAccountHmac       []byte
+	Status                string
+	HoldEntryID           uuid.UUID
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+func (q *Queries) InsertWithdrawal(ctx context.Context, arg InsertWithdrawalParams) error {
+	_, err := q.db.Exec(ctx, insertWithdrawal,
+		arg.ID,
+		arg.Reference,
+		arg.WalletID,
+		arg.AccountID,
+		arg.Amount,
+		arg.Currency,
+		arg.BankAccountKeyID,
+		arg.BankAccountCiphertext,
+		arg.BankAccountLast4,
+		arg.BankAccountHmac,
+		arg.Status,
+		arg.HoldEntryID,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const lockWithdrawal = `-- name: LockWithdrawal :one
+SELECT id, reference, wallet_id, account_id, amount, currency, bank_account_key_id, bank_account_ciphertext, bank_account_last4, bank_account_hmac, status, failure_reason, bank_transaction_id, hold_entry_id, final_entry_id, created_at, updated_at FROM withdrawals WHERE id = $1 FOR UPDATE
+`
+
+// Locked so the callback job and the payout job settle a withdrawal once.
+func (q *Queries) LockWithdrawal(ctx context.Context, id uuid.UUID) (Withdrawal, error) {
+	row := q.db.QueryRow(ctx, lockWithdrawal, id)
+	var i Withdrawal
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.WalletID,
+		&i.AccountID,
+		&i.Amount,
+		&i.Currency,
+		&i.BankAccountKeyID,
+		&i.BankAccountCiphertext,
+		&i.BankAccountLast4,
+		&i.BankAccountHmac,
+		&i.Status,
+		&i.FailureReason,
+		&i.BankTransactionID,
+		&i.HoldEntryID,
+		&i.FinalEntryID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateWithdrawal = `-- name: UpdateWithdrawal :exec
+UPDATE withdrawals
+SET status = $1, failure_reason = $2, bank_transaction_id = $3,
+  final_entry_id = $4, updated_at = $5
+WHERE id = $6
+`
+
+type UpdateWithdrawalParams struct {
+	Status            string
+	FailureReason     *string
+	BankTransactionID *string
+	FinalEntryID      *uuid.UUID
+	UpdatedAt         time.Time
+	ID                uuid.UUID
+}
+
+func (q *Queries) UpdateWithdrawal(ctx context.Context, arg UpdateWithdrawalParams) error {
+	_, err := q.db.Exec(ctx, updateWithdrawal,
+		arg.Status,
+		arg.FailureReason,
+		arg.BankTransactionID,
+		arg.FinalEntryID,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const walletIDByDepositReference = `-- name: WalletIDByDepositReference :one
 SELECT wallet_id FROM deposit_references WHERE reference = $1
 `
@@ -132,4 +266,15 @@ func (q *Queries) WalletIDByDepositReference(ctx context.Context, reference stri
 	var wallet_id uuid.UUID
 	err := row.Scan(&wallet_id)
 	return wallet_id, err
+}
+
+const withdrawalIDByReference = `-- name: WithdrawalIDByReference :one
+SELECT id FROM withdrawals WHERE reference = $1
+`
+
+func (q *Queries) WithdrawalIDByReference(ctx context.Context, reference string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, withdrawalIDByReference, reference)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }

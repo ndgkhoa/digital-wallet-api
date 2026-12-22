@@ -1,0 +1,39 @@
+info:
+  name: withdraw more than the balance
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/withdrawals"
+  headers:
+    - name: Idempotency-Key
+      value: "{{overdraftKey}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{withdrawerToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "amount": "15000000",
+        "currency": "VND",
+        "bank_account": { "account_number": "0123456789" }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("overdraftKey", "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9));
+    - type: tests
+      code: |-
+        test("refuses and moves nothing", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("insufficient_funds");
+        });
+
+settings:
+  encodeUrl: true

@@ -628,6 +628,104 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/withdrawals:
+    post:
+      operationId: createWithdrawal
+      tags: [funding]
+      summary: Withdraw money to a bank account
+      description: |-
+        Takes the amount from the caller's wallet at once and pays it to the bank account later. The answer is
+        202 with status pending; poll getWithdrawal until it is succeeded, or failed with the money back in
+        the wallet. A slow or silent bank never fails a withdrawal: it stays processing until the bank answers.
+        A retry with the same Idempotency-Key and body returns the first result with Idempotent-Replayed: true.
+
+        Error codes: idempotency_key_missing, pin_required, validation_failed (400); unauthenticated (401); forbidden (403); idempotency_key_in_progress (409); idempotency_key_reused, insufficient_funds, limit_exceeded, currency_not_supported, amount_out_of_range, wallet_frozen, pin_not_set, pin_incorrect (422); pin_locked (423); rate_limited; service_unavailable.
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TransactionPin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWithdrawalRequest'
+      responses:
+        '202':
+          description: The money is held and the payout is on its way to the bank.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/Idempotent-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Withdrawal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '423':
+          $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/withdrawals/{withdrawal_id}:
+    get:
+      operationId: getWithdrawal
+      tags: [funding]
+      summary: Get one withdrawal
+      description: |-
+        Visible to the owner of the wallet only; anyone else gets 404.
+
+        Error codes: validation_failed, unauthenticated, forbidden, not_found (404).
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/WithdrawalId'
+      responses:
+        '200':
+          description: The withdrawal.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Withdrawal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/bank/callbacks:
     post:
       operationId: receiveBankCallback
@@ -671,6 +769,15 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
 components:
   parameters:
+    WithdrawalId:
+      name: withdrawal_id
+      in: path
+      required: true
+      description: Withdrawal ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
     TransferId:
       name: transfer_id
       in: path
@@ -1188,6 +1295,92 @@ components:
           maxLength: 64
           description: When it was posted.
           example: '2026-12-19T08:00:00Z'
+    CreateWithdrawalRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, bank_account]
+      properties:
+        amount:
+          type: string
+          description: Amount to withdraw in minor units.
+          pattern: '^[1-9][0-9]{0,18}$'
+          maxLength: 19
+          example: '500000'
+        currency:
+          type: string
+          description: ISO 4217 code; only VND is enabled.
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          example: VND
+        bank_account:
+          $ref: '#/components/schemas/BankAccount'
+    BankAccount:
+      type: object
+      additionalProperties: false
+      required: [account_number]
+      properties:
+        account_number:
+          type: string
+          description: The account to pay; stored encrypted and shown only by its last four digits.
+          pattern: '^[0-9]{6,19}$'
+          maxLength: 19
+          example: '0123456789'
+    Withdrawal:
+      type: object
+      additionalProperties: false
+      required: [id, reference, status, amount, currency, bank_account_last4, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Withdrawal ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a91
+        reference:
+          type: string
+          pattern: '^WDR-[A-Z2-7]{10}$'
+          maxLength: 14
+          description: Code the bank shows on the payout.
+          example: WDR-7KQ2MZXW4B
+        status:
+          type: string
+          enum: [pending, processing, succeeded, failed]
+          description: |-
+            pending: held, not yet sent. processing: at the bank. succeeded: paid out.
+            failed: the bank refused it and the money is back in the wallet.
+          example: processing
+        failure_reason:
+          type: string
+          pattern: '^[a-z][a-z_]{0,63}$'
+          maxLength: 64
+          description: Why the bank refused a failed withdrawal.
+          example: account_closed
+        amount:
+          $ref: '#/components/schemas/MinorUnits'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        bank_account_last4:
+          type: string
+          pattern: '^[0-9]{4}$'
+          maxLength: 4
+          description: Last four digits of the bank account.
+          example: '6789'
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it was requested.
+          example: '2026-12-21T03:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When its status last changed.
+          example: '2026-12-21T03:00:05Z'
     DepositReference:
       type: object
       additionalProperties: false
@@ -1223,6 +1416,12 @@ components:
           maxLength: 64
           description: The bank's transaction ID.
           example: DP01JFQ3X6W2T9C8B7A6Z5Y4X3
+        reference:
+          type: string
+          pattern: '^[A-Za-z0-9-]{0,64}$'
+          maxLength: 64
+          description: Our reference on the transaction, such as a withdrawal's WDR code.
+          example: WDR-7KQ2MZXW4B
     PostingPage:
       type: object
       additionalProperties: false

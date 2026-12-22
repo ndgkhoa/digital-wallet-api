@@ -31,5 +31,12 @@ Rules about time and money that every domain applies the same way. Values marked
 - A bank callback is only a hint. Money moves after the bank's own record, read with a status query, shows a received deposit; the amount credited is the bank's amount, not the callback's.
 - A deposit is posted once per bank transaction ID: debit `bank_settlement`, credit the wallet. With no reference, an unknown one, or a wallet that is not active or not in the deposit's currency, the credit goes to `suspense` for operators instead.
 
+## Withdrawals
+- A withdrawal needs the PIN and an idempotency key, and counts against the same per transaction, daily and monthly limits as transfers. It moves the amount from the wallet to `withdrawals_in_flight` at once, so the balance shows what can still be spent.
+- States: `pending` (held, not sent) → `processing` (may be at the bank) → `succeeded` or `failed`; `pending` may also end directly when the bank answers the first call. The database refuses any other move.
+- A timeout, a 5xx or an open circuit breaker is no answer: the withdrawal stays `processing` and the job asks again with backoff, by reference first, then sends again under the same idempotency key, so the bank pays once.
+- `succeeded` moves the money from `withdrawals_in_flight` to `bank_settlement`; `failed` returns it to the wallet with the bank's reason, or `bank_rejected` when the bank refused the request itself.
+- A withdrawal that failed stops counting against the limits.
+
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.

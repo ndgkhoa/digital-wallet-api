@@ -16,6 +16,8 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
+const rescueStuckJobsAfter = 2 * time.Minute
+
 type Config struct {
 	// Concurrency of zero makes an insert-only client.
 	Concurrency     int
@@ -25,6 +27,7 @@ type Config struct {
 // Workers hold worker dependencies; a nil one leaves its kind unregistered.
 type Workers struct {
 	Deposits DepositConfirmer
+	Payouts  PayoutAdvancer
 }
 
 // jobLog writes each job's one summary log line.
@@ -47,11 +50,21 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 			return nil, err
 		}
 	}
+	if deps.Payouts != nil {
+		if err := river.AddWorkerSafely(workers, &WithdrawalRequestedWorker{payouts: deps.Payouts}); err != nil {
+			return nil, err
+		}
+		if err := river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts}); err != nil {
+			return nil, err
+		}
+	}
 	config := &river.Config{
 		Logger:          logger,
 		Workers:         workers,
 		Middleware:      []rivertype.Middleware{&jobLog{logger: logger}},
 		SoftStopTimeout: cfg.SoftStopTimeout,
+		// A killed worker's job runs again after this, past the longest timeout.
+		RescueStuckJobsAfter: rescueStuckJobsAfter,
 	}
 	if cfg.Concurrency > 0 {
 		config.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}}
@@ -68,11 +81,26 @@ func (m *jobLog) Work(ctx context.Context, job *rivertype.JobRow, doInner func(c
 		slog.Int(logkey.JobAttempt, job.Attempt),
 		slog.Int64(logkey.DurationMS, time.Since(start).Milliseconds()),
 	}
-	level := slog.LevelInfo
-	if err != nil {
-		level = slog.LevelError
+	level, outcome := jobOutcome(err)
+	attrs = append(attrs, slog.String(logkey.Outcome, outcome))
+	if err != nil && level > slog.LevelInfo {
 		attrs = append(attrs, slog.String(logkey.Error, err.Error()))
 	}
 	m.logger.LogAttrs(ctx, level, "job finished", attrs...)
 	return err
+}
+
+// jobOutcome keeps waiting on a busy bank out of the error logs; a cancel is a definite no.
+func jobOutcome(err error) (slog.Level, string) {
+	var snoozed *rivertype.JobSnoozeError
+	var cancelled *rivertype.JobCancelError
+	switch {
+	case err == nil:
+		return slog.LevelInfo, "succeeded"
+	case errors.As(err, &snoozed):
+		return slog.LevelInfo, "snoozed"
+	case errors.As(err, &cancelled):
+		return slog.LevelWarn, "discarded"
+	}
+	return slog.LevelError, "retry"
 }
