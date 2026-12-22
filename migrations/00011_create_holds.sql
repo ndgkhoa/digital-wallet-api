@@ -8,7 +8,7 @@ ALTER TABLE users DROP CONSTRAINT users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check
   CHECK (role IN ('customer', 'merchant', 'support', 'operator', 'admin')) NOT VALID;
 
--- client_identity is the URI SAN or common name of the merchant's client certificate.
+-- client_identity is the URI SAN of the merchant's client certificate.
 CREATE TABLE merchants (
   user_id uuid PRIMARY KEY REFERENCES users (id),
   client_identity text NOT NULL,

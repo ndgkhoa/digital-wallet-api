@@ -23,7 +23,7 @@ Lets other internal services, such as a shop, reserve money, capture it later an
 
 ## Design (2026-12-22)
 - Contract: `api/proto/wallet/v1/payment.proto`, `wallet.v1.PaymentService` with `AuthorizePayment`, `CapturePayment`, `ReleasePayment`, `RefundPayment`, `GetPayment` (`VerbNoun`, as `docs/code-standards.md` says). buf v1.76 with `lint: STANDARD`, `breaking: FILE` against `BASE_REF`, `buf format`; remote plugins pinned; code in `internal/grpcapi/gen`.
-- Auth: mTLS, as the OWASP gRPC Security Cheat Sheet recommends for service-to-service calls. The client certificate's URI SAN (SPIFFE style), or its CN, names a merchant.
+- Auth: mTLS, as the OWASP gRPC Security Cheat Sheet recommends for service-to-service calls. The client certificate's URI SAN (SPIFFE style) names a merchant; a certificate without one is refused.
 - Merchants are users with the `merchant` role and a wallet, so they are ledger accounts and reuse the idempotency keys owned by users.
 - Postings: authorize moves the amount from the customer's wallet to a `holds` shard; capture moves held money to the merchant; release and expiry return the rest; refund moves captured money from the merchant back, never more than captured. `holds` is sixteen accounts like `bank_settlement`.
 - Limits count what a hold has not released, as `docs/business-rules.md` says.
