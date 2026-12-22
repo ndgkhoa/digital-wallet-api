@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -38,6 +39,7 @@ import (
 
 const (
 	password = "correct horse battery"
+	pin      = "258046"
 	shopID   = "spiffe://wallet/merchant/shop"
 )
 
@@ -47,14 +49,15 @@ var (
 )
 
 type fixture struct {
-	ownerURL string
-	db       *postgres.DB
-	ledger   *ledger.Service
-	identity *identity.Service
-	holds    *hold.Service
-	ca       *certs.Authority
-	addr     string
-	logs     *testkit.SyncBuffer
+	ownerURL  string
+	db        *postgres.DB
+	ledger    *ledger.Service
+	identity  *identity.Service
+	holds     *hold.Service
+	approvals *hold.Approvals
+	ca        *certs.Authority
+	addr      string
+	logs      *testkit.SyncBuffer
 }
 
 // newFixture serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
@@ -78,8 +81,11 @@ func newFixture(tb testing.TB) fixture {
 		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
 	require.NoError(tb, err)
 
+	approvals, err := hold.NewApprovals(holds, identityService)
+	require.NoError(tb, err)
+
 	ca, addr, logs := startServer(tb, holds, wallets)
-	return fixture{ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, ca: ca, addr: addr, logs: logs}
+	return fixture{ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, approvals: approvals, ca: ca, addr: addr, logs: logs}
 }
 
 // startServer serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
@@ -163,6 +169,8 @@ func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.W
 	require.NoError(tb, err)
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
 	require.NoError(tb, err)
+	require.NoError(tb, f.identity.SetPIN(tb.Context(), identity.Actor{UserID: profile.UserID, Role: identity.RoleCustomer},
+		identity.SetPINCommand{Password: password, PIN: pin}))
 	amount, err := money.New(balance, money.VND)
 	require.NoError(tb, err)
 	bank, err := f.ledger.SystemAccountID(tb.Context(), ledger.Shard(ledger.BankSettlement, wallet.AccountID), money.VND)
@@ -203,6 +211,15 @@ func (f fixture) asOwner(tb testing.TB, sql string) {
 	require.NoError(tb, err)
 	defer func() { _ = conn.Close(context.Background()) }()
 	_, err = conn.Exec(tb.Context(), sql)
+	require.NoError(tb, err)
+}
+
+// approve is the customer agreeing in the wallet app, which the merchant never sees.
+func (f fixture) approve(tb testing.TB, w identity.Wallet, paymentID string) {
+	tb.Helper()
+	_, err := f.approvals.Approve(tb.Context(), hold.ApproveCommand{
+		UserID: w.UserID, IdempotencyKey: key(), PIN: pin, PaymentID: uuid.MustParse(paymentID),
+	})
 	require.NoError(tb, err)
 }
 

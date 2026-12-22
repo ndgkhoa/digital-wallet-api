@@ -13,25 +13,24 @@ import (
 	walletv1 "github.com/ndgkhoa/digital-wallet-api/internal/grpcapi/gen/wallet/v1"
 )
 
-func TestPaymentService_AuthorizeCaptureRefund(t *testing.T) {
+func TestPaymentService_CreateCaptureRefund(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	customer := f.customer(t, "0901000001", 1_000_000)
 	shop := f.merchant(t, "0902000001", shopID)
 	client := f.client(t, shopID)
-	authorizeKey := key()
+	request := &walletv1.CreatePaymentRequest{
+		IdempotencyKey: key(), Amount: vnd(300_000), Description: "Đơn hàng 42", ExpiresIn: durationpb.New(time.Hour),
+	}
 
-	authorized, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{
-		IdempotencyKey: authorizeKey, WalletId: customer.ID.String(), Amount: vnd(300_000), Description: "Đơn hàng 42",
-		ExpiresIn: durationpb.New(time.Hour),
-	})
+	created, err := client.CreatePayment(t.Context(), request)
 	require.NoError(t, err)
-	replayed, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{
-		IdempotencyKey: authorizeKey, WalletId: customer.ID.String(), Amount: vnd(300_000), Description: "Đơn hàng 42",
-		ExpiresIn: durationpb.New(time.Hour),
-	})
+	replayed, err := client.CreatePayment(t.Context(), request)
 	require.NoError(t, err)
-	id := authorized.GetPayment().GetId()
+	id := created.GetPayment().GetId()
+	f.approve(t, customer, id)
+	authorized, err := client.GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: id})
+	require.NoError(t, err)
 	_, err = client.CapturePayment(t.Context(), &walletv1.CapturePaymentRequest{IdempotencyKey: key(), PaymentId: id, Amount: vnd(200_000)})
 	require.NoError(t, err)
 	_, err = client.ReleasePayment(t.Context(), &walletv1.ReleasePaymentRequest{IdempotencyKey: key(), PaymentId: id})
@@ -41,7 +40,11 @@ func TestPaymentService_AuthorizeCaptureRefund(t *testing.T) {
 	got, err := client.GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: id})
 	require.NoError(t, err)
 
+	require.Equal(t, walletv1.PaymentStatus_PAYMENT_STATUS_PENDING, created.GetPayment().GetStatus())
+	require.Empty(t, created.GetPayment().GetWalletId(), "no wallet until a customer approves")
 	require.Equal(t, walletv1.PaymentStatus_PAYMENT_STATUS_AUTHORIZED, authorized.GetPayment().GetStatus())
+	require.Equal(t, customer.ID.String(), authorized.GetPayment().GetWalletId())
+	require.NotNil(t, authorized.GetPayment().GetAuthorizedAt())
 	require.True(t, replayed.GetReplayed())
 	require.Equal(t, id, replayed.GetPayment().GetId())
 	require.Equal(t, int64(50_000), refunded.GetPayment().GetRefundedMinor())
@@ -52,7 +55,7 @@ func TestPaymentService_AuthorizeCaptureRefund(t *testing.T) {
 	require.Equal(t, int64(150_000), f.balance(t, shop))
 	logs := f.logs.String()
 	require.Contains(t, logs, `"msg":"grpc call"`)
-	require.Contains(t, logs, `"rpc.method":"/wallet.v1.PaymentService/AuthorizePayment","rpc.grpc.status_code":"OK"`)
+	require.Contains(t, logs, `"rpc.method":"/wallet.v1.PaymentService/CreatePayment","rpc.grpc.status_code":"OK"`)
 	require.Contains(t, logs, `"client_service":"`+shopID+`"`)
 }
 
@@ -62,11 +65,12 @@ func TestPaymentService_AnswersDomainErrorsWithTheirCode(t *testing.T) {
 	customer := f.customer(t, "0901000001", 1_000_000)
 	f.merchant(t, "0902000001", shopID)
 	client := f.client(t, shopID)
-	authorized, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{
-		IdempotencyKey: key(), WalletId: customer.ID.String(), Amount: vnd(100_000),
-	})
+	pending, err := client.CreatePayment(t.Context(), &walletv1.CreatePaymentRequest{IdempotencyKey: key(), Amount: vnd(100_000)})
+	require.NoError(t, err)
+	authorized, err := client.CreatePayment(t.Context(), &walletv1.CreatePaymentRequest{IdempotencyKey: key(), Amount: vnd(100_000)})
 	require.NoError(t, err)
 	id := authorized.GetPayment().GetId()
+	f.approve(t, customer, id)
 	_, err = client.ReleasePayment(t.Context(), &walletv1.ReleasePaymentRequest{IdempotencyKey: key(), PaymentId: id})
 	require.NoError(t, err)
 	tests := []struct {
@@ -83,8 +87,8 @@ func TestPaymentService_AnswersDomainErrorsWithTheirCode(t *testing.T) {
 			_, err := client.RefundPayment(t.Context(), &walletv1.RefundPaymentRequest{IdempotencyKey: key(), PaymentId: id, Amount: vnd(1)})
 			return err
 		}},
-		{name: "more than the balance", code: "FailedPrecondition", reason: "insufficient_funds", call: func() error {
-			_, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{IdempotencyKey: key(), WalletId: customer.ID.String(), Amount: vnd(2_000_000)})
+		{name: "capture before the customer approves", code: "FailedPrecondition", reason: "invalid_state", call: func() error {
+			_, err := client.CapturePayment(t.Context(), &walletv1.CapturePaymentRequest{IdempotencyKey: key(), PaymentId: pending.GetPayment().GetId(), Amount: vnd(1)})
 			return err
 		}},
 		{name: "unknown payment", code: "NotFound", reason: "not_found", call: func() error {
@@ -92,7 +96,7 @@ func TestPaymentService_AnswersDomainErrorsWithTheirCode(t *testing.T) {
 			return err
 		}},
 		{name: "request breaking the rules", code: "InvalidArgument", reason: "validation_failed", call: func() error {
-			_, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{IdempotencyKey: "short", WalletId: "nope", Amount: vnd(0)})
+			_, err := client.CreatePayment(t.Context(), &walletv1.CreatePaymentRequest{IdempotencyKey: "short", Amount: vnd(0)})
 			return err
 		}},
 		{name: "capture in a currency not enabled", code: "InvalidArgument", reason: "currency_not_supported", call: func() error {
@@ -100,8 +104,8 @@ func TestPaymentService_AnswersDomainErrorsWithTheirCode(t *testing.T) {
 			return err
 		}},
 		{name: "currency not enabled", code: "InvalidArgument", reason: "currency_not_supported", call: func() error {
-			_, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{
-				IdempotencyKey: key(), WalletId: customer.ID.String(), Amount: &walletv1.Money{Minor: 1, Currency: "USD"},
+			_, err := client.CreatePayment(t.Context(), &walletv1.CreatePaymentRequest{
+				IdempotencyKey: key(), Amount: &walletv1.Money{Minor: 1, Currency: "USD"},
 			})
 			return err
 		}},

@@ -23,7 +23,10 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-const password = "correct horse battery"
+const (
+	password = "correct horse battery"
+	pin      = "258046"
+)
 
 // start is 10:00 in Ho Chi Minh City on a Monday.
 var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
@@ -31,13 +34,14 @@ var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
 var lightArgon2 = identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 
 type fixture struct {
-	ownerURL string
-	db       *postgres.DB
-	clock    *testkit.Clock
-	ledger   *ledger.Service
-	identity *identity.Service
-	wallets  *identity.Wallets
-	holds    *hold.Service
+	ownerURL  string
+	db        *postgres.DB
+	clock     *testkit.Clock
+	ledger    *ledger.Service
+	identity  *identity.Service
+	wallets   *identity.Wallets
+	holds     *hold.Service
+	approvals *hold.Approvals
 }
 
 func newFixture(tb testing.TB) fixture {
@@ -73,10 +77,12 @@ func newFixture(tb testing.TB) fixture {
 	holds, err := hold.NewService(hold.Config{MaxAmount: 1_000_000_000_000, Limits: checker},
 		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
 	require.NoError(tb, err)
-	return fixture{ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, identity: identityService, wallets: wallets, holds: holds}
+	approvals, err := hold.NewApprovals(holds, identityService)
+	require.NoError(tb, err)
+	return fixture{ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, identity: identityService, wallets: wallets, holds: holds, approvals: approvals}
 }
 
-// customer registers a customer and puts balance in their wallet.
+// customer registers a customer with a PIN and puts balance in their wallet.
 func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.Wallet {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
@@ -85,6 +91,8 @@ func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.W
 	require.NoError(tb, err)
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
 	require.NoError(tb, err)
+	require.NoError(tb, f.identity.SetPIN(tb.Context(), identity.Actor{UserID: profile.UserID, Role: identity.RoleCustomer},
+		identity.SetPINCommand{Password: password, PIN: pin}))
 	if balance > 0 {
 		entry, err := ledger.NewEntry(ids.New(), "deposit", ids.New().String(),
 			ledger.Debit(f.system(tb, ledger.Shard(ledger.BankSettlement, wallet.AccountID)), vnd(tb, balance)),
@@ -115,14 +123,38 @@ func (f fixture) authorized(tb testing.TB, amount int64) (identity.Wallet, ident
 	tb.Helper()
 	wallet := f.customer(tb, "0901000001", 1_000_000)
 	shop := f.merchant(tb, "0902000001", "spiffe://wallet/merchant/shop")
-	result, err := f.holds.Authorize(tb.Context(), authorize(tb, shop, wallet, amount))
+	result, err := f.authorize(tb, authorize(tb, shop, wallet, amount))
 	require.NoError(tb, err)
 	return wallet, shop, result.Hold
 }
 
-func authorize(tb testing.TB, m identity.Merchant, w identity.Wallet, amount int64) hold.AuthorizeCommand {
+// authorization is a merchant asking for a payment and the payer approving it, each with its own key.
+type authorization struct {
+	Create     hold.CreateCommand
+	Payer      identity.Wallet
+	ApproveKey string
+}
+
+func authorize(tb testing.TB, m identity.Merchant, w identity.Wallet, amount int64) authorization {
 	tb.Helper()
-	return hold.AuthorizeCommand{Merchant: m, IdempotencyKey: ids.New().String(), WalletID: w.ID, Amount: vnd(tb, amount), Description: "Đơn hàng 42"}
+	return authorization{
+		Create: hold.CreateCommand{Merchant: m, IdempotencyKey: ids.New().String(), Amount: vnd(tb, amount), Description: "Đơn hàng 42"},
+		Payer:  w, ApproveKey: ids.New().String(),
+	}
+}
+
+// authorize runs both steps; running the same authorization again replays both.
+func (f fixture) authorize(tb testing.TB, a authorization) (hold.Result, error) {
+	tb.Helper()
+	created, err := f.holds.Create(tb.Context(), a.Create)
+	if err != nil {
+		return hold.Result{}, err
+	}
+	return f.approvals.Approve(tb.Context(), approval(a.Payer, created.Hold, a.ApproveKey))
+}
+
+func approval(w identity.Wallet, h hold.Hold, key string) hold.ApproveCommand {
+	return hold.ApproveCommand{UserID: w.UserID, IdempotencyKey: key, PIN: pin, PaymentID: h.ID()}
 }
 
 func change(tb testing.TB, m identity.Merchant, h hold.Hold, amount int64) hold.ChangeCommand {

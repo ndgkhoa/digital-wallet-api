@@ -14,7 +14,7 @@ import (
 
 const dueHoldIDs = `-- name: DueHoldIDs :many
 SELECT id FROM holds
-WHERE status = 'authorized' AND expires_at <= $1
+WHERE status IN ('pending', 'authorized') AND expires_at <= $1
 ORDER BY expires_at
 LIMIT $2
 `
@@ -40,7 +40,7 @@ func (q *Queries) DueHoldIDs(ctx context.Context, now time.Time, rowLimit int32)
 }
 
 const getHold = `-- name: GetHold :one
-SELECT id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, captured, released, refunded, currency, description, status, expires_at, created_at, updated_at FROM holds WHERE id = $1
+SELECT id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, captured, released, refunded, currency, description, status, hold_seconds, authorized_at, expires_at, created_at, updated_at FROM holds WHERE id = $1
 `
 
 func (q *Queries) GetHold(ctx context.Context, id uuid.UUID) (Hold, error) {
@@ -60,6 +60,8 @@ func (q *Queries) GetHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 		&i.Currency,
 		&i.Description,
 		&i.Status,
+		&i.HoldSeconds,
+		&i.AuthorizedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -67,13 +69,25 @@ func (q *Queries) GetHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 	return i, err
 }
 
+const getMerchantName = `-- name: GetMerchantName :one
+SELECT full_name FROM users WHERE id = $1
+`
+
+// The customer approving a payment sees who asks for it.
+func (q *Queries) GetMerchantName(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getMerchantName, id)
+	var full_name string
+	err := row.Scan(&full_name)
+	return full_name, err
+}
+
 const insertHold = `-- name: InsertHold :exec
 INSERT INTO holds (
-  id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, currency, description,
-  status, expires_at, created_at, updated_at
+  id, reference, merchant_id, merchant_account_id, amount, currency, description,
+  status, hold_seconds, expires_at, created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9,
-  $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7,
+  $8, $9, $10, $11, $12
 )
 `
 
@@ -82,12 +96,11 @@ type InsertHoldParams struct {
 	Reference         string
 	MerchantID        uuid.UUID
 	MerchantAccountID uuid.UUID
-	WalletID          uuid.UUID
-	AccountID         uuid.UUID
 	Amount            int64
 	Currency          string
 	Description       string
 	Status            string
+	HoldSeconds       int64
 	ExpiresAt         time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -99,12 +112,11 @@ func (q *Queries) InsertHold(ctx context.Context, arg InsertHoldParams) error {
 		arg.Reference,
 		arg.MerchantID,
 		arg.MerchantAccountID,
-		arg.WalletID,
-		arg.AccountID,
 		arg.Amount,
 		arg.Currency,
 		arg.Description,
 		arg.Status,
+		arg.HoldSeconds,
 		arg.ExpiresAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -139,7 +151,7 @@ func (q *Queries) InsertHoldOperation(ctx context.Context, arg InsertHoldOperati
 }
 
 const lockHold = `-- name: LockHold :one
-SELECT id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, captured, released, refunded, currency, description, status, expires_at, created_at, updated_at FROM holds WHERE id = $1 FOR UPDATE
+SELECT id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, captured, released, refunded, currency, description, status, hold_seconds, authorized_at, expires_at, created_at, updated_at FROM holds WHERE id = $1 FOR UPDATE
 `
 
 // Locked so concurrent captures, releases and refunds of one hold apply one at a time.
@@ -160,6 +172,8 @@ func (q *Queries) LockHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 		&i.Currency,
 		&i.Description,
 		&i.Status,
+		&i.HoldSeconds,
+		&i.AuthorizedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -169,25 +183,35 @@ func (q *Queries) LockHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 
 const updateHold = `-- name: UpdateHold :exec
 UPDATE holds
-SET captured = $1, released = $2, refunded = $3, status = $4, updated_at = $5
-WHERE id = $6
+SET wallet_id = $1, account_id = $2, captured = $3, released = $4,
+  refunded = $5, status = $6, authorized_at = $7, expires_at = $8,
+  updated_at = $9
+WHERE id = $10
 `
 
 type UpdateHoldParams struct {
-	Captured  int64
-	Released  int64
-	Refunded  int64
-	Status    string
-	UpdatedAt time.Time
-	ID        uuid.UUID
+	WalletID     *uuid.UUID
+	AccountID    *uuid.UUID
+	Captured     int64
+	Released     int64
+	Refunded     int64
+	Status       string
+	AuthorizedAt *time.Time
+	ExpiresAt    time.Time
+	UpdatedAt    time.Time
+	ID           uuid.UUID
 }
 
 func (q *Queries) UpdateHold(ctx context.Context, arg UpdateHoldParams) error {
 	_, err := q.db.Exec(ctx, updateHold,
+		arg.WalletID,
+		arg.AccountID,
 		arg.Captured,
 		arg.Released,
 		arg.Refunded,
 		arg.Status,
+		arg.AuthorizedAt,
+		arg.ExpiresAt,
 		arg.UpdatedAt,
 		arg.ID,
 	)

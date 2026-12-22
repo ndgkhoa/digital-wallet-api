@@ -1,7 +1,7 @@
 info:
   name: refund payment
   type: grpc
-  seq: 4
+  seq: 6
   tags:
     - grpc
 

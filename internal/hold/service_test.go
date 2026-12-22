@@ -22,7 +22,8 @@ func TestAuthorize_HoldsTheMoney(t *testing.T) {
 
 	require.Equal(t, hold.Authorized, h.Status())
 	require.Regexp(t, `^PAY-[A-Z2-7]{10}$`, h.Reference())
-	require.Equal(t, start.Add(hold.DefaultTTL), h.ExpiresAt())
+	require.Equal(t, start.Add(hold.DefaultTTL), h.ExpiresAt(), "the hold's time starts at approval")
+	require.Equal(t, "Cửa hàng", h.MerchantName())
 	require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID))
 	require.Equal(t, int64(300_000), f.balance(t, f.system(t, ledger.Shard(ledger.Holds, wallet.AccountID))))
 	require.Zero(t, f.balance(t, shop.Wallet.AccountID))
@@ -36,12 +37,12 @@ func TestAuthorize_SameKeyReplaysTheFirstResult(t *testing.T) {
 	shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
 	cmd := authorize(t, shop, wallet, 100_000)
 
-	first, err := f.holds.Authorize(t.Context(), cmd)
+	first, err := f.authorize(t, cmd)
 	require.NoError(t, err)
-	again, err := f.holds.Authorize(t.Context(), cmd)
+	again, err := f.authorize(t, cmd)
 	require.NoError(t, err)
-	cmd.Amount = vnd(t, 200_000)
-	_, reused := f.holds.Authorize(t.Context(), cmd)
+	cmd.Create.Amount = vnd(t, 200_000)
+	_, reused := f.authorize(t, cmd)
 
 	require.True(t, again.Replayed)
 	require.Equal(t, first.Hold.ID(), again.Hold.ID())
@@ -71,8 +72,8 @@ func TestAuthorize_Rejects(t *testing.T) {
 			f.asOwner(t, "UPDATE wallets SET status = coalesce(nullif($1, ''), status) WHERE id = $2", tt.status, wallet.ID)
 			cmd := authorize(t, shop, wallet, tt.amount)
 
-			_, err := f.holds.Authorize(t.Context(), cmd)
-			_, replayed := f.holds.Authorize(t.Context(), cmd)
+			_, err := f.authorize(t, cmd)
+			_, replayed := f.authorize(t, cmd)
 
 			require.ErrorIs(t, err, tt.wantErr)
 			require.ErrorIs(t, replayed, tt.wantErr, "the rejection is stored with the key")
@@ -81,28 +82,29 @@ func TestAuthorize_Rejects(t *testing.T) {
 	}
 }
 
-func TestAuthorize_RefusesBadInput(t *testing.T) {
+func TestCreate_RefusesBadInput(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.customer(t, "0901000001", 1_000_000)
 	shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
 	tests := []struct {
 		name    string
-		change  func(*hold.AuthorizeCommand)
+		change  func(*hold.CreateCommand)
 		wantErr error
 	}{
-		{name: "short key", change: func(c *hold.AuthorizeCommand) { c.IdempotencyKey = "short" }, wantErr: hold.ErrIdempotencyKey},
-		{name: "zero amount", change: func(c *hold.AuthorizeCommand) { c.Amount = vnd(t, 0) }, wantErr: hold.ErrAmountOutOfRange},
-		{name: "long description", change: func(c *hold.AuthorizeCommand) { c.Description = string(make([]rune, 141)) }, wantErr: hold.ErrDescriptionTooLong},
-		{name: "expiry too short", change: func(c *hold.AuthorizeCommand) { c.ExpiresIn = time.Second }, wantErr: hold.ErrExpiryOutOfRange},
-		{name: "expiry too long", change: func(c *hold.AuthorizeCommand) { c.ExpiresIn = 8 * 24 * time.Hour }, wantErr: hold.ErrExpiryOutOfRange},
+		{name: "short key", change: func(c *hold.CreateCommand) { c.IdempotencyKey = "short" }, wantErr: hold.ErrIdempotencyKey},
+		{name: "zero amount", change: func(c *hold.CreateCommand) { c.Amount = vnd(t, 0) }, wantErr: hold.ErrAmountOutOfRange},
+		{name: "long description", change: func(c *hold.CreateCommand) { c.Description = string(make([]rune, 141)) }, wantErr: hold.ErrInvalidDescription},
+		{name: "markup in the description", change: func(c *hold.CreateCommand) { c.Description = "<script>" }, wantErr: hold.ErrInvalidDescription},
+		{name: "expiry too short", change: func(c *hold.CreateCommand) { c.ExpiresIn = time.Second }, wantErr: hold.ErrExpiryOutOfRange},
+		{name: "expiry too long", change: func(c *hold.CreateCommand) { c.ExpiresIn = 8 * 24 * time.Hour }, wantErr: hold.ErrExpiryOutOfRange},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := authorize(t, shop, wallet, 100_000)
+			cmd := authorize(t, shop, wallet, 100_000).Create
 			tt.change(&cmd)
 
-			_, err := f.holds.Authorize(t.Context(), cmd)
+			_, err := f.holds.Create(t.Context(), cmd)
 
 			require.ErrorIs(t, err, tt.wantErr)
 		})
@@ -245,12 +247,12 @@ func TestReleaseExpired_ReturnsTheRestOnce(t *testing.T) {
 	wallet := f.customer(t, "0901000001", 1_000_000)
 	shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
 	short := authorize(t, shop, wallet, 300_000)
-	short.ExpiresIn = time.Minute
-	result, err := f.holds.Authorize(t.Context(), short)
+	short.Create.ExpiresIn = time.Minute
+	result, err := f.authorize(t, short)
 	require.NoError(t, err)
 	_, err = f.holds.Capture(t.Context(), change(t, shop, result.Hold, 100_000))
 	require.NoError(t, err)
-	_, err = f.holds.Authorize(t.Context(), authorize(t, shop, wallet, 50_000))
+	_, err = f.authorize(t, authorize(t, shop, wallet, 50_000))
 	require.NoError(t, err)
 
 	early, err := f.holds.ReleaseExpired(t.Context(), 100)
@@ -331,17 +333,17 @@ func TestAuthorize_CountsAgainstTheDailyLimitUntilReleased(t *testing.T) {
 	shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
 	var last hold.Hold
 	for range 2 {
-		result, err := f.holds.Authorize(t.Context(), authorize(t, shop, wallet, 20_000_000))
+		result, err := f.authorize(t, authorize(t, shop, wallet, 20_000_000))
 		require.NoError(t, err)
 		last = result.Hold
 	}
-	_, err := f.holds.Authorize(t.Context(), authorize(t, shop, wallet, 10_000_000))
+	_, err := f.authorize(t, authorize(t, shop, wallet, 10_000_000))
 	require.NoError(t, err)
 
-	_, overLimit := f.holds.Authorize(t.Context(), authorize(t, shop, wallet, 1))
+	_, overLimit := f.authorize(t, authorize(t, shop, wallet, 1))
 	_, err = f.holds.Release(t.Context(), change(t, shop, last, 0))
 	require.NoError(t, err)
-	_, afterRelease := f.holds.Authorize(t.Context(), authorize(t, shop, wallet, 20_000_000))
+	_, afterRelease := f.authorize(t, authorize(t, shop, wallet, 20_000_000))
 
 	require.ErrorIs(t, overLimit, limits.ErrExceeded, "open holds count like transfers")
 	require.NoError(t, afterRelease, "what a hold released stops counting")

@@ -27,9 +27,9 @@ func TestAuthorize_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 			cmd := authorize(t, shop, wallet, 300_000)
 			f.failInserts(t, tt.table)
 
-			_, failed := f.holds.Authorize(t.Context(), cmd)
+			_, failed := f.authorize(t, cmd)
 			f.heal(t, tt.table)
-			retried, err := f.holds.Authorize(t.Context(), cmd)
+			retried, err := f.authorize(t, cmd)
 
 			require.ErrorContains(t, failed, "injected failure")
 			require.NoError(t, err, "the failure released the key for a retry")
