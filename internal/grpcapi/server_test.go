@@ -5,9 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/grpcapi"
@@ -32,26 +34,31 @@ func (panics) Merchant(context.Context, string) (identity.Merchant, error) { pan
 func TestPaymentService_TurnsAPanicIntoAnInternalError(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	ca, addr, logs := startServer(t, f.holds, panics{})
-	f.ca, f.addr = ca, addr
+	srv := startServer(t, f.holds, panics{})
+	f.ca, f.addr = srv.ca, srv.addr
 
 	_, err := f.client(t, shopID).GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
 
 	requireStatus(t, err, "Internal", "internal_error")
-	require.Contains(t, logs.String(), "lookup bug", "the panic is logged, not sent")
+	require.Contains(t, srv.logs.String(), "lookup bug", "the panic is logged, not sent")
 	require.NotContains(t, err.Error(), "lookup bug")
 }
 
 func TestPaymentService_HidesAFailedMerchantLookup(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	ca, addr, logs := startServer(t, f.holds, unreachable{})
-	f.ca, f.addr = ca, addr
+	srv := startServer(t, f.holds, unreachable{})
+	f.ca, f.addr = srv.ca, srv.addr
 
 	_, err := f.client(t, shopID).GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
 
 	requireStatus(t, err, "Internal", "internal_error")
-	require.Contains(t, logs.String(), "merchants table is unreachable")
+	require.Contains(t, srv.logs.String(), "merchants table is unreachable")
+	require.NoError(t, testutil.GatherAndCompare(srv.registry, strings.NewReader(`
+# HELP wallet_grpc_requests_total gRPC calls answered, by method and status code.
+# TYPE wallet_grpc_requests_total counter
+wallet_grpc_requests_total{code="Internal",method="/wallet.v1.PaymentService/GetPayment"} 1
+`), "wallet_grpc_requests_total"))
 }
 
 func TestPaymentService_KeepsTheCallersDeadline(t *testing.T) {

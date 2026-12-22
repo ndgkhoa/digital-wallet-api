@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"buf.build/go/protovalidate"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
@@ -42,6 +44,7 @@ type MerchantFinder interface {
 
 type Deps struct {
 	Logger    *slog.Logger
+	Registry  prometheus.Registerer
 	Holds     *hold.Service
 	Merchants MerchantFinder
 }
@@ -50,8 +53,12 @@ func NewServer(cfg Config, deps Deps) (*grpc.Server, error) {
 	if cfg.TLS == nil || cfg.RequestTimeout <= 0 {
 		return nil, errors.New("gRPC server needs TLS and a request timeout")
 	}
-	if deps.Logger == nil || deps.Holds == nil || deps.Merchants == nil {
-		return nil, errors.New("gRPC server needs a logger, the hold service and merchants")
+	if deps.Logger == nil || deps.Registry == nil || deps.Holds == nil || deps.Merchants == nil {
+		return nil, errors.New("gRPC server needs a logger, a metrics registry, the hold service and merchants")
+	}
+	m, err := newMetrics(deps.Registry)
+	if err != nil {
+		return nil, err
 	}
 	validator, err := protovalidate.New()
 	if err != nil {
@@ -62,7 +69,7 @@ func NewServer(cfg Config, deps Deps) (*grpc.Server, error) {
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		// The call log is outermost, so it records the status every other interceptor settled on.
 		grpc.ChainUnaryInterceptor(
-			callLog(deps.Logger),
+			callLog(deps.Logger, m),
 			recovery.UnaryServerInterceptor(recovery.WithRecoveryHandlerContext(recovered(deps.Logger))),
 			deadline(cfg.RequestTimeout),
 			authenticate(deps.Merchants),
