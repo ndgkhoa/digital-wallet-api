@@ -4,6 +4,13 @@ formatters:
   settings:
     goimports:
       local-prefixes: [github.com/ndgkhoa/digital-wallet-api]
+  # golangci-lint fmt must leave generated code as its generator wrote it, or make generated fails.
+  exclusions:
+    generated: strict
+    paths:
+      - internal/httpapi/gen/
+      - internal/grpcapi/gen/
+      - internal/[a-z]+/store/
 linters:
   default: standard
   enable:
