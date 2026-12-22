@@ -109,7 +109,7 @@ func TestDepositsConfirm_RefusesWhatTheBankDoesNotConfirm(t *testing.T) {
 			return f.bank.Deposit("DEP-AAAAAAAAAA", 100, "USD", banksim.Faults{}).ID
 		}},
 		{name: "a payout, not a deposit", id: func(f fixture) string {
-			payout, _ := f.bank.Payout("key-1", "WDR-1", "0123456789", 100_000, "VND")
+			payout, _ := f.bank.Payout("key-1", "WDR-1", "0123456789", 100_000, "VND", banksim.Faults{})
 			return payout.ID
 		}},
 	}

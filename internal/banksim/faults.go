@@ -19,6 +19,11 @@ type Faults struct {
 	DuplicateCallback bool          // send the callback twice
 	LateCallback      time.Duration // send the callback this late
 	WrongAmount       bool          // report 1 đồng more than was sent, for reconciliation
+	NoCallback        bool          // never send the callback, so the wallet never books it
+	SettleNextDay     bool          // settle on the next business day, after the cut-off
+	OmitFromFile      bool          // leave the transaction out of the settlement file
+	DuplicateInFile   bool          // list the transaction twice in the settlement file
+	RenumberInFile    bool          // list the transaction under another ID in the settlement file
 }
 
 func ParseFaults(header string) (Faults, error) {
@@ -42,6 +47,16 @@ func ParseFaults(header string) (Faults, error) {
 			f.LateCallback, err = time.ParseDuration(value)
 		case "wrong-amount":
 			f.WrongAmount = true
+		case "no-callback":
+			f.NoCallback = true
+		case "settle-next-day":
+			f.SettleNextDay = true
+		case "omit-from-file":
+			f.OmitFromFile = true
+		case "duplicate-in-file":
+			f.DuplicateInFile = true
+		case "renumber-in-file":
+			f.RenumberInFile = true
 		default:
 			err = fmt.Errorf("unknown fault %q", key)
 		}
@@ -50,4 +65,16 @@ func ParseFaults(header string) (Faults, error) {
 		}
 	}
 	return f, nil
+}
+
+// merge keeps every fault either set asked for; the first set's durations and codes win.
+func (f Faults) merge(other Faults) Faults {
+	f.Reject = f.Reject || other.Reject
+	f.WrongAmount = f.WrongAmount || other.WrongAmount
+	f.NoCallback = f.NoCallback || other.NoCallback
+	f.SettleNextDay = f.SettleNextDay || other.SettleNextDay
+	f.OmitFromFile = f.OmitFromFile || other.OmitFromFile
+	f.DuplicateInFile = f.DuplicateInFile || other.DuplicateInFile
+	f.RenumberInFile = f.RenumberInFile || other.RenumberInFile
+	return f
 }
