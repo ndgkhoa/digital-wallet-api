@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,13 @@ const (
 
 // ErrPayoutProcessing means the bank has the payout but no final answer yet.
 var ErrPayoutProcessing = errors.New("bank is still processing the payout")
+
+// Unsettled counts withdrawals in one status that still wait for the bank.
+type Unsettled struct {
+	Status WithdrawalStatus
+	Count  int64
+	Oldest time.Time
+}
 
 // BankPayouts is the part of the bank client that pays withdrawals out.
 type BankPayouts interface {
@@ -68,6 +76,11 @@ func (p *Payouts) Advance(ctx context.Context, id uuid.UUID) (Withdrawal, error)
 		return p.finish(ctx, w, outcome{status: Failed, reason: bankFailureReason(t.FailureReason), bankID: t.ID})
 	}
 	return w, ErrPayoutProcessing
+}
+
+// Unsettled is what operators watch: an old one means a stuck bank or worker.
+func (p *Payouts) Unsettled(ctx context.Context) ([]Unsettled, error) {
+	return p.repo.unsettled(ctx)
 }
 
 // current looks up a payout that may have been sent, and sends one that was not.

@@ -273,3 +273,30 @@ func TestAdvance_RefusedStatusQueryKeepsTheMoneyHeld(t *testing.T) {
 	f.requireStatus(t, w, funding.Processing)
 	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID), "the bank may have paid, so nothing is released")
 }
+
+func TestPayoutsUnsettled_CountsWhatWaitsOnTheBank(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c := f.customer(t, "0901000001", 1_000_000)
+	var sent funding.Withdrawal
+	for i := range 3 {
+		result, err := f.withdrawals.Withdraw(t.Context(), withdraw(t, c, 100_000, ids.New().String()))
+		require.NoError(t, err)
+		if i == 0 {
+			sent = result.Withdrawal
+		}
+	}
+	_, err := f.payouts.Advance(t.Context(), sent.ID())
+	require.ErrorIs(t, err, funding.ErrPayoutProcessing)
+
+	rows, err := f.payouts.Unsettled(t.Context())
+
+	require.NoError(t, err)
+	for i := range rows {
+		rows[i].Oldest = rows[i].Oldest.UTC()
+	}
+	require.ElementsMatch(t, []funding.Unsettled{
+		{Status: funding.Pending, Count: 2, Oldest: start},
+		{Status: funding.Processing, Count: 1, Oldest: start},
+	}, rows)
+}

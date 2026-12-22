@@ -48,3 +48,9 @@ UPDATE withdrawals
 SET status = @status, failure_reason = sqlc.narg(failure_reason), bank_transaction_id = sqlc.narg(bank_transaction_id),
   final_entry_id = sqlc.narg(final_entry_id), updated_at = @updated_at
 WHERE id = @id;
+
+-- name: UnsettledWithdrawals :many
+SELECT status, count(*)::bigint AS count, min(created_at)::timestamptz AS oldest
+FROM withdrawals
+WHERE status IN ('pending', 'processing')
+GROUP BY status;
