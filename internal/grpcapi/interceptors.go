@@ -3,11 +3,13 @@ package grpcapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"buf.build/go/protovalidate"
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -31,17 +33,47 @@ type call struct {
 	cause error
 }
 
-// callLog writes one `grpc call` line per call, as docs/logging-conventions.md says.
-func callLog(logger *slog.Logger) grpc.UnaryServerInterceptor {
+// metrics are the RED numbers of the gRPC API; methods are a fixed set, so they are labels.
+type metrics struct {
+	requests *prometheus.CounterVec
+	duration *prometheus.HistogramVec
+}
+
+func newMetrics(registerer prometheus.Registerer) (*metrics, error) {
+	labels := []string{"method", "code"}
+	m := &metrics{
+		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wallet_grpc_requests_total",
+			Help: "gRPC calls answered, by method and status code.",
+		}, labels),
+		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "wallet_grpc_request_duration_seconds",
+			Help:    "Time to answer gRPC calls, by method and status code.",
+			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
+		}, labels),
+	}
+	for _, collector := range []prometheus.Collector{m.requests, m.duration} {
+		if err := registerer.Register(collector); err != nil {
+			return nil, fmt.Errorf("register gRPC metrics: %w", err)
+		}
+	}
+	return m, nil
+}
+
+// callLog writes one `grpc call` line per call, as docs/logging-conventions.md says, and counts it.
+func callLog(logger *slog.Logger, m *metrics) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
 		c := &call{}
 		resp, err := handler(context.WithValue(ctx, callKey{}, c), req)
 		code := status.Code(err)
+		elapsed := time.Since(start)
+		m.requests.WithLabelValues(info.FullMethod, code.String()).Inc()
+		m.duration.WithLabelValues(info.FullMethod, code.String()).Observe(elapsed.Seconds())
 		attrs := []slog.Attr{
 			slog.String(logkey.RPCMethod, info.FullMethod),
 			slog.String(logkey.RPCStatus, code.String()),
-			slog.Int64(logkey.DurationMS, time.Since(start).Milliseconds()),
+			slog.Int64(logkey.DurationMS, elapsed.Milliseconds()),
 		}
 		if c.clientService != "" {
 			attrs = append(attrs, slog.String(logkey.ClientService, c.clientService))

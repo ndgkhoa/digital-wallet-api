@@ -125,7 +125,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 		MaxHeaderBytes:    cfg.HTTP.MaxHeaderBytes,
 		ShutdownTimeout:   cfg.HTTP.ShutdownTimeout,
 	}
-	grpcServer, err := newGRPCServer(cfg, db, deps, logger)
+	grpcServer, err := newGRPCServer(cfg, db, deps, registry, logger)
 	if err != nil {
 		return err
 	}

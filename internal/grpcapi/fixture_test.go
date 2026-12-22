@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
@@ -58,6 +59,15 @@ type fixture struct {
 	ca        *certs.Authority
 	addr      string
 	logs      *testkit.SyncBuffer
+	registry  *prometheus.Registry
+}
+
+// runningServer is one PaymentService and what a test reads from it.
+type runningServer struct {
+	ca       *certs.Authority
+	addr     string
+	logs     *testkit.SyncBuffer
+	registry *prometheus.Registry
 }
 
 // newFixture serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
@@ -84,12 +94,15 @@ func newFixture(tb testing.TB) fixture {
 	approvals, err := hold.NewApprovals(holds, identityService)
 	require.NoError(tb, err)
 
-	ca, addr, logs := startServer(tb, holds, wallets)
-	return fixture{ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, approvals: approvals, ca: ca, addr: addr, logs: logs}
+	srv := startServer(tb, holds, wallets)
+	return fixture{
+		ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, approvals: approvals,
+		ca: srv.ca, addr: srv.addr, logs: srv.logs, registry: srv.registry,
+	}
 }
 
 // startServer serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
-func startServer(tb testing.TB, holds *hold.Service, merchants grpcapi.MerchantFinder) (*certs.Authority, string, *testkit.SyncBuffer) {
+func startServer(tb testing.TB, holds *hold.Service, merchants grpcapi.MerchantFinder) runningServer {
 	tb.Helper()
 	// TLS checks validity against the real clock, so certificates use it too.
 	now := clock.System{}.Now()
@@ -107,14 +120,15 @@ func startServer(tb testing.TB, holds *hold.Service, merchants grpcapi.MerchantF
 	require.NoError(tb, err)
 	logs := &testkit.SyncBuffer{}
 	logger := telemetry.NewLogger(logs, telemetry.LoggerConfig{Level: slog.LevelDebug, Service: "test", Version: "test", Env: "test"})
+	registry := prometheus.NewRegistry()
 	srv, err := grpcapi.NewServer(grpcapi.Config{TLS: serverTLS, RequestTimeout: 5 * time.Second},
-		grpcapi.Deps{Logger: logger, Holds: holds, Merchants: merchants})
+		grpcapi.Deps{Logger: logger, Registry: registry, Holds: holds, Merchants: merchants})
 	require.NoError(tb, err)
 	listener, err := new(net.ListenConfig).Listen(tb.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(tb, err)
 	go func() { _ = srv.Serve(listener) }()
 	tb.Cleanup(srv.Stop)
-	return ca, listener.Addr().String(), logs
+	return runningServer{ca: ca, addr: listener.Addr().String(), logs: logs, registry: registry}
 }
 
 func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, clk *testkit.Clock) *identity.Service {

@@ -8,6 +8,8 @@ import (
 	"net"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"google.golang.org/grpc"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/grpcapi"
@@ -32,7 +34,7 @@ func (c Config) requireGRPC() error {
 	return nil
 }
 
-func newGRPCServer(cfg Config, db *postgres.DB, d *domain, logger *slog.Logger) (*grpc.Server, error) {
+func newGRPCServer(cfg Config, db *postgres.DB, d *domain, registry prometheus.Registerer, logger *slog.Logger) (*grpc.Server, error) {
 	tlsConfig, err := grpcapi.ServerTLS(cfg.GRPC.CertFile, cfg.GRPC.KeyFile, cfg.GRPC.ClientCAFile)
 	if err != nil {
 		return nil, err
@@ -43,7 +45,7 @@ func newGRPCServer(cfg Config, db *postgres.DB, d *domain, logger *slog.Logger) 
 	}
 	return grpcapi.NewServer(
 		grpcapi.Config{TLS: tlsConfig, RequestTimeout: cfg.HTTP.RequestTimeout, Reflection: cfg.Env != "production"},
-		grpcapi.Deps{Logger: logger, Holds: d.holds, Merchants: merchants},
+		grpcapi.Deps{Logger: logger, Registry: registry, Holds: d.holds, Merchants: merchants},
 	)
 }
 
