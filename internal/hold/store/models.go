@@ -61,6 +61,15 @@ func (ns NullRiverJobState) Value() (driver.Value, error) {
 	return string(ns.RiverJobState), nil
 }
 
+type AuditRecord struct {
+	ID        uuid.UUID
+	ActorID   *uuid.UUID
+	Action    string
+	SubjectID uuid.UUID
+	Details   []byte
+	CreatedAt time.Time
+}
+
 type BankCallback struct {
 	ID                uuid.UUID
 	BankTransactionID string
@@ -224,6 +233,52 @@ type Session struct {
 	RevokedAt    *time.Time
 	RevokeReason *string
 	CreatedAt    time.Time
+}
+
+type SettlementBreak struct {
+	ID                  uuid.UUID
+	BusinessDate        time.Time
+	SubjectID           uuid.UUID
+	Type                string
+	Status              string
+	LineID              *uuid.UUID
+	RecordID            *uuid.UUID
+	RecordDirection     *string
+	BankAmount          *int64
+	LedgerAmount        *int64
+	Currency            string
+	AssigneeID          *uuid.UUID
+	Reason              *string
+	ResolvedBy          *uuid.UUID
+	AdjustmentAmount    *int64
+	AdjustmentDirection *string
+	AdjustmentAccount   *string
+	ApprovedBy          *uuid.UUID
+	AdjustmentEntryID   *uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	ResolvedAt          *time.Time
+}
+
+type SettlementFile struct {
+	ID           uuid.UUID
+	BusinessDate time.Time
+	Source       string
+	Sha256       []byte
+	LineCount    int64
+	ImportedAt   time.Time
+}
+
+type SettlementLine struct {
+	ID                uuid.UUID
+	FileID            uuid.UUID
+	LineNumber        int64
+	Raw               string
+	BankTransactionID string
+	Direction         string
+	Reference         string
+	Amount            int64
+	Currency          string
 }
 
 type TransactionPin struct {
