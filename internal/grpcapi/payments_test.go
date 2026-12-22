@@ -95,6 +95,10 @@ func TestPaymentService_AnswersDomainErrorsWithTheirCode(t *testing.T) {
 			_, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{IdempotencyKey: "short", WalletId: "nope", Amount: vnd(0)})
 			return err
 		}},
+		{name: "capture in a currency not enabled", code: "InvalidArgument", reason: "currency_not_supported", call: func() error {
+			_, err := client.CapturePayment(t.Context(), &walletv1.CapturePaymentRequest{IdempotencyKey: key(), PaymentId: id, Amount: &walletv1.Money{Minor: 1, Currency: "USD"}})
+			return err
+		}},
 		{name: "currency not enabled", code: "InvalidArgument", reason: "currency_not_supported", call: func() error {
 			_, err := client.AuthorizePayment(t.Context(), &walletv1.AuthorizePaymentRequest{
 				IdempotencyKey: key(), WalletId: customer.ID.String(), Amount: &walletv1.Money{Minor: 1, Currency: "USD"},
