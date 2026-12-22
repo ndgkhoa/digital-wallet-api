@@ -87,6 +87,34 @@ type DepositReference struct {
 	CreatedAt time.Time
 }
 
+type Hold struct {
+	ID                uuid.UUID
+	Reference         string
+	MerchantID        uuid.UUID
+	MerchantAccountID uuid.UUID
+	WalletID          uuid.UUID
+	AccountID         uuid.UUID
+	Amount            int64
+	Captured          int64
+	Released          int64
+	Refunded          int64
+	Currency          string
+	Description       string
+	Status            string
+	ExpiresAt         time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+type HoldOperation struct {
+	ID        uuid.UUID
+	HoldID    uuid.UUID
+	Kind      string
+	Amount    int64
+	EntryID   uuid.UUID
+	CreatedAt time.Time
+}
+
 type IdempotencyKey struct {
 	UserID      uuid.UUID
 	Key         string
@@ -117,6 +145,12 @@ type LedgerAccount struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type Merchant struct {
+	UserID         uuid.UUID
+	ClientIdentity string
+	CreatedAt      time.Time
 }
 
 type Posting struct {

@@ -8,6 +8,7 @@ import (
 
 const (
 	RoleCustomer Role = "customer"
+	RoleMerchant Role = "merchant"
 	RoleSupport  Role = "support"
 	RoleOperator Role = "operator"
 	RoleAdmin    Role = "admin"
@@ -35,7 +36,7 @@ func ActorFrom(ctx context.Context) (Actor, bool) {
 
 func (r Role) Valid() bool {
 	switch r {
-	case RoleCustomer, RoleSupport, RoleOperator, RoleAdmin:
+	case RoleCustomer, RoleMerchant, RoleSupport, RoleOperator, RoleAdmin:
 		return true
 	}
 	return false

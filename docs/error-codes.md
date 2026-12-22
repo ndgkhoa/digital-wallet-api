@@ -62,6 +62,8 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `same_wallet` | 422 | `INVALID_ARGUMENT` | no | Sender and receiver are the same wallet |
 | `wallet_frozen` | 422 | `FAILED_PRECONDITION` | no | An operator froze the wallet |
 | `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold |
+| `capture_exceeds_hold` | — | `FAILED_PRECONDITION` | no | A capture is more than what the payment still holds |
+| `wallet_not_found` | — | `FAILED_PRECONDITION` | no | No open wallet has this ID, for a payment authorization |
 | `refund_exceeds_capture` | 422 | `FAILED_PRECONDITION` | no | Refunds would exceed the captured amount |
 
 ## PIN

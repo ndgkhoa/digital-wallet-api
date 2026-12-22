@@ -78,6 +78,33 @@ func (q *Queries) GetCredentials(ctx context.Context, phoneNumber *string) (GetC
 	return i, err
 }
 
+const getMerchantWallet = `-- name: GetMerchantWallet :one
+SELECT w.id, w.user_id, w.account_id, w.currency, w.status, w.created_at, w.updated_at
+FROM merchants m
+JOIN users u ON u.id = m.user_id
+JOIN wallets w ON w.user_id = m.user_id AND w.currency = 'VND'
+WHERE m.client_identity = $1 AND u.status = 'active'
+`
+
+type GetMerchantWalletRow struct {
+	Wallet Wallet
+}
+
+func (q *Queries) GetMerchantWallet(ctx context.Context, clientIdentity string) (GetMerchantWalletRow, error) {
+	row := q.db.QueryRow(ctx, getMerchantWallet, clientIdentity)
+	var i GetMerchantWalletRow
+	err := row.Scan(
+		&i.Wallet.ID,
+		&i.Wallet.UserID,
+		&i.Wallet.AccountID,
+		&i.Wallet.Currency,
+		&i.Wallet.Status,
+		&i.Wallet.CreatedAt,
+		&i.Wallet.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPasswordHash = `-- name: GetPasswordHash :one
 SELECT password_hash FROM users WHERE id = $1 AND status = 'active'
 `
@@ -237,6 +264,23 @@ func (q *Queries) GetWalletStatuses(ctx context.Context, ids []uuid.UUID) ([]Get
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertMerchant = `-- name: InsertMerchant :exec
+INSERT INTO merchants (user_id, client_identity, created_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id) DO NOTHING
+`
+
+type InsertMerchantParams struct {
+	UserID         uuid.UUID
+	ClientIdentity string
+	CreatedAt      time.Time
+}
+
+func (q *Queries) InsertMerchant(ctx context.Context, arg InsertMerchantParams) error {
+	_, err := q.db.Exec(ctx, insertMerchant, arg.UserID, arg.ClientIdentity, arg.CreatedAt)
+	return err
 }
 
 const insertRefreshToken = `-- name: InsertRefreshToken :exec
