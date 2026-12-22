@@ -17,13 +17,14 @@ CREATE TABLE merchants (
   CONSTRAINT merchants_client_identity_key UNIQUE (client_identity)
 );
 
+-- A payment waits for its customer to approve it; only then is a wallet known and money held.
 CREATE TABLE holds (
   id uuid PRIMARY KEY,
   reference text NOT NULL,
   merchant_id uuid NOT NULL REFERENCES merchants (user_id),
   merchant_account_id uuid NOT NULL,
-  wallet_id uuid NOT NULL REFERENCES wallets (id),
-  account_id uuid NOT NULL,
+  wallet_id uuid REFERENCES wallets (id),
+  account_id uuid,
   amount bigint NOT NULL,
   captured bigint NOT NULL DEFAULT 0,
   released bigint NOT NULL DEFAULT 0,
@@ -31,6 +32,8 @@ CREATE TABLE holds (
   currency text NOT NULL,
   description text NOT NULL DEFAULT '',
   status text NOT NULL,
+  hold_seconds bigint NOT NULL,
+  authorized_at timestamptz,
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
@@ -44,17 +47,26 @@ CREATE TABLE holds (
   CONSTRAINT holds_refunded_check CHECK (refunded >= 0 AND refunded <= captured),
   CONSTRAINT holds_currency_check CHECK (currency ~ '^[A-Z]{3}$'),
   CONSTRAINT holds_description_check CHECK (length(description) <= 140),
+  CONSTRAINT holds_hold_seconds_check CHECK (hold_seconds BETWEEN 60 AND 604800),
+  CONSTRAINT holds_payer_check CHECK (
+    (wallet_id IS NULL AND account_id IS NULL AND authorized_at IS NULL)
+    OR (wallet_id IS NOT NULL AND account_id IS NOT NULL AND authorized_at IS NOT NULL)
+  ),
+  -- expires_at is the approval deadline while pending and the hold's end once authorized.
   CONSTRAINT holds_status_check CHECK (
-    (status = 'authorized' AND captured + released < amount)
-    OR (status = 'captured' AND captured = amount)
-    OR (status IN ('released', 'expired') AND released > 0 AND captured + released = amount)
+    (status IN ('pending', 'declined', 'expired') AND wallet_id IS NULL AND captured = 0 AND released = 0)
+    OR (wallet_id IS NOT NULL AND (
+      (status = 'authorized' AND captured + released < amount)
+      OR (status = 'captured' AND captured = amount)
+      OR (status IN ('released', 'expired') AND released > 0 AND captured + released = amount)
+    ))
   )
 );
 CREATE INDEX holds_merchant_id_id_idx ON holds (merchant_id, id);
-CREATE INDEX holds_wallet_id_created_at_idx ON holds (wallet_id, created_at);
-CREATE INDEX holds_expires_at_idx ON holds (expires_at) WHERE status = 'authorized';
+CREATE INDEX holds_wallet_id_authorized_at_idx ON holds (wallet_id, authorized_at) WHERE wallet_id IS NOT NULL;
+CREATE INDEX holds_expires_at_idx ON holds (expires_at) WHERE status IN ('pending', 'authorized');
 
--- Each capture, release, expiry and refund is one row with its own journal entry.
+-- Each authorization, capture, release, expiry and refund that moves money is one row with its entry.
 CREATE TABLE hold_operations (
   id uuid PRIMARY KEY,
   hold_id uuid NOT NULL REFERENCES holds (id),
@@ -71,8 +83,14 @@ CREATE INDEX hold_operations_hold_id_idx ON hold_operations (hold_id);
 -- +goose StatementBegin
 CREATE FUNCTION check_hold_transition() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.status IS DISTINCT FROM OLD.status AND OLD.status <> 'authorized' THEN
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+    (OLD.status = 'pending' AND NEW.status IN ('authorized', 'declined', 'expired'))
+    OR (OLD.status = 'authorized' AND NEW.status IN ('captured', 'released', 'expired'))
+  ) THEN
     RAISE EXCEPTION 'hold % cannot go from % to %', OLD.id, OLD.status, NEW.status USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.wallet_id IS NOT NULL AND NEW.wallet_id IS DISTINCT FROM OLD.wallet_id THEN
+    RAISE EXCEPTION 'hold % already has its payer', OLD.id USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END
@@ -92,7 +110,8 @@ CREATE OR REPLACE VIEW wallet_outgoing AS
   UNION ALL
   SELECT wallet_id, amount, created_at FROM withdrawals WHERE status <> 'failed'
   UNION ALL
-  SELECT wallet_id, amount - released, created_at FROM holds WHERE amount > released;
+  SELECT wallet_id, amount - released, authorized_at FROM holds WHERE authorized_at IS NOT NULL AND amount > released;
 
 REVOKE UPDATE ON merchants, holds, hold_operations FROM wallet_app;
-GRANT UPDATE (captured, released, refunded, status, updated_at) ON holds TO wallet_app;
+GRANT UPDATE (wallet_id, account_id, captured, released, refunded, status, authorized_at, expires_at, updated_at)
+  ON holds TO wallet_app;

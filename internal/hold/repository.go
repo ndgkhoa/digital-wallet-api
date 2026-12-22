@@ -38,8 +38,8 @@ func (r *repository) WithTx(tx pgx.Tx) *repository {
 func (r *repository) insert(ctx context.Context, h Hold) error {
 	err := r.q.InsertHold(ctx, store.InsertHoldParams{
 		ID: h.id, Reference: h.reference, MerchantID: h.merchantID, MerchantAccountID: h.merchantAccountID,
-		WalletID: h.walletID, AccountID: h.accountID, Amount: h.amount.Minor(), Currency: string(h.amount.Currency()),
-		Description: h.description, Status: string(h.status), ExpiresAt: h.expiresAt, CreatedAt: h.createdAt, UpdatedAt: h.updatedAt,
+		Amount: h.amount.Minor(), Currency: string(h.amount.Currency()), Description: h.description, Status: string(h.status),
+		HoldSeconds: int64(h.holdFor / time.Second), ExpiresAt: h.expiresAt, CreatedAt: h.createdAt, UpdatedAt: h.updatedAt,
 	})
 	if err != nil {
 		return fmt.Errorf("insert hold: %w", err)
@@ -62,15 +62,30 @@ func (r *repository) get(ctx context.Context, id uuid.UUID) (Hold, error) {
 	return toHold(row, err)
 }
 
+// withMerchantName adds the merchant's name for the customer deciding on the payment.
+func (r *repository) withMerchantName(ctx context.Context, h Hold) (Hold, error) {
+	name, err := r.q.GetMerchantName(ctx, h.merchantID)
+	if err != nil {
+		return Hold{}, fmt.Errorf("read merchant name: %w", err)
+	}
+	h.merchantName = name
+	return h, nil
+}
+
 func (r *repository) lock(ctx context.Context, id uuid.UUID) (Hold, error) {
 	row, err := r.q.LockHold(ctx, id)
 	return toHold(row, err)
 }
 
 func (r *repository) update(ctx context.Context, h Hold) error {
-	err := r.q.UpdateHold(ctx, store.UpdateHoldParams{
-		Captured: h.captured, Released: h.released, Refunded: h.refunded, Status: string(h.status), UpdatedAt: h.updatedAt, ID: h.id,
-	})
+	params := store.UpdateHoldParams{
+		Captured: h.captured, Released: h.released, Refunded: h.refunded, Status: string(h.status),
+		ExpiresAt: h.expiresAt, UpdatedAt: h.updatedAt, ID: h.id,
+	}
+	if h.walletID != uuid.Nil {
+		params.WalletID, params.AccountID, params.AuthorizedAt = &h.walletID, &h.accountID, &h.authorizedAt
+	}
+	err := r.q.UpdateHold(ctx, params)
 	if err != nil {
 		return fmt.Errorf("update hold: %w", err)
 	}
@@ -100,10 +115,14 @@ func toHold(row store.Hold, err error) (Hold, error) {
 	if err != nil {
 		return Hold{}, err
 	}
-	return Hold{
+	h := Hold{
 		id: row.ID, reference: row.Reference, merchantID: row.MerchantID, merchantAccountID: row.MerchantAccountID,
-		walletID: row.WalletID, accountID: row.AccountID, amount: amount, captured: row.Captured, released: row.Released,
-		refunded: row.Refunded, description: row.Description, status: Status(row.Status), expiresAt: row.ExpiresAt,
+		amount: amount, captured: row.Captured, released: row.Released, refunded: row.Refunded, description: row.Description,
+		status: Status(row.Status), holdFor: time.Duration(row.HoldSeconds) * time.Second, expiresAt: row.ExpiresAt,
 		createdAt: row.CreatedAt, updatedAt: row.UpdatedAt,
-	}, nil
+	}
+	if row.WalletID != nil && row.AccountID != nil && row.AuthorizedAt != nil {
+		h.walletID, h.accountID, h.authorizedAt = *row.WalletID, *row.AccountID, *row.AuthorizedAt
+	}
+	return h, nil
 }

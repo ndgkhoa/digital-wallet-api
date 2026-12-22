@@ -19,24 +19,26 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PaymentService_AuthorizePayment_FullMethodName = "/wallet.v1.PaymentService/AuthorizePayment"
-	PaymentService_CapturePayment_FullMethodName   = "/wallet.v1.PaymentService/CapturePayment"
-	PaymentService_ReleasePayment_FullMethodName   = "/wallet.v1.PaymentService/ReleasePayment"
-	PaymentService_RefundPayment_FullMethodName    = "/wallet.v1.PaymentService/RefundPayment"
-	PaymentService_GetPayment_FullMethodName       = "/wallet.v1.PaymentService/GetPayment"
+	PaymentService_CreatePayment_FullMethodName  = "/wallet.v1.PaymentService/CreatePayment"
+	PaymentService_CapturePayment_FullMethodName = "/wallet.v1.PaymentService/CapturePayment"
+	PaymentService_ReleasePayment_FullMethodName = "/wallet.v1.PaymentService/ReleasePayment"
+	PaymentService_RefundPayment_FullMethodName  = "/wallet.v1.PaymentService/RefundPayment"
+	PaymentService_GetPayment_FullMethodName     = "/wallet.v1.PaymentService/GetPayment"
 )
 
 // PaymentServiceClient is the client API for PaymentService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// PaymentService lets internal merchant services hold a customer's money, take it later and give it back.
+// PaymentService lets internal merchant services ask a customer for a payment, take the money the customer
+// approved later and give it back. The merchant shows the payment's ID to the customer, as a QR code or a
+// link; the customer approves it with their PIN in the wallet app, and only then is money held.
 // Callers authenticate with a client certificate that names a merchant. Every call that moves money takes
 // an idempotency key: a retry with the same key and request moves nothing again and answers with the
 // payment as it is now and replayed set; the same key with another request is idempotency_key_reused.
 type PaymentServiceClient interface {
-	// AuthorizePayment holds an amount in the customer's wallet for this merchant.
-	AuthorizePayment(ctx context.Context, in *AuthorizePaymentRequest, opts ...grpc.CallOption) (*AuthorizePaymentResponse, error)
+	// CreatePayment asks for an amount; it is pending until a customer approves it, for 15 minutes at most.
+	CreatePayment(ctx context.Context, in *CreatePaymentRequest, opts ...grpc.CallOption) (*CreatePaymentResponse, error)
 	// CapturePayment moves part or all of what is still held to the merchant.
 	CapturePayment(ctx context.Context, in *CapturePaymentRequest, opts ...grpc.CallOption) (*CapturePaymentResponse, error)
 	// ReleasePayment returns what is still held to the customer.
@@ -55,10 +57,10 @@ func NewPaymentServiceClient(cc grpc.ClientConnInterface) PaymentServiceClient {
 	return &paymentServiceClient{cc}
 }
 
-func (c *paymentServiceClient) AuthorizePayment(ctx context.Context, in *AuthorizePaymentRequest, opts ...grpc.CallOption) (*AuthorizePaymentResponse, error) {
+func (c *paymentServiceClient) CreatePayment(ctx context.Context, in *CreatePaymentRequest, opts ...grpc.CallOption) (*CreatePaymentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(AuthorizePaymentResponse)
-	err := c.cc.Invoke(ctx, PaymentService_AuthorizePayment_FullMethodName, in, out, cOpts...)
+	out := new(CreatePaymentResponse)
+	err := c.cc.Invoke(ctx, PaymentService_CreatePayment_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -109,13 +111,15 @@ func (c *paymentServiceClient) GetPayment(ctx context.Context, in *GetPaymentReq
 // All implementations must embed UnimplementedPaymentServiceServer
 // for forward compatibility.
 //
-// PaymentService lets internal merchant services hold a customer's money, take it later and give it back.
+// PaymentService lets internal merchant services ask a customer for a payment, take the money the customer
+// approved later and give it back. The merchant shows the payment's ID to the customer, as a QR code or a
+// link; the customer approves it with their PIN in the wallet app, and only then is money held.
 // Callers authenticate with a client certificate that names a merchant. Every call that moves money takes
 // an idempotency key: a retry with the same key and request moves nothing again and answers with the
 // payment as it is now and replayed set; the same key with another request is idempotency_key_reused.
 type PaymentServiceServer interface {
-	// AuthorizePayment holds an amount in the customer's wallet for this merchant.
-	AuthorizePayment(context.Context, *AuthorizePaymentRequest) (*AuthorizePaymentResponse, error)
+	// CreatePayment asks for an amount; it is pending until a customer approves it, for 15 minutes at most.
+	CreatePayment(context.Context, *CreatePaymentRequest) (*CreatePaymentResponse, error)
 	// CapturePayment moves part or all of what is still held to the merchant.
 	CapturePayment(context.Context, *CapturePaymentRequest) (*CapturePaymentResponse, error)
 	// ReleasePayment returns what is still held to the customer.
@@ -134,8 +138,8 @@ type PaymentServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedPaymentServiceServer struct{}
 
-func (UnimplementedPaymentServiceServer) AuthorizePayment(context.Context, *AuthorizePaymentRequest) (*AuthorizePaymentResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method AuthorizePayment not implemented")
+func (UnimplementedPaymentServiceServer) CreatePayment(context.Context, *CreatePaymentRequest) (*CreatePaymentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreatePayment not implemented")
 }
 func (UnimplementedPaymentServiceServer) CapturePayment(context.Context, *CapturePaymentRequest) (*CapturePaymentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CapturePayment not implemented")
@@ -170,20 +174,20 @@ func RegisterPaymentServiceServer(s grpc.ServiceRegistrar, srv PaymentServiceSer
 	s.RegisterService(&PaymentService_ServiceDesc, srv)
 }
 
-func _PaymentService_AuthorizePayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AuthorizePaymentRequest)
+func _PaymentService_CreatePayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePaymentRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).AuthorizePayment(ctx, in)
+		return srv.(PaymentServiceServer).CreatePayment(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_AuthorizePayment_FullMethodName,
+		FullMethod: PaymentService_CreatePayment_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).AuthorizePayment(ctx, req.(*AuthorizePaymentRequest))
+		return srv.(PaymentServiceServer).CreatePayment(ctx, req.(*CreatePaymentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -268,8 +272,8 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*PaymentServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "AuthorizePayment",
-			Handler:    _PaymentService_AuthorizePayment_Handler,
+			MethodName: "CreatePayment",
+			Handler:    _PaymentService_CreatePayment_Handler,
 		},
 		{
 			MethodName: "CapturePayment",

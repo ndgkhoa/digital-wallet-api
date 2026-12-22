@@ -40,10 +40,12 @@ Rules about time and money that every domain applies the same way. Values marked
 - A withdrawal that failed stops counting against the limits.
 
 ## Holds and refunds
-- A merchant holds an amount in a customer's wallet with `AuthorizePayment`: it leaves the wallet for a `holds` account (sixteen, picked by the wallet) at once, after the same checks as a transfer, and counts against the customer's limits until released.
-- `CapturePayment` moves part or all of what is still held to the merchant's wallet, and may be called again until nothing is held. `ReleasePayment`, or the expiry job after `expires_at` (seven days by default and at most), returns the rest to the customer.
+- A merchant asks for an amount with `CreatePayment`; nothing moves and the merchant names no wallet. It shows the payment's ID to the customer as a QR code or a link, as wallet checkouts do.
+- The customer sees the payment, with the merchant's name, at `GET /v1/payments/{id}` and approves it with their PIN at `POST /v1/payments/{id}/approve`, within 15 minutes (`hold.ApprovalWindow`); later the expiry job marks it `expired`. Any customer with the ID may see a payment nobody approved; once approved only the payer sees it, and anyone else gets `not_found`.
+- Approval moves the amount from the payer's wallet to a `holds` account (sixteen, picked by the wallet), after the same checks as a transfer, and counts against the payer's limits until released. A payment is approved once.
+- `CapturePayment` moves part or all of what is still held to the merchant's wallet, and may be called again until nothing is held. `ReleasePayment`, or the expiry job after `expires_at` (seven days from approval by default and at most), returns the rest to the customer.
 - `RefundPayment` moves captured money from the merchant back to the customer, in parts if needed, never more than was captured in total.
-- Statuses: `authorized` while anything is held, then `captured` (all of it captured), `released` or `expired` (the rest returned). The database refuses any other move.
+- Statuses: `pending` until approved, then `authorized` while anything is held, then `captured` (all of it captured), `released` or `expired` (the rest returned); `pending` may also end `expired` with nothing held. The database refuses any other move and a second payer.
 
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.

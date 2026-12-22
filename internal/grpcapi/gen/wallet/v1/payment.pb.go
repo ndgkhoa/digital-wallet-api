@@ -24,37 +24,41 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// PaymentStatus says what is left of a payment's hold.
+// PaymentStatus says whether a customer approved the payment and what is left of its hold.
 type PaymentStatus int32
 
 const (
 	// Never sent.
 	PaymentStatus_PAYMENT_STATUS_UNSPECIFIED PaymentStatus = 0
-	// Some of the amount is still held.
-	PaymentStatus_PAYMENT_STATUS_AUTHORIZED PaymentStatus = 1
+	// Waiting for a customer to approve it; nothing is held.
+	PaymentStatus_PAYMENT_STATUS_PENDING PaymentStatus = 1
+	// A customer approved it and some of the amount is still held.
+	PaymentStatus_PAYMENT_STATUS_AUTHORIZED PaymentStatus = 2
 	// Everything held was captured.
-	PaymentStatus_PAYMENT_STATUS_CAPTURED PaymentStatus = 2
+	PaymentStatus_PAYMENT_STATUS_CAPTURED PaymentStatus = 3
 	// The rest was released by the merchant.
-	PaymentStatus_PAYMENT_STATUS_RELEASED PaymentStatus = 3
-	// The rest was released because the hold expired.
-	PaymentStatus_PAYMENT_STATUS_EXPIRED PaymentStatus = 4
+	PaymentStatus_PAYMENT_STATUS_RELEASED PaymentStatus = 4
+	// No customer approved it in time, or the rest was released because the hold expired.
+	PaymentStatus_PAYMENT_STATUS_EXPIRED PaymentStatus = 5
 )
 
 // Enum value maps for PaymentStatus.
 var (
 	PaymentStatus_name = map[int32]string{
 		0: "PAYMENT_STATUS_UNSPECIFIED",
-		1: "PAYMENT_STATUS_AUTHORIZED",
-		2: "PAYMENT_STATUS_CAPTURED",
-		3: "PAYMENT_STATUS_RELEASED",
-		4: "PAYMENT_STATUS_EXPIRED",
+		1: "PAYMENT_STATUS_PENDING",
+		2: "PAYMENT_STATUS_AUTHORIZED",
+		3: "PAYMENT_STATUS_CAPTURED",
+		4: "PAYMENT_STATUS_RELEASED",
+		5: "PAYMENT_STATUS_EXPIRED",
 	}
 	PaymentStatus_value = map[string]int32{
 		"PAYMENT_STATUS_UNSPECIFIED": 0,
-		"PAYMENT_STATUS_AUTHORIZED":  1,
-		"PAYMENT_STATUS_CAPTURED":    2,
-		"PAYMENT_STATUS_RELEASED":    3,
-		"PAYMENT_STATUS_EXPIRED":     4,
+		"PAYMENT_STATUS_PENDING":     1,
+		"PAYMENT_STATUS_AUTHORIZED":  2,
+		"PAYMENT_STATUS_CAPTURED":    3,
+		"PAYMENT_STATUS_RELEASED":    4,
+		"PAYMENT_STATUS_EXPIRED":     5,
 	}
 )
 
@@ -140,18 +144,18 @@ func (x *Money) GetCurrency() string {
 	return ""
 }
 
-// Payment is a hold on a customer's money and what happened to it since.
+// Payment is what a merchant asked for, the hold a customer approved, and what happened to it since.
 type Payment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// id is the payment's UUID.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// reference is the short code shown to the customer.
 	Reference string `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
-	// wallet_id is the customer's wallet the money is held in.
+	// wallet_id is the wallet of the customer who approved it; empty until then.
 	WalletId string `protobuf:"bytes,3,opt,name=wallet_id,json=walletId,proto3" json:"wallet_id,omitempty"`
 	// status says what is left of the hold.
 	Status PaymentStatus `protobuf:"varint,4,opt,name=status,proto3,enum=wallet.v1.PaymentStatus" json:"status,omitempty"`
-	// amount is what was authorized.
+	// amount is what was asked for and, once approved, held.
 	Amount *Money `protobuf:"bytes,5,opt,name=amount,proto3" json:"amount,omitempty"`
 	// captured_minor went to the merchant.
 	CapturedMinor int64 `protobuf:"varint,6,opt,name=captured_minor,json=capturedMinor,proto3" json:"captured_minor,omitempty"`
@@ -161,12 +165,14 @@ type Payment struct {
 	RefundedMinor int64 `protobuf:"varint,8,opt,name=refunded_minor,json=refundedMinor,proto3" json:"refunded_minor,omitempty"`
 	// description is shown to the customer.
 	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
-	// expires_at is when what is still held is released.
+	// expires_at is the approval deadline while pending, then when what is still held is released.
 	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	// created_at is when it was authorized.
+	// created_at is when the merchant asked for it.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// updated_at is when it last changed.
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// authorized_at is when the customer approved it; unset until then.
+	AuthorizedAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=authorized_at,json=authorizedAt,proto3" json:"authorized_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -285,37 +291,43 @@ func (x *Payment) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// AuthorizePaymentRequest asks to hold an amount.
-type AuthorizePaymentRequest struct {
+func (x *Payment) GetAuthorizedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AuthorizedAt
+	}
+	return nil
+}
+
+// CreatePaymentRequest asks a customer for an amount.
+type CreatePaymentRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// idempotency_key is new for each operation and reused only to retry it; a UUID fits.
 	IdempotencyKey string `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// wallet_id is the customer's wallet to hold the money in.
-	WalletId string `protobuf:"bytes,2,opt,name=wallet_id,json=walletId,proto3" json:"wallet_id,omitempty"`
-	// amount is what to hold.
-	Amount *Money `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	// description is shown to the customer.
-	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	// expires_in is how long the money stays held unless captured or released; seven days at most.
-	ExpiresIn     *durationpb.Duration `protobuf:"bytes,5,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	// amount is what to ask for.
+	Amount *Money `protobuf:"bytes,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	// description is shown to the customer when they approve; no < or >.
+	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// expires_in is how long the money stays held after approval unless captured or released; seven days
+	// at most and seven days when unset.
+	ExpiresIn     *durationpb.Duration `protobuf:"bytes,4,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AuthorizePaymentRequest) Reset() {
-	*x = AuthorizePaymentRequest{}
+func (x *CreatePaymentRequest) Reset() {
+	*x = CreatePaymentRequest{}
 	mi := &file_wallet_v1_payment_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AuthorizePaymentRequest) String() string {
+func (x *CreatePaymentRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AuthorizePaymentRequest) ProtoMessage() {}
+func (*CreatePaymentRequest) ProtoMessage() {}
 
-func (x *AuthorizePaymentRequest) ProtoReflect() protoreflect.Message {
+func (x *CreatePaymentRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_wallet_v1_payment_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -327,48 +339,41 @@ func (x *AuthorizePaymentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AuthorizePaymentRequest.ProtoReflect.Descriptor instead.
-func (*AuthorizePaymentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreatePaymentRequest.ProtoReflect.Descriptor instead.
+func (*CreatePaymentRequest) Descriptor() ([]byte, []int) {
 	return file_wallet_v1_payment_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *AuthorizePaymentRequest) GetIdempotencyKey() string {
+func (x *CreatePaymentRequest) GetIdempotencyKey() string {
 	if x != nil {
 		return x.IdempotencyKey
 	}
 	return ""
 }
 
-func (x *AuthorizePaymentRequest) GetWalletId() string {
-	if x != nil {
-		return x.WalletId
-	}
-	return ""
-}
-
-func (x *AuthorizePaymentRequest) GetAmount() *Money {
+func (x *CreatePaymentRequest) GetAmount() *Money {
 	if x != nil {
 		return x.Amount
 	}
 	return nil
 }
 
-func (x *AuthorizePaymentRequest) GetDescription() string {
+func (x *CreatePaymentRequest) GetDescription() string {
 	if x != nil {
 		return x.Description
 	}
 	return ""
 }
 
-func (x *AuthorizePaymentRequest) GetExpiresIn() *durationpb.Duration {
+func (x *CreatePaymentRequest) GetExpiresIn() *durationpb.Duration {
 	if x != nil {
 		return x.ExpiresIn
 	}
 	return nil
 }
 
-// AuthorizePaymentResponse is the payment after the call.
-type AuthorizePaymentResponse struct {
+// CreatePaymentResponse is the payment after the call.
+type CreatePaymentResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// payment is the payment as it is now.
 	Payment *Payment `protobuf:"bytes,1,opt,name=payment,proto3" json:"payment,omitempty"`
@@ -378,20 +383,20 @@ type AuthorizePaymentResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AuthorizePaymentResponse) Reset() {
-	*x = AuthorizePaymentResponse{}
+func (x *CreatePaymentResponse) Reset() {
+	*x = CreatePaymentResponse{}
 	mi := &file_wallet_v1_payment_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AuthorizePaymentResponse) String() string {
+func (x *CreatePaymentResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AuthorizePaymentResponse) ProtoMessage() {}
+func (*CreatePaymentResponse) ProtoMessage() {}
 
-func (x *AuthorizePaymentResponse) ProtoReflect() protoreflect.Message {
+func (x *CreatePaymentResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_wallet_v1_payment_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -403,19 +408,19 @@ func (x *AuthorizePaymentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AuthorizePaymentResponse.ProtoReflect.Descriptor instead.
-func (*AuthorizePaymentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreatePaymentResponse.ProtoReflect.Descriptor instead.
+func (*CreatePaymentResponse) Descriptor() ([]byte, []int) {
 	return file_wallet_v1_payment_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *AuthorizePaymentResponse) GetPayment() *Payment {
+func (x *CreatePaymentResponse) GetPayment() *Payment {
 	if x != nil {
 		return x.Payment
 	}
 	return nil
 }
 
-func (x *AuthorizePaymentResponse) GetReplayed() bool {
+func (x *CreatePaymentResponse) GetReplayed() bool {
 	if x != nil {
 		return x.Replayed
 	}
@@ -870,7 +875,7 @@ const file_wallet_v1_payment_proto_rawDesc = "" +
 	"\x05Money\x12\x1d\n" +
 	"\x05minor\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x05minor\x12-\n" +
 	"\bcurrency\x18\x02 \x01(\tB\x11\xbaH\x0er\f2\n" +
-	"^[A-Z]{3}$R\bcurrency\"\xf8\x03\n" +
+	"^[A-Z]{3}$R\bcurrency\"\xb9\x04\n" +
 	"\aPayment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x1b\n" +
@@ -887,16 +892,16 @@ const file_wallet_v1_payment_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xb2\x02\n" +
-	"\x17AuthorizePaymentRequest\x12F\n" +
-	"\x0fidempotency_key\x18\x01 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[A-Za-z0-9_-]{16,64}$R\x0eidempotencyKey\x12%\n" +
-	"\twallet_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\bwalletId\x120\n" +
-	"\x06amount\x18\x03 \x01(\v2\x10.wallet.v1.MoneyB\x06\xbaH\x03\xc8\x01\x01R\x06amount\x12*\n" +
-	"\vdescription\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x8c\x01R\vdescription\x12J\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12?\n" +
+	"\rauthorized_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fauthorizedAt\"\x92\x02\n" +
+	"\x14CreatePaymentRequest\x12F\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[A-Za-z0-9_-]{16,64}$R\x0eidempotencyKey\x120\n" +
+	"\x06amount\x18\x02 \x01(\v2\x10.wallet.v1.MoneyB\x06\xbaH\x03\xc8\x01\x01R\x06amount\x124\n" +
+	"\vdescription\x18\x03 \x01(\tB\x12\xbaH\x0fr\r\x18\x8c\x012\b^[^<>]*$R\vdescription\x12J\n" +
 	"\n" +
-	"expires_in\x18\x05 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
-	"\"\x04\b\x80\xf5$2\x02\b<R\texpiresIn\"d\n" +
-	"\x18AuthorizePaymentResponse\x12,\n" +
+	"expires_in\x18\x04 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
+	"\"\x04\b\x80\xf5$2\x02\b<R\texpiresIn\"a\n" +
+	"\x15CreatePaymentResponse\x12,\n" +
 	"\apayment\x18\x01 \x01(\v2\x12.wallet.v1.PaymentR\apayment\x12\x1a\n" +
 	"\breplayed\x18\x02 \x01(\bR\breplayed\"\xba\x01\n" +
 	"\x15CapturePaymentRequest\x12F\n" +
@@ -926,15 +931,16 @@ const file_wallet_v1_payment_proto_rawDesc = "" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tpaymentId\"B\n" +
 	"\x12GetPaymentResponse\x12,\n" +
-	"\apayment\x18\x01 \x01(\v2\x12.wallet.v1.PaymentR\apayment*\xa4\x01\n" +
+	"\apayment\x18\x01 \x01(\v2\x12.wallet.v1.PaymentR\apayment*\xc0\x01\n" +
 	"\rPaymentStatus\x12\x1e\n" +
-	"\x1aPAYMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
-	"\x19PAYMENT_STATUS_AUTHORIZED\x10\x01\x12\x1b\n" +
-	"\x17PAYMENT_STATUS_CAPTURED\x10\x02\x12\x1b\n" +
-	"\x17PAYMENT_STATUS_RELEASED\x10\x03\x12\x1a\n" +
-	"\x16PAYMENT_STATUS_EXPIRED\x10\x042\xba\x03\n" +
-	"\x0ePaymentService\x12[\n" +
-	"\x10AuthorizePayment\x12\".wallet.v1.AuthorizePaymentRequest\x1a#.wallet.v1.AuthorizePaymentResponse\x12U\n" +
+	"\x1aPAYMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16PAYMENT_STATUS_PENDING\x10\x01\x12\x1d\n" +
+	"\x19PAYMENT_STATUS_AUTHORIZED\x10\x02\x12\x1b\n" +
+	"\x17PAYMENT_STATUS_CAPTURED\x10\x03\x12\x1b\n" +
+	"\x17PAYMENT_STATUS_RELEASED\x10\x04\x12\x1a\n" +
+	"\x16PAYMENT_STATUS_EXPIRED\x10\x052\xb1\x03\n" +
+	"\x0ePaymentService\x12R\n" +
+	"\rCreatePayment\x12\x1f.wallet.v1.CreatePaymentRequest\x1a .wallet.v1.CreatePaymentResponse\x12U\n" +
 	"\x0eCapturePayment\x12 .wallet.v1.CapturePaymentRequest\x1a!.wallet.v1.CapturePaymentResponse\x12U\n" +
 	"\x0eReleasePayment\x12 .wallet.v1.ReleasePaymentRequest\x1a!.wallet.v1.ReleasePaymentResponse\x12R\n" +
 	"\rRefundPayment\x12\x1f.wallet.v1.RefundPaymentRequest\x1a .wallet.v1.RefundPaymentResponse\x12I\n" +
@@ -958,21 +964,21 @@ func file_wallet_v1_payment_proto_rawDescGZIP() []byte {
 var file_wallet_v1_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_wallet_v1_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_wallet_v1_payment_proto_goTypes = []any{
-	(PaymentStatus)(0),               // 0: wallet.v1.PaymentStatus
-	(*Money)(nil),                    // 1: wallet.v1.Money
-	(*Payment)(nil),                  // 2: wallet.v1.Payment
-	(*AuthorizePaymentRequest)(nil),  // 3: wallet.v1.AuthorizePaymentRequest
-	(*AuthorizePaymentResponse)(nil), // 4: wallet.v1.AuthorizePaymentResponse
-	(*CapturePaymentRequest)(nil),    // 5: wallet.v1.CapturePaymentRequest
-	(*CapturePaymentResponse)(nil),   // 6: wallet.v1.CapturePaymentResponse
-	(*ReleasePaymentRequest)(nil),    // 7: wallet.v1.ReleasePaymentRequest
-	(*ReleasePaymentResponse)(nil),   // 8: wallet.v1.ReleasePaymentResponse
-	(*RefundPaymentRequest)(nil),     // 9: wallet.v1.RefundPaymentRequest
-	(*RefundPaymentResponse)(nil),    // 10: wallet.v1.RefundPaymentResponse
-	(*GetPaymentRequest)(nil),        // 11: wallet.v1.GetPaymentRequest
-	(*GetPaymentResponse)(nil),       // 12: wallet.v1.GetPaymentResponse
-	(*timestamppb.Timestamp)(nil),    // 13: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),      // 14: google.protobuf.Duration
+	(PaymentStatus)(0),             // 0: wallet.v1.PaymentStatus
+	(*Money)(nil),                  // 1: wallet.v1.Money
+	(*Payment)(nil),                // 2: wallet.v1.Payment
+	(*CreatePaymentRequest)(nil),   // 3: wallet.v1.CreatePaymentRequest
+	(*CreatePaymentResponse)(nil),  // 4: wallet.v1.CreatePaymentResponse
+	(*CapturePaymentRequest)(nil),  // 5: wallet.v1.CapturePaymentRequest
+	(*CapturePaymentResponse)(nil), // 6: wallet.v1.CapturePaymentResponse
+	(*ReleasePaymentRequest)(nil),  // 7: wallet.v1.ReleasePaymentRequest
+	(*ReleasePaymentResponse)(nil), // 8: wallet.v1.ReleasePaymentResponse
+	(*RefundPaymentRequest)(nil),   // 9: wallet.v1.RefundPaymentRequest
+	(*RefundPaymentResponse)(nil),  // 10: wallet.v1.RefundPaymentResponse
+	(*GetPaymentRequest)(nil),      // 11: wallet.v1.GetPaymentRequest
+	(*GetPaymentResponse)(nil),     // 12: wallet.v1.GetPaymentResponse
+	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),    // 14: google.protobuf.Duration
 }
 var file_wallet_v1_payment_proto_depIdxs = []int32{
 	0,  // 0: wallet.v1.Payment.status:type_name -> wallet.v1.PaymentStatus
@@ -980,30 +986,31 @@ var file_wallet_v1_payment_proto_depIdxs = []int32{
 	13, // 2: wallet.v1.Payment.expires_at:type_name -> google.protobuf.Timestamp
 	13, // 3: wallet.v1.Payment.created_at:type_name -> google.protobuf.Timestamp
 	13, // 4: wallet.v1.Payment.updated_at:type_name -> google.protobuf.Timestamp
-	1,  // 5: wallet.v1.AuthorizePaymentRequest.amount:type_name -> wallet.v1.Money
-	14, // 6: wallet.v1.AuthorizePaymentRequest.expires_in:type_name -> google.protobuf.Duration
-	2,  // 7: wallet.v1.AuthorizePaymentResponse.payment:type_name -> wallet.v1.Payment
-	1,  // 8: wallet.v1.CapturePaymentRequest.amount:type_name -> wallet.v1.Money
-	2,  // 9: wallet.v1.CapturePaymentResponse.payment:type_name -> wallet.v1.Payment
-	2,  // 10: wallet.v1.ReleasePaymentResponse.payment:type_name -> wallet.v1.Payment
-	1,  // 11: wallet.v1.RefundPaymentRequest.amount:type_name -> wallet.v1.Money
-	2,  // 12: wallet.v1.RefundPaymentResponse.payment:type_name -> wallet.v1.Payment
-	2,  // 13: wallet.v1.GetPaymentResponse.payment:type_name -> wallet.v1.Payment
-	3,  // 14: wallet.v1.PaymentService.AuthorizePayment:input_type -> wallet.v1.AuthorizePaymentRequest
-	5,  // 15: wallet.v1.PaymentService.CapturePayment:input_type -> wallet.v1.CapturePaymentRequest
-	7,  // 16: wallet.v1.PaymentService.ReleasePayment:input_type -> wallet.v1.ReleasePaymentRequest
-	9,  // 17: wallet.v1.PaymentService.RefundPayment:input_type -> wallet.v1.RefundPaymentRequest
-	11, // 18: wallet.v1.PaymentService.GetPayment:input_type -> wallet.v1.GetPaymentRequest
-	4,  // 19: wallet.v1.PaymentService.AuthorizePayment:output_type -> wallet.v1.AuthorizePaymentResponse
-	6,  // 20: wallet.v1.PaymentService.CapturePayment:output_type -> wallet.v1.CapturePaymentResponse
-	8,  // 21: wallet.v1.PaymentService.ReleasePayment:output_type -> wallet.v1.ReleasePaymentResponse
-	10, // 22: wallet.v1.PaymentService.RefundPayment:output_type -> wallet.v1.RefundPaymentResponse
-	12, // 23: wallet.v1.PaymentService.GetPayment:output_type -> wallet.v1.GetPaymentResponse
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	13, // 5: wallet.v1.Payment.authorized_at:type_name -> google.protobuf.Timestamp
+	1,  // 6: wallet.v1.CreatePaymentRequest.amount:type_name -> wallet.v1.Money
+	14, // 7: wallet.v1.CreatePaymentRequest.expires_in:type_name -> google.protobuf.Duration
+	2,  // 8: wallet.v1.CreatePaymentResponse.payment:type_name -> wallet.v1.Payment
+	1,  // 9: wallet.v1.CapturePaymentRequest.amount:type_name -> wallet.v1.Money
+	2,  // 10: wallet.v1.CapturePaymentResponse.payment:type_name -> wallet.v1.Payment
+	2,  // 11: wallet.v1.ReleasePaymentResponse.payment:type_name -> wallet.v1.Payment
+	1,  // 12: wallet.v1.RefundPaymentRequest.amount:type_name -> wallet.v1.Money
+	2,  // 13: wallet.v1.RefundPaymentResponse.payment:type_name -> wallet.v1.Payment
+	2,  // 14: wallet.v1.GetPaymentResponse.payment:type_name -> wallet.v1.Payment
+	3,  // 15: wallet.v1.PaymentService.CreatePayment:input_type -> wallet.v1.CreatePaymentRequest
+	5,  // 16: wallet.v1.PaymentService.CapturePayment:input_type -> wallet.v1.CapturePaymentRequest
+	7,  // 17: wallet.v1.PaymentService.ReleasePayment:input_type -> wallet.v1.ReleasePaymentRequest
+	9,  // 18: wallet.v1.PaymentService.RefundPayment:input_type -> wallet.v1.RefundPaymentRequest
+	11, // 19: wallet.v1.PaymentService.GetPayment:input_type -> wallet.v1.GetPaymentRequest
+	4,  // 20: wallet.v1.PaymentService.CreatePayment:output_type -> wallet.v1.CreatePaymentResponse
+	6,  // 21: wallet.v1.PaymentService.CapturePayment:output_type -> wallet.v1.CapturePaymentResponse
+	8,  // 22: wallet.v1.PaymentService.ReleasePayment:output_type -> wallet.v1.ReleasePaymentResponse
+	10, // 23: wallet.v1.PaymentService.RefundPayment:output_type -> wallet.v1.RefundPaymentResponse
+	12, // 24: wallet.v1.PaymentService.GetPayment:output_type -> wallet.v1.GetPaymentResponse
+	20, // [20:25] is the sub-list for method output_type
+	15, // [15:20] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_wallet_v1_payment_proto_init() }

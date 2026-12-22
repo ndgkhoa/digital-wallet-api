@@ -13,6 +13,7 @@ import (
 )
 
 var statuses = map[hold.Status]walletv1.PaymentStatus{
+	hold.Pending:    walletv1.PaymentStatus_PAYMENT_STATUS_PENDING,
 	hold.Authorized: walletv1.PaymentStatus_PAYMENT_STATUS_AUTHORIZED,
 	hold.Captured:   walletv1.PaymentStatus_PAYMENT_STATUS_CAPTURED,
 	hold.Released:   walletv1.PaymentStatus_PAYMENT_STATUS_RELEASED,
@@ -25,7 +26,7 @@ type payments struct {
 	holds *hold.Service
 }
 
-func (p *payments) AuthorizePayment(ctx context.Context, req *walletv1.AuthorizePaymentRequest) (*walletv1.AuthorizePaymentResponse, error) {
+func (p *payments) CreatePayment(ctx context.Context, req *walletv1.CreatePaymentRequest) (*walletv1.CreatePaymentResponse, error) {
 	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -34,18 +35,14 @@ func (p *payments) AuthorizePayment(ctx context.Context, req *walletv1.Authorize
 	if err != nil {
 		return nil, err
 	}
-	walletID, err := parseID(req.GetWalletId())
-	if err != nil {
-		return nil, err
-	}
-	result, err := p.holds.Authorize(ctx, hold.AuthorizeCommand{
-		Merchant: merchant, IdempotencyKey: req.GetIdempotencyKey(), WalletID: walletID,
+	result, err := p.holds.Create(ctx, hold.CreateCommand{
+		Merchant: merchant, IdempotencyKey: req.GetIdempotencyKey(),
 		Amount: amount, Description: req.GetDescription(), ExpiresIn: req.GetExpiresIn().AsDuration(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &walletv1.AuthorizePaymentResponse{Payment: toPayment(result.Hold), Replayed: result.Replayed}, nil
+	return &walletv1.CreatePaymentResponse{Payment: toPayment(result.Hold), Replayed: result.Replayed}, nil
 }
 
 func (p *payments) CapturePayment(ctx context.Context, req *walletv1.CapturePaymentRequest) (*walletv1.CapturePaymentResponse, error) {
@@ -127,10 +124,9 @@ func toAmount(m *walletv1.Money) (money.Amount, error) {
 }
 
 func toPayment(h hold.Hold) *walletv1.Payment {
-	return &walletv1.Payment{
+	payment := &walletv1.Payment{
 		Id:            h.ID().String(),
 		Reference:     h.Reference(),
-		WalletId:      h.WalletID().String(),
 		Status:        statuses[h.Status()],
 		Amount:        &walletv1.Money{Minor: h.Amount().Minor(), Currency: string(h.Amount().Currency())},
 		CapturedMinor: h.Captured(),
@@ -141,4 +137,8 @@ func toPayment(h hold.Hold) *walletv1.Payment {
 		CreatedAt:     timestamppb.New(h.CreatedAt()),
 		UpdatedAt:     timestamppb.New(h.UpdatedAt()),
 	}
+	if !h.AuthorizedAt().IsZero() {
+		payment.WalletId, payment.AuthorizedAt = h.WalletID().String(), timestamppb.New(h.AuthorizedAt())
+	}
+	return payment
 }

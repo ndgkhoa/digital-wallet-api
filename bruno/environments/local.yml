@@ -12,7 +12,3 @@ variables:
     value: http://localhost:8090
     enabled: true
     secret: false
-  - name: customerWalletId
-    value: ""
-    enabled: true
-    secret: false

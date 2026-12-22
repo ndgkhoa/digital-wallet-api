@@ -92,8 +92,8 @@ type Hold struct {
 	Reference         string
 	MerchantID        uuid.UUID
 	MerchantAccountID uuid.UUID
-	WalletID          uuid.UUID
-	AccountID         uuid.UUID
+	WalletID          *uuid.UUID
+	AccountID         *uuid.UUID
 	Amount            int64
 	Captured          int64
 	Released          int64
@@ -101,6 +101,8 @@ type Hold struct {
 	Currency          string
 	Description       string
 	Status            string
+	HoldSeconds       int64
+	AuthorizedAt      *time.Time
 	ExpiresAt         time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time

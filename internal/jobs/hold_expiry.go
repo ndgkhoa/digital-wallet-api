@@ -17,7 +17,7 @@ const (
 // HoldsExpiredArgs is inserted by River's periodic scheduler; it has no arguments.
 type HoldsExpiredArgs struct{}
 
-// HoldExpirer releases holds past their expiry and says how many it released.
+// HoldExpirer ends payments past their deadline, unapproved or held, and says how many it ended.
 type HoldExpirer interface {
 	ReleaseExpired(ctx context.Context, limit int) (int, error)
 }

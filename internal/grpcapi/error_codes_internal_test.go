@@ -24,11 +24,14 @@ var internalErrors = []string{
 	"identity.ErrPhoneNumberTaken", "identity.ErrInvalidCredentials", "identity.ErrInvalidToken",
 	"identity.ErrInvalidRefreshToken", "identity.ErrRefreshTokenReused", "identity.ErrUserNotFound",
 	"identity.ErrMalformedPasswordHash", "identity.ErrMalformedPINHash", "identity.ErrPasswordIncorrect",
-	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple", "identity.ErrPINNotSet",
+	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple",
 	"identity.ErrMerchantNotFound", // the auth interceptor answers it as unauthenticated
 	"ledger.ErrDuplicateEntry", "ledger.ErrInvalidAccount", "ledger.ErrInvalidEntry", "ledger.ErrUnbalancedEntry",
 	"ledger.ErrAccountNotFound", // system accounts exist from the migrations; a missing one is a bug
 	"money.ErrCurrencyMismatch",
+	// met only when the customer approves in the wallet app, over HTTP
+	"hold.ErrWalletFrozen", "identity.ErrWalletNotFound", "ledger.ErrInsufficientFunds", "limits.ErrExceeded",
+	"identity.ErrPINNotSet",
 }
 
 var docRow = regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| [^|]+ \\| `([A-Z_]+)` \\|")

@@ -1,5 +1,5 @@
 info:
-  name: authorize payment
+  name: create payment
   type: grpc
   seq: 1
   tags:
@@ -7,14 +7,13 @@ info:
 
 grpc:
   url: grpcs://localhost:9090
-  method: /wallet.v1.PaymentService/AuthorizePayment
+  method: /wallet.v1.PaymentService/CreatePayment
   methodType: unary
   message:
     - title: message 1
       message: |-
         {
           "idempotency_key": "{{$randomUUID}}",
-          "wallet_id": "{{customerWalletId}}",
           "amount": { "minor": "250000", "currency": "VND" },
           "description": "Đơn hàng mẫu",
           "expires_in": "3600s"

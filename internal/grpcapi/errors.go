@@ -11,9 +11,6 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
-	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
-	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
@@ -32,16 +29,12 @@ var domainErrors = []errorMapping{
 	{hold.ErrInvalidState, codes.FailedPrecondition, "invalid_state"},
 	{hold.ErrCaptureExceedsHold, codes.FailedPrecondition, "capture_exceeds_hold"},
 	{hold.ErrRefundExceedsCapture, codes.FailedPrecondition, "refund_exceeds_capture"},
-	{hold.ErrWalletFrozen, codes.FailedPrecondition, "wallet_frozen"},
-	{identity.ErrWalletNotFound, codes.FailedPrecondition, "wallet_not_found"},
-	{ledger.ErrInsufficientFunds, codes.FailedPrecondition, "insufficient_funds"},
-	{limits.ErrExceeded, codes.FailedPrecondition, "limit_exceeded"},
 	{hold.ErrAmountOutOfRange, codes.InvalidArgument, "amount_out_of_range"},
 	{money.ErrOverflow, codes.InvalidArgument, "amount_out_of_range"},
 	{money.ErrUnsupportedCurrency, codes.InvalidArgument, "currency_not_supported"},
 	{money.ErrInvalidAmount, codes.InvalidArgument, "validation_failed"},
 	{hold.ErrIdempotencyKey, codes.InvalidArgument, "validation_failed"},
-	{hold.ErrDescriptionTooLong, codes.InvalidArgument, "validation_failed"},
+	{hold.ErrInvalidDescription, codes.InvalidArgument, "validation_failed"},
 	{hold.ErrExpiryOutOfRange, codes.InvalidArgument, "validation_failed"},
 	{idempotency.ErrInProgress, codes.Aborted, "idempotency_key_in_progress"},
 	{idempotency.ErrReused, codes.FailedPrecondition, "idempotency_key_reused"},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -67,13 +68,13 @@ func NewService(cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
 
-// Authorize moves the amount from the customer's wallet to a holds account, after the same checks as a transfer.
-func (s *Service) Authorize(ctx context.Context, cmd AuthorizeCommand) (Result, error) {
+// Create asks for a payment; no money moves until a customer approves it within ApprovalWindow.
+func (s *Service) Create(ctx context.Context, cmd CreateCommand) (Result, error) {
 	if err := cmd.validate(s.cfg.MaxAmount); err != nil {
 		return Result{}, err
 	}
-	return s.keyed(ctx, cmd.Merchant.UserID, cmd.IdempotencyKey, "payment_authorize", cmd.fingerprint(), func(lease idempotency.Lease) (Hold, error) {
-		return s.authorize(ctx, lease, cmd)
+	return s.keyed(ctx, cmd.Merchant.UserID, cmd.IdempotencyKey, "payment_create", cmd.fingerprint(), func(lease idempotency.Lease) (Hold, error) {
+		return s.create(ctx, lease, cmd)
 	})
 }
 
@@ -119,7 +120,7 @@ func (s *Service) Get(ctx context.Context, merchant identity.Merchant, id uuid.U
 	return h, nil
 }
 
-// ReleaseExpired releases up to limit holds past their expiry and reports how many it released.
+// ReleaseExpired ends up to limit payments past their deadline, unapproved or held, and reports how many.
 func (s *Service) ReleaseExpired(ctx context.Context, limit int) (int, error) {
 	now := s.deps.Clock.Now()
 	due, err := s.repo.due(ctx, now, limit)
@@ -163,61 +164,23 @@ func (s *Service) keyed(ctx context.Context, merchantID uuid.UUID, key, op strin
 	return Result{}, errors.Join(err, s.deps.Keys.Release(context.WithoutCancel(ctx), *claim.Lease))
 }
 
-func (s *Service) authorize(ctx context.Context, lease idempotency.Lease, cmd AuthorizeCommand) (Hold, error) {
-	wallet, err := s.deps.Wallets.Find(ctx, cmd.WalletID)
-	if err != nil {
-		return Hold{}, err
-	}
-	if err := s.cfg.Limits.CheckAmount(cmd.Amount.Minor()); err != nil {
-		return Hold{}, err
-	}
-	held, err := s.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.Holds, wallet.AccountID), cmd.Amount.Currency())
-	if err != nil {
-		return Hold{}, err
-	}
+func (s *Service) create(ctx context.Context, lease idempotency.Lease, cmd CreateCommand) (Hold, error) {
 	now := s.deps.Clock.Now()
 	h := Hold{
 		id: ids.New(), reference: ids.Reference("PAY"), merchantID: cmd.Merchant.UserID, merchantAccountID: cmd.Merchant.Wallet.AccountID,
-		walletID: wallet.ID, accountID: wallet.AccountID, amount: cmd.Amount, description: cmd.Description, status: Authorized,
-		expiresAt: now.Add(cmd.ttl()), createdAt: now, updatedAt: now,
+		amount: cmd.Amount, description: cmd.Description, status: Pending, holdFor: cmd.ttl(),
+		expiresAt: now.Add(ApprovalWindow), createdAt: now, updatedAt: now,
 	}
-	entry, err := ledger.NewEntry(ids.New(), "hold_authorized", h.reference,
-		ledger.Debit(wallet.AccountID, cmd.Amount), ledger.Credit(held, cmd.Amount))
-	if err != nil {
-		return Hold{}, err
-	}
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		if _, err := s.deps.Ledger.LockAccounts(ctx, tx, wallet.AccountID, held); err != nil {
+	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		if err := s.repo.WithTx(tx).insert(ctx, h); err != nil {
 			return err
 		}
-		if err := s.checkWallet(ctx, tx, wallet.ID); err != nil {
-			return err
-		}
-		if err := s.cfg.Limits.Check(ctx, tx, wallet.ID, cmd.Amount.Minor(), now); err != nil {
-			return err
-		}
-		return s.record(ctx, tx, lease, h, entry)
+		return s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: h.id})
 	})
 	if err != nil {
-		return Hold{}, fmt.Errorf("authorize payment: %w", err)
+		return Hold{}, fmt.Errorf("create payment: %w", err)
 	}
 	return h, nil
-}
-
-// record posts the hold's entry and stores the hold, its first operation and the key's outcome together.
-func (s *Service) record(ctx context.Context, tx pgx.Tx, lease idempotency.Lease, h Hold, entry ledger.Entry) error {
-	posted, err := s.deps.Ledger.Post(ctx, tx, entry)
-	if err != nil {
-		return err
-	}
-	repo := s.repo.WithTx(tx)
-	if err := repo.insert(ctx, h); err != nil {
-		return err
-	}
-	if err := repo.insertOperation(ctx, ids.New(), h.id, opAuthorize, h.amount.Minor(), posted.ID(), h.createdAt); err != nil {
-		return err
-	}
-	return s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: h.id})
 }
 
 // change loads the merchant's own hold and applies one operation to it under its row lock.
@@ -259,21 +222,10 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op o
 	if err != nil {
 		return Hold{}, err
 	}
-	amt, err := m.money(h.amount.Currency())
-	if err != nil {
-		return Hold{}, err
-	}
-	opID := ids.New()
-	entry, err := ledger.NewEntry(ids.New(), m.kind, opID.String(), ledger.Debit(m.debit, amt), ledger.Credit(m.credit, amt))
-	if err != nil {
-		return Hold{}, err
-	}
-	posted, err := s.deps.Ledger.Post(ctx, tx, entry)
-	if err != nil {
-		return Hold{}, err
-	}
-	if err := repo.insertOperation(ctx, opID, h.id, op, m.amount, posted.ID(), now); err != nil {
-		return Hold{}, err
+	if m.amount > 0 {
+		if err := s.post(ctx, tx, h, op, m, "", now); err != nil {
+			return Hold{}, err
+		}
 	}
 	if err := repo.update(ctx, h); err != nil {
 		return Hold{}, err
@@ -282,6 +234,27 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op o
 		err = s.deps.Keys.Finish(ctx, tx, *lease, idempotency.Outcome{ResultID: h.id})
 	}
 	return h, err
+}
+
+// post records what an operation moved as a journal entry and an operation row.
+func (s *Service) post(ctx context.Context, tx pgx.Tx, h Hold, op operation, m movement, reference string, at time.Time) error {
+	amt, err := m.money(h.amount.Currency())
+	if err != nil {
+		return err
+	}
+	opID := ids.New()
+	if reference == "" {
+		reference = opID.String()
+	}
+	entry, err := ledger.NewEntry(ids.New(), m.kind, reference, ledger.Debit(m.debit, amt), ledger.Credit(m.credit, amt))
+	if err != nil {
+		return err
+	}
+	posted, err := s.deps.Ledger.Post(ctx, tx, entry)
+	if err != nil {
+		return err
+	}
+	return s.repo.WithTx(tx).insertOperation(ctx, opID, h.id, op, m.amount, posted.ID(), at)
 }
 
 // checkWallet reads the status after the ledger lock, so a freeze cannot slip in between.

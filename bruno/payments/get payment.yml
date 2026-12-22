@@ -1,7 +1,7 @@
 info:
   name: get payment
   type: grpc
-  seq: 5
+  seq: 7
   tags:
     - grpc
 
