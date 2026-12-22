@@ -10,7 +10,6 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -118,7 +117,7 @@ func (p *Payouts) markSent(ctx context.Context, id uuid.UUID) error {
 
 // finish posts the outcome once, under the withdrawal's row lock.
 func (p *Payouts) finish(ctx context.Context, w Withdrawal, o outcome) (Withdrawal, error) {
-	accounts, err := p.accounts(ctx, w.amount.Currency())
+	accounts, err := p.accounts(ctx, w)
 	if err != nil {
 		return Withdrawal{}, err
 	}
@@ -146,13 +145,14 @@ type payoutAccounts struct {
 	settlement uuid.UUID
 }
 
-// accounts reads outside the transaction, so the pool cannot starve.
-func (p *Payouts) accounts(ctx context.Context, currency money.Currency) (payoutAccounts, error) {
-	inFlight, err := p.deps.Ledger.SystemAccountID(ctx, ledger.WithdrawalsInFlight, currency)
+// accounts reads outside the transaction; the hold's shard is the wallet's.
+func (p *Payouts) accounts(ctx context.Context, w Withdrawal) (payoutAccounts, error) {
+	currency := w.amount.Currency()
+	inFlight, err := p.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.WithdrawalsInFlight, w.accountID), currency)
 	if err != nil {
 		return payoutAccounts{}, err
 	}
-	settlement, err := p.deps.Ledger.SystemAccountID(ctx, ledger.BankSettlement, currency)
+	settlement, err := p.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.BankSettlement, w.accountID), currency)
 	if err != nil {
 		return payoutAccounts{}, err
 	}

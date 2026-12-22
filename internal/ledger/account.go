@@ -17,6 +17,7 @@ const (
 )
 
 const (
+	// BankSettlement and WithdrawalsInFlight are sharded; post to Shard(account, key).
 	BankSettlement      SystemAccount = "bank_settlement"
 	DepositsInFlight    SystemAccount = "deposits_in_flight"
 	WithdrawalsInFlight SystemAccount = "withdrawals_in_flight"
@@ -24,8 +25,10 @@ const (
 	Suspense            SystemAccount = "suspense"
 )
 
-// FeeRevenueShards spreads fee credits so transfers do not queue on one row lock.
-const FeeRevenueShards = 16
+// Shards spreads a hot system account, so postings do not queue on one lock.
+const Shards = 16
+
+const feeRevenue SystemAccount = "fee_revenue"
 
 type AccountType string
 
@@ -49,14 +52,24 @@ type Account struct {
 
 // FeeRevenue picks a key's fee account; fee revenue is the sum of all shards.
 func FeeRevenue(key uuid.UUID) SystemAccount {
-	return SystemAccount(fmt.Sprintf("fee_revenue_%02d", int(key[15])%FeeRevenueShards))
+	return Shard(feeRevenue, key)
 }
 
 // FeeRevenueAccounts lists every fee account, for reports that need the total.
 func FeeRevenueAccounts() []SystemAccount {
-	codes := make([]SystemAccount, FeeRevenueShards)
+	return ShardsOf(feeRevenue)
+}
+
+// Shard picks a row by the key's last byte, so a key always gets the same one.
+func Shard(base SystemAccount, key uuid.UUID) SystemAccount {
+	return SystemAccount(fmt.Sprintf("%s_%02d", base, int(key[15])%Shards))
+}
+
+// ShardsOf lists every row of a sharded account; its balance is their sum.
+func ShardsOf(base SystemAccount) []SystemAccount {
+	codes := make([]SystemAccount, Shards)
 	for i := range codes {
-		codes[i] = SystemAccount(fmt.Sprintf("fee_revenue_%02d", i))
+		codes[i] = SystemAccount(fmt.Sprintf("%s_%02d", base, i))
 	}
 	return codes
 }

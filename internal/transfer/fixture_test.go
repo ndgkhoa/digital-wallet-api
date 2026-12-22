@@ -105,7 +105,7 @@ func (f fixture) user(tb testing.TB, phone string, balance int64) user {
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
 	require.NoError(tb, err)
 	if balance > 0 {
-		f.post(tb, "deposit", ledger.Debit(f.system(tb, ledger.BankSettlement), vnd(tb, balance)), ledger.Credit(wallet.AccountID, vnd(tb, balance)))
+		f.post(tb, "deposit", ledger.Debit(f.system(tb, ledger.Shard(ledger.BankSettlement, wallet.AccountID)), vnd(tb, balance)), ledger.Credit(wallet.AccountID, vnd(tb, balance)))
 	}
 	return user{id: profile.UserID, phone: phone, wallet: wallet}
 }

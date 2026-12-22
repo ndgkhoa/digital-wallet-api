@@ -129,7 +129,7 @@ func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logge
 }
 
 func seedDeposit(ctx context.Context, db *postgres.DB, ledgerService *ledger.Service, accountID uuid.UUID, reference string, minor int64) error {
-	bank, err := ledgerService.SystemAccount(ctx, ledger.BankSettlement, money.VND)
+	bank, err := ledgerService.SystemAccount(ctx, ledger.Shard(ledger.BankSettlement, accountID), money.VND)
 	if err != nil {
 		return err
 	}

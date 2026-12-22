@@ -185,7 +185,7 @@ func (f fixture) customer(tb testing.TB, phone string, balance int64) customer {
 	require.NoError(tb, err)
 	if balance > 0 {
 		entry, err := ledger.NewEntry(ids.New(), "deposit", ids.New().String(),
-			ledger.Debit(f.system(tb, ledger.BankSettlement), vnd(tb, balance)), ledger.Credit(wallet.AccountID, vnd(tb, balance)))
+			ledger.Debit(f.system(tb, ledger.Shard(ledger.BankSettlement, wallet.AccountID)), vnd(tb, balance)), ledger.Credit(wallet.AccountID, vnd(tb, balance)))
 		require.NoError(tb, err)
 		require.NoError(tb, f.db.InTx(tb.Context(), func(tx pgx.Tx) error {
 			_, err := f.ledger.Post(tb.Context(), tx, entry)
@@ -216,6 +216,24 @@ func (f fixture) system(tb testing.TB, code ledger.SystemAccount) uuid.UUID {
 	id, err := f.ledger.SystemAccountID(tb.Context(), code, money.VND)
 	require.NoError(tb, err)
 	return id
+}
+
+// total is the balance of a sharded account: the sum of its rows.
+func (f fixture) total(tb testing.TB, base ledger.SystemAccount) int64 {
+	tb.Helper()
+	var sum int64
+	for _, code := range ledger.ShardsOf(base) {
+		sum += f.balance(tb, f.system(tb, code))
+	}
+	return sum
+}
+
+// requireShardsEmpty checks each row: mismatched shards cannot cancel out.
+func (f fixture) requireShardsEmpty(tb testing.TB, base ledger.SystemAccount) {
+	tb.Helper()
+	for _, code := range ledger.ShardsOf(base) {
+		require.Zero(tb, f.balance(tb, f.system(tb, code)), string(code))
+	}
 }
 
 func (f fixture) requireLedgerConsistent(tb testing.TB) {

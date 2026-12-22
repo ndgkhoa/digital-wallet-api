@@ -73,7 +73,7 @@ func (f fixture) deposit(tb testing.TB, walletID uuid.UUID, minor int64) {
 	tb.Helper()
 	var accountID uuid.UUID
 	require.NoError(tb, f.db.Pool().QueryRow(tb.Context(), "SELECT account_id FROM wallets WHERE id = $1", walletID).Scan(&accountID))
-	bank, err := f.ledger.SystemAccount(tb.Context(), ledger.BankSettlement, money.VND)
+	bank, err := f.ledger.SystemAccount(tb.Context(), ledger.Shard(ledger.BankSettlement, accountID), money.VND)
 	require.NoError(tb, err)
 	amount, err := money.New(minor, money.VND)
 	require.NoError(tb, err)

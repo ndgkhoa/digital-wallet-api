@@ -31,7 +31,7 @@ func TestWithdraw_HoldsTheMoneyAndSchedulesThePayout(t *testing.T) {
 	require.Regexp(t, `^WDR-[A-Z2-7]{10}$`, w.Reference())
 	require.Equal(t, "6789", w.AccountLast4())
 	require.Equal(t, int64(600_000), f.balance(t, c.wallet.AccountID))
-	require.Equal(t, int64(400_000), f.balance(t, f.system(t, ledger.WithdrawalsInFlight)))
+	require.Equal(t, int64(400_000), f.total(t, ledger.WithdrawalsInFlight))
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'withdrawal.requested' AND args->>'withdrawal_id' = $1", w.ID().String()))
 	require.Zero(t, f.count(t, "SELECT count(*) FROM withdrawals WHERE position('0123456789' in encode(bank_account_ciphertext, 'escape')) > 0"),
 		"the account number is never stored in clear")

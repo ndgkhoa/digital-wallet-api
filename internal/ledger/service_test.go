@@ -13,9 +13,10 @@ import (
 func TestService_SystemAccountsExist(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	codes := append([]ledger.SystemAccount{
-		ledger.BankSettlement, ledger.DepositsInFlight, ledger.WithdrawalsInFlight, ledger.Holds, ledger.Suspense,
-	}, ledger.FeeRevenueAccounts()...)
+	codes := []ledger.SystemAccount{ledger.DepositsInFlight, ledger.Holds, ledger.Suspense}
+	codes = append(codes, ledger.FeeRevenueAccounts()...)
+	codes = append(codes, ledger.ShardsOf(ledger.BankSettlement)...)
+	codes = append(codes, ledger.ShardsOf(ledger.WithdrawalsInFlight)...)
 	for _, code := range codes {
 		t.Run(string(code), func(t *testing.T) {
 			t.Parallel()
