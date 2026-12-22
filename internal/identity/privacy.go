@@ -76,30 +76,33 @@ func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) erro
 	if !ok {
 		return ErrPasswordIncorrect
 	}
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		repo := s.repo.WithTx(tx)
-		walletID, accountID, err := repo.LockWallet(ctx, actor.UserID)
-		if err != nil {
-			return err
-		}
-		account, err := s.deps.Ledger.LockAccount(ctx, tx, accountID)
-		if err != nil {
-			return err
-		}
-		balance, err := account.Balance()
-		if err != nil {
-			return err
-		}
-		if !balance.IsZero() {
-			return ErrBalanceNotZero
-		}
-		if err := repo.CloseUser(ctx, actor.UserID, walletID); err != nil {
-			return err
-		}
-		return repo.RevokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now())
-	})
+	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error { return s.closeLocked(ctx, tx, actor) })
 	if err != nil {
 		return fmt.Errorf("close account: %w", err)
 	}
 	return nil
+}
+
+// closeLocked closes an empty wallet under its lock and ends every session.
+func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error {
+	repo := s.repo.WithTx(tx)
+	walletID, accountID, err := repo.LockWallet(ctx, actor.UserID)
+	if err != nil {
+		return err
+	}
+	account, err := s.deps.Ledger.LockAccount(ctx, tx, accountID)
+	if err != nil {
+		return err
+	}
+	balance, err := account.Balance()
+	if err != nil {
+		return err
+	}
+	if !balance.IsZero() {
+		return ErrBalanceNotZero
+	}
+	if err := repo.CloseUser(ctx, actor.UserID, walletID); err != nil {
+		return err
+	}
+	return repo.RevokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now())
 }
