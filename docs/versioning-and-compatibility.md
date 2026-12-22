@@ -24,4 +24,5 @@ The service is versioned with [Semantic Versioning](https://semver.org/). releas
 ## Database and rolling upgrades
 - Version N and N+1 of the app run against the same schema during a rolling upgrade. Migrations follow expand, migrate, contract over separate releases (see the SQL rules in [code standards](code-standards.md)).
 - Migrations are forward-only. A rollback means deploying the previous image, which must still work with the new schema.
+- A release that adds a River job kind rolls out `wallet worker` before `wallet serve`, so no job is inserted that no running worker knows. Job kinds and their arguments are never renamed once released.
 - The upgrade test in the [release checklist](quality-assurance.md#release-checklist) runs the previous release beside the new one on the new schema before every release.
