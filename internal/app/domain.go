@@ -10,6 +10,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/riverqueue/river"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
@@ -22,6 +23,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/redis"
+	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -38,6 +40,7 @@ type domain struct {
 	withdrawals  *funding.Withdrawals
 	holds        *hold.Service
 	payments     *hold.Approvals
+	reconcile    *reconcile.Service
 	inbox        *funding.Inbox
 	jobs         *river.Client[pgx.Tx]
 }
@@ -99,7 +102,7 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
-	d.deposits, d.holds = services.deposits, services.holds
+	d.deposits, d.holds, d.reconcile = services.deposits, services.holds, services.reconcile
 	if d.payments, err = hold.NewApprovals(d.holds, d.identity); err != nil {
 		return nil, d.closeAfter(err)
 	}
@@ -148,12 +151,13 @@ func (d *domain) closeAfter(err error) error {
 
 // jobServices are built by serve, which inserts their jobs, and by the worker, which runs them.
 type jobServices struct {
-	deposits *funding.Deposits
-	payouts  *funding.Payouts
-	holds    *hold.Service
-	accounts *funding.AccountCipher
-	keys     *idempotency.Keys
-	limits   *limits.Checker
+	deposits  *funding.Deposits
+	payouts   *funding.Payouts
+	holds     *hold.Service
+	accounts  *funding.AccountCipher
+	keys      *idempotency.Keys
+	limits    *limits.Checker
+	reconcile *reconcile.Service
 }
 
 func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (jobServices, error) {
@@ -191,6 +195,16 @@ func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, 
 	}
 	s.holds, err = hold.NewService(hold.Config{MaxAmount: cfg.Money.MaxAmount, Limits: s.limits},
 		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: s.keys, Clock: clk})
+	if err != nil {
+		return jobServices{}, err
+	}
+	auditLog, err := audit.NewLog(db, clk)
+	if err != nil {
+		return jobServices{}, err
+	}
+	s.reconcile, err = reconcile.NewService(reconcile.Deps{
+		DB: db, Ledger: ledgerService, Bank: client, Audit: auditLog, Keys: s.keys, Calendar: calendar, Clock: clk,
+	})
 	return s, err
 }
 
