@@ -29,6 +29,10 @@ tags:
     description: Read-only views of the double-entry ledger, for staff.
   - name: funding
     description: Money coming in from the bank and going out to it.
+  - name: payments
+    description: |-
+      A merchant's request for money, made over the internal gRPC API, that the customer approves here with
+      their PIN; only the approval holds the money.
 paths:
   /v1/users:
     post:
@@ -726,6 +730,102 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/payments/{payment_id}:
+    get:
+      operationId: getPayment
+      tags: [payments]
+      summary: Get a payment to approve, or one the caller paid
+      description: |-
+        The merchant shows the payment's ID to the customer as a QR code or a link. Any customer with the ID
+        sees a payment nobody has approved, so they can decide; once approved only the payer sees it and
+        anyone else gets 404.
+
+        Error codes: validation_failed, unauthenticated, forbidden, not_found (404).
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: The payment.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/payments/{payment_id}/approve:
+    post:
+      operationId: approvePayment
+      tags: [payments]
+      summary: Approve a payment with the PIN
+      description: |-
+        Holds the payment's amount in the caller's wallet for the merchant, after the checks of a transfer:
+        balance, limits and a wallet that is not frozen. The merchant then captures, releases or refunds it.
+        A payment can be approved once, within 15 minutes of being asked for; later it is invalid_state.
+        A retry with the same Idempotency-Key moves nothing again and answers with the payment as it is now
+        and Idempotent-Replayed: true.
+
+        Error codes: idempotency_key_missing, pin_required, validation_failed (400); unauthenticated (401); forbidden (403); not_found (404); idempotency_key_in_progress, invalid_state (409); idempotency_key_reused, insufficient_funds, limit_exceeded, wallet_frozen, pin_not_set, pin_incorrect (422); pin_locked (423); rate_limited; service_unavailable.
+      x-roles: [customer]
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TransactionPin'
+      responses:
+        '200':
+          description: The money is held for the merchant.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/Idempotent-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '423':
+          $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/bank/callbacks:
     post:
       operationId: receiveBankCallback
@@ -774,6 +874,15 @@ components:
       in: path
       required: true
       description: Withdrawal ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    PaymentId:
+      name: payment_id
+      in: path
+      required: true
+      description: Payment ID, from the merchant's QR code or link.
       schema:
         type: string
         format: uuid
@@ -1381,6 +1490,81 @@ components:
           maxLength: 64
           description: When its status last changed.
           example: '2026-12-21T03:00:05Z'
+    Payment:
+      type: object
+      additionalProperties: false
+      required: [id, reference, merchant_name, status, amount, currency, captured, released, refunded, description, expires_at, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Payment ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a92
+        reference:
+          type: string
+          pattern: '^PAY-[A-Z2-7]{10}$'
+          maxLength: 14
+          description: Short code the merchant and the customer both see.
+          example: PAY-4MZ7KQ2XWB
+        merchant_name:
+          type: string
+          pattern: '^[^<>]*$'
+          maxLength: 100
+          description: Who asks for the money.
+          example: Cửa hàng Thanh toán
+        status:
+          type: string
+          enum: [pending, authorized, captured, released, expired]
+          description: |-
+            pending: waiting for approval, nothing held. authorized: approved, some of it still held.
+            captured: all of it went to the merchant. released: the merchant gave back the rest.
+            expired: not approved in time, or the hold ended and the rest came back.
+          example: authorized
+        amount:
+          $ref: '#/components/schemas/MinorUnits'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        captured:
+          $ref: '#/components/schemas/MinorUnits'
+        released:
+          $ref: '#/components/schemas/MinorUnits'
+        refunded:
+          $ref: '#/components/schemas/MinorUnits'
+        description:
+          type: string
+          pattern: '^[^<>]*$'
+          maxLength: 140
+          description: What the merchant says the payment is for.
+          example: Đơn hàng 42
+        expires_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: The approval deadline while pending, then when what is still held comes back.
+          example: '2026-12-21T03:15:00Z'
+        authorized_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the caller approved it; absent while pending.
+          example: '2026-12-21T03:01:00Z'
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When the merchant asked for it.
+          example: '2026-12-21T03:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it last changed.
+          example: '2026-12-21T03:01:00Z'
     DepositReference:
       type: object
       additionalProperties: false

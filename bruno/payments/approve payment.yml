@@ -1,0 +1,31 @@
+info:
+  name: approve payment
+  type: http
+  seq: 3
+  tags:
+    - grpc
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/payments/{{paymentId}}/approve"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{payerToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("holds the payment in the payer's wallet", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.status).to.equal("authorized");
+          expect(res.body.merchant_name).to.equal("Cửa hàng Thanh toán");
+        });
+
+settings:
+  encodeUrl: true

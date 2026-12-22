@@ -22,6 +22,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
+	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
@@ -52,6 +53,8 @@ type api struct {
 	db       *postgres.DB
 	logs     *testkit.SyncBuffer
 	clock    *testkit.Clock
+	identity *identity.Service
+	holds    *hold.Service
 	ownerURL string
 }
 
@@ -83,17 +86,21 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	limiter, err := ratelimit.New(rdb, registry, ids.New().String()+":")
 	require.NoError(tb, err)
 	deposits, withdrawals, inbox := newFundingForTest(tb, db, ledgerService, service, clk)
+	holds, payments := newPaymentsForTest(tb, db, ledgerService, service, clk)
 
 	router, err := httpapi.NewRouter(
 		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10, BankCallbackSecret: []byte(testBankSecret)},
 		httpapi.RouterDeps{
 			Logger: logger, Metrics: httpserver.NewMetrics(registry),
 			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
-			Deposits: deposits, Withdrawals: withdrawals, Inbox: inbox, Clock: clk,
+			Deposits: deposits, Withdrawals: withdrawals, Payments: payments, Inbox: inbox, Clock: clk,
 		},
 	)
 	require.NoError(tb, err)
-	return api{router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk, ownerURL: database.OwnerURL}
+	return api{
+		router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk,
+		identity: service, holds: holds, ownerURL: database.OwnerURL,
+	}
 }
 
 func newTokensForTest(tb testing.TB, clk *testkit.Clock) *identity.AccessTokens {
@@ -211,6 +218,20 @@ func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Ser
 	)
 	require.NoError(tb, err)
 	return deposits, withdrawals, inbox
+}
+
+func newPaymentsForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) (*hold.Service, *hold.Approvals) {
+	tb.Helper()
+	wallets, err := identity.NewWallets(db)
+	require.NoError(tb, err)
+	keys, err := idempotency.NewKeys(db, clk, 30*time.Second)
+	require.NoError(tb, err)
+	holds, err := hold.NewService(hold.Config{MaxAmount: 1_000_000_000_000, Limits: testLimits(tb)},
+		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
+	require.NoError(tb, err)
+	payments, err := hold.NewApprovals(holds, identityService)
+	require.NoError(tb, err)
+	return holds, payments
 }
 
 func newTransfersForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) *transfer.Service {
