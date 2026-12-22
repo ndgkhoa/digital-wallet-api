@@ -56,6 +56,9 @@ services:
         condition: service_healthy
 
   wallet:
+    logging: &json-logs
+      # Docker Desktop defaults to its binary local driver; the collector reads json-file.
+      driver: json-file
     image: ${WALLET_IMAGE:-digital-wallet-api:local}
     command: ["serve"]
     environment:
@@ -79,6 +82,8 @@ services:
       WALLET_WEBHOOK_SECRET_KEYS: ${WALLET_WEBHOOK_SECRET_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID:-local-1}
       WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
+      # Empty turns tracing off; make up-observability points it at the collector.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       # From `make certs`; the merchant certificate there is the seeded merchant's.
       WALLET_GRPC_TLS_CERT: /certs/server.pem
       WALLET_GRPC_TLS_KEY: /certs/server-key.pem
@@ -96,6 +101,7 @@ services:
         condition: service_healthy
 
   worker:
+    logging: *json-logs
     image: ${WALLET_IMAGE:-digital-wallet-api:local}
     command: ["worker"]
     environment:
@@ -108,11 +114,14 @@ services:
       WALLET_WEBHOOK_SECRET_KEYS: ${WALLET_WEBHOOK_SECRET_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID:-local-1}
       WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
+      # Empty turns tracing off; make up-observability points it at the collector.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
 
   banksim:
+    logging: *json-logs
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -123,5 +132,54 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
 
+  # Observability, only with --profile observability (make up-observability).
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    profiles: [observability]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    user: "0"
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
+      # Docker writes every container's log here; the collector reads them for Loki.
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    depends_on: [tempo, loki]
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    profiles: [observability]
+    command: ["-config.file=/etc/tempo.yaml"]
+    user: "0"
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: [observability]
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observability]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-lifecycle"]
+    ports: ["127.0.0.1:9091:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [observability]
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      # Local only: anyone on this machine is an admin, so there is no password to keep.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, tempo, loki]
+
 volumes:
   postgres-data:
+  tempo-data:

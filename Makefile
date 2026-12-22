@@ -16,7 +16,7 @@ COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up up-observability down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -124,8 +124,11 @@ load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMER
 load: ## Send 200 transfers a second for LOAD_DURATION against the stack started by make load-up
 	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/transfers.js
 
+up-observability: image $(CERTS) ## Start the stack with the collector, Prometheus, Tempo, Loki and Grafana on :3000
+	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 $(COMPOSE) --profile observability up -d --wait
+
 down: ## Stop the stack and delete its data
-	$(COMPOSE) down -v
+	$(COMPOSE) --profile observability down -v
 
 logs: ## Follow the service logs
 	$(COMPOSE) logs -f wallet
