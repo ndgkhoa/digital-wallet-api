@@ -56,5 +56,9 @@ Rules about time and money that every domain applies the same way. Values marked
 - An operator resolves a break with a reason. If money must move, they propose a correction between `bank_settlement_00` and `suspense` (customer money still to be placed) or `reconciliation_adjustments` (no one's money, such as a bank fee); another operator approves it, which posts it, or rejects it. The database refuses an approval by the proposer.
 - `wallet_reconcile_break_oldest_unresolved_seconds` above a day, or `wallet_ledger_inconsistencies` above zero, needs an operator.
 
+## Webhooks
+- A merchant adds up to 5 HTTPS endpoints over gRPC and gets each one's secret once. Every approval, capture, release, expiry and refund of its payments is posted to each active endpoint as JSON, signed as the Standard Webhooks specification says; `webhook-id` is the delivery's ID, the same on every retry, so a merchant can drop repeats.
+- Only a 2xx answer delivers. Otherwise the post is retried for about 27 hours, then the delivery is failed; the merchant reads its delivery log and redelivers. Webhooks report changes; the money already moved.
+
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.

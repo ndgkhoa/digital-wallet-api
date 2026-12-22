@@ -25,7 +25,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Reconciliation job (`reconciliation.due`) | 100 s, below the 2 min rescue of a killed worker's job: the ledger check, the file download and the day's run | periodic every hour and once at start; a bank with no file yet is tried the next hour; other errors take River's backoff | shares the bank breaker |
 | Hold expiry job (`hold.expired`) | the job default | periodic every minute and once at start; a full batch of 100 runs again after a second | no |
 | Bank callback endpoint | the request timeout | none: the bank resends; a repeat is stored once | no |
-| Outgoing webhooks | 5 s, no redirects | River backoff over 24 hours, then `discarded` with manual redelivery | per merchant endpoint |
+| Outgoing webhooks (`webhook.requested`) | 5 s per post, no redirects; the job 15 s | the Svix schedule after the first try: 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h, about 27 hours; then the delivery is `failed` and the merchant may redeliver it | none: each delivery backs off on its own, so a dead endpoint costs one post per step and blocks no one |
 | River job (any kind) | per kind, default 30 s | `MaxAttempts` per kind, default 10 | no |
 
 ## When something is down

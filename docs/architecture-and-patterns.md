@@ -47,6 +47,8 @@ A domain that does not need one of these files leaves it out. It never adds a di
 
 A domain whose use cases sit on both sides of a job queue splits its service by side, one file each. `funding` has `deposit.go` and `withdrawals.go` for requests, `payouts.go` for what workers run, `inbox.go` for partner callbacks stored before a job acts on them, and `bank_account.go` for the cipher of a sensitive field.
 
+`webhook` adds `sender.go` for the HTTP client that signs and posts, apart from the service that records deliveries.
+
 `reconcile` keeps the parts it can prove without a database in their own files: `settlement_file.go` parses the bank's file and `matching.go` pairs lines with ledger records as pure functions, so fuzz and property tests reach them directly. `settlement_break.go` is the aggregate, `service.go` imports files and runs a date, and `operations.go` holds what operators do to a break.
 
 ## Patterns we use
@@ -61,7 +63,7 @@ A domain whose use cases sit on both sides of a job queue splits its service by 
 | **Application service** | Use case logic in handlers | `<domain>/service.go` | One exported method per use case. Takes a command struct and the actor; returns a domain result. |
 | **Command object** | Long parameter lists, validation in many places | `transfer.CreateCommand` | Plain struct per use case with a `Validate()` method. |
 | **Strategy** | Fee and limit rules that differ by product | `FeePolicy`: flat, percentage, tiered; `LimitPolicy` | Chosen by configuration at start-up, not by `if` chains in the service. |
-| **Domain events + transactional outbox** | Side effects lost or sent for rolled-back changes | `events.go`, River `InsertTx` | Events are recorded inside the transaction; workers deliver them after commit. |
+| **Domain events + transactional outbox** | Side effects lost or sent for rolled-back changes | `events.go`, River `InsertTx`; `hold.Events` → `webhook_deliveries` | Events are recorded inside the transaction; workers deliver them after commit. A payment change writes one delivery row per endpoint and its job in the payment's transaction. |
 | **Ports and adapters** | Outside systems shaping our core | `funding.BankLookup` port; `internal/bank` HTTP adapter; `internal/banksim` behind it in tests | The domain defines the port with only the calls it makes; `internal/bank` implements it and knows the bank's wire format. |
 | **Decorator / middleware chain** | Cross-cutting concerns repeated per handler | Gin, gRPC and River middleware; bank client wrapped with retry, circuit breaker and tracing | Each concern one middleware; order set in one place in `app`. |
 | **Idempotency key** | Client retries moving money twice | `platform/idempotency` | Claimed in its own short transaction before the work, so a second request with the key gets 409 while the first runs. Completed in the same transaction as the change, storing the result's ID. A domain error is stored and replayed; any other error releases the key; a claim left by a crash expires. The package stores IDs and codes, never domain types. |
