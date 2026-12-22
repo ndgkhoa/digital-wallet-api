@@ -79,6 +79,8 @@ func TestWebhookRequestedWorker_RetriesOnTheSvixSchedule(t *testing.T) {
 		})
 	}
 	require.Equal(t, 8, jobs.WebhookRequestedArgs{}.InsertOpts().MaxAttempts, "a first try and seven retries, about 27 hours")
+	never := (&jobs.WebhookRequestedWorker{}).NextRetry(&river.Job[jobs.WebhookRequestedArgs]{JobRow: &rivertype.JobRow{Attempt: 1}})
+	require.True(t, never.IsZero(), "without an attempt time River's own policy decides")
 }
 
 func TestLateEvents_RefusesBeforeItIsAttached(t *testing.T) {
