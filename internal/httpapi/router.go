@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"time"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -70,6 +73,16 @@ type Server struct {
 	business    *businessMetrics
 }
 
+// auditOrigin lets audit records name the client's trusted IP and user agent.
+func auditOrigin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ip, _ := netip.ParseAddr(c.ClientIP())
+		ctx := audit.WithOrigin(c.Request.Context(), audit.Origin{ClientIP: ip.Unmap(), UserAgent: c.Request.UserAgent()})
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	}
+}
+
 func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 	if deps.Logger == nil || deps.Metrics == nil || deps.Registry == nil || deps.Identity == nil || deps.Ledger == nil || deps.Transfers == nil ||
 		deps.AccessTokens == nil || deps.Limiter == nil || deps.Deposits == nil || deps.Withdrawals == nil || deps.Payments == nil || deps.Reconcile == nil || deps.Inbox == nil || deps.Clock == nil {
@@ -107,6 +120,7 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 		httpserver.NoStore(),
 		limits.perIP(),
 		httpserver.BodyLimit(cfg.BodyLimit),
+		auditOrigin(),
 		validate,
 	)
 	router.NoRoute(func(c *gin.Context) { httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "") })
