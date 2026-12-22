@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
@@ -52,14 +53,26 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if err != nil {
 		return err
 	}
+	inconsistencies := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "wallet_ledger_inconsistencies",
+		Help: "Accounts and entries the last ledger check found wrong; anything above zero is a page.",
+	})
+	workers := services.workers()
+	workers.Reconciliation = jobs.Reconciliation{Reconciler: services.reconcile, Ledger: ledgerService, Inconsistencies: inconsistencies}
 	client, err := jobs.NewClient(db.Pool(), logger,
-		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, services.workers())
+		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, workers)
 	if err != nil {
 		return err
 	}
 	// Only the worker reports these gauges: they describe the whole database.
-	if err := registry.Register(newFundingCollector(services.payouts, ledgerService, clock.System{})); err != nil {
-		return fmt.Errorf("register funding metrics: %w", err)
+	for _, collector := range []prometheus.Collector{
+		newFundingCollector(services.payouts, ledgerService, clock.System{}),
+		newReconcileCollector(services.reconcile, clock.System{}),
+		inconsistencies,
+	} {
+		if err := registry.Register(collector); err != nil {
+			return fmt.Errorf("register worker metrics: %w", err)
+		}
 	}
 	admin := httpserver.NewAdminHandler(httpserver.AdminDeps{
 		Logger: logger, Level: level, Registry: registry,
