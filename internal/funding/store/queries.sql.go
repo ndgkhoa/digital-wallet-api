@@ -229,6 +229,39 @@ func (q *Queries) LockWithdrawal(ctx context.Context, id uuid.UUID) (Withdrawal,
 	return i, err
 }
 
+const unsettledWithdrawals = `-- name: UnsettledWithdrawals :many
+SELECT status, count(*)::bigint AS count, min(created_at)::timestamptz AS oldest
+FROM withdrawals
+WHERE status IN ('pending', 'processing')
+GROUP BY status
+`
+
+type UnsettledWithdrawalsRow struct {
+	Status string
+	Count  int64
+	Oldest time.Time
+}
+
+func (q *Queries) UnsettledWithdrawals(ctx context.Context) ([]UnsettledWithdrawalsRow, error) {
+	rows, err := q.db.Query(ctx, unsettledWithdrawals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UnsettledWithdrawalsRow{}
+	for rows.Next() {
+		var i UnsettledWithdrawalsRow
+		if err := rows.Scan(&i.Status, &i.Count, &i.Oldest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateWithdrawal = `-- name: UpdateWithdrawal :exec
 UPDATE withdrawals
 SET status = $1, failure_reason = $2, bank_transaction_id = $3,

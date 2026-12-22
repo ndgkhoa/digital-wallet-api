@@ -19,7 +19,7 @@ What "working well" means, in numbers. Alerts, load-test thresholds and the rele
 
 ## Alerts
 - Multi-window burn rate: page when the error budget burns 14.4× too fast over 1 hour and 5 minutes; open a ticket at 6× over 6 hours and 30 minutes.
-- `ledger.Verify` failing, money stuck in a suspense account longer than a day, or a withdrawal in `processing` longer than 30 minutes pages at once, whatever the budget.
+- `ledger.Verify` failing, money stuck in a suspense account longer than a day, or a withdrawal in `processing` longer than 30 minutes pages at once, whatever the budget. `wallet worker` exports `wallet_funding_suspense_balance_minor` and `wallet_funding_withdrawal_oldest_unsettled_seconds{status}` for these; take `max` across workers, since each reports the same database.
 - Rules live in `deploy/prometheus/alerts.yml`; each alert links to its section in the runbook.
 
 ## Error budget policy

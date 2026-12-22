@@ -195,3 +195,15 @@ func toWithdrawal(row store.Withdrawal, err error) (Withdrawal, error) {
 	}
 	return w, nil
 }
+
+func (r *repository) unsettled(ctx context.Context) ([]Unsettled, error) {
+	rows, err := r.q.UnsettledWithdrawals(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("count unsettled withdrawals: %w", err)
+	}
+	out := make([]Unsettled, len(rows))
+	for i, row := range rows {
+		out[i] = Unsettled{Status: WithdrawalStatus(row.Status), Count: row.Count, Oldest: row.Oldest}
+	}
+	return out, nil
+}

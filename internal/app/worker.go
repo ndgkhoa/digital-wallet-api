@@ -57,6 +57,10 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if err != nil {
 		return err
 	}
+	// Only the worker reports these gauges: they describe the whole database.
+	if err := registry.Register(newFundingCollector(bankSide.payouts, ledgerService, clock.System{})); err != nil {
+		return fmt.Errorf("register funding metrics: %w", err)
+	}
 	admin := httpserver.NewAdminHandler(httpserver.AdminDeps{
 		Logger: logger, Level: level, Registry: registry,
 		Checks: []httpserver.Check{{Name: "postgres", Run: db.Ping}, {Name: "schema", Run: schema.Check}},
