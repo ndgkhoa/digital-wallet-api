@@ -40,7 +40,8 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 
 | Rule | Key | Limit | Redis down |
 |---|---|---|---|
-| `ip` | client IP | 600 a minute, every request | let through, counted in `wallet_ratelimit_bypassed_total` |
+| `ip` | client IP | 600 a minute, every request except bank callbacks | let through, counted in `wallet_ratelimit_bypassed_total` |
+| `bank-callback-ip` | client IP | 6,000 a minute, for `POST /v1/bank/callbacks` only: the bank sends from few addresses and the HMAC guards the route | let through |
 | `register-ip` | client IP | 20 an hour | let through |
 | `login-ip` | client IP | 20 a minute | 503 |
 | `login-phone` | phone number | 5 in 15 minutes | 503 |
