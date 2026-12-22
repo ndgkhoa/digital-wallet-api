@@ -1,0 +1,76 @@
+# SLIs of docs/service-level-objectives.md, over the windows the burn-rate alerts compare.
+groups:
+  - name: slo
+    rules:
+      - record: wallet:move_money_requests:rate5m
+        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[5m]))
+      - record: wallet:move_money_errors:ratio_rate5m
+        expr: >
+          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[5m]))
+          / wallet:move_money_requests:rate5m
+      - record: wallet:move_money_slow:ratio_rate5m
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[5m]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[5m]))
+      - record: wallet:read_errors:ratio_rate5m
+        expr: >
+          sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[5m]))
+          / sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+"}[5m]))
+      - record: wallet:read_slow:ratio_rate5m
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[5m]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[5m]))
+      - record: wallet:move_money_requests:rate30m
+        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[30m]))
+      - record: wallet:move_money_errors:ratio_rate30m
+        expr: >
+          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[30m]))
+          / wallet:move_money_requests:rate30m
+      - record: wallet:move_money_slow:ratio_rate30m
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[30m]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[30m]))
+      - record: wallet:read_errors:ratio_rate30m
+        expr: >
+          sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[30m]))
+          / sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+"}[30m]))
+      - record: wallet:read_slow:ratio_rate30m
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[30m]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[30m]))
+      - record: wallet:move_money_requests:rate1h
+        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[1h]))
+      - record: wallet:move_money_errors:ratio_rate1h
+        expr: >
+          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[1h]))
+          / wallet:move_money_requests:rate1h
+      - record: wallet:move_money_slow:ratio_rate1h
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[1h]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[1h]))
+      - record: wallet:read_errors:ratio_rate1h
+        expr: >
+          sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[1h]))
+          / sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+"}[1h]))
+      - record: wallet:read_slow:ratio_rate1h
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[1h]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[1h]))
+      - record: wallet:move_money_requests:rate6h
+        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[6h]))
+      - record: wallet:move_money_errors:ratio_rate6h
+        expr: >
+          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[6h]))
+          / wallet:move_money_requests:rate6h
+      - record: wallet:move_money_slow:ratio_rate6h
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[6h]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[6h]))
+      - record: wallet:read_errors:ratio_rate6h
+        expr: >
+          sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[6h]))
+          / sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+"}[6h]))
+      - record: wallet:read_slow:ratio_rate6h
+        expr: >
+          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[6h]))
+          / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[6h]))

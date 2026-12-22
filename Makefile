@@ -8,6 +8,7 @@ BRU := $(NPX) bru
 SPECTRAL := $(NPX) spectral
 COMMITLINT := $(NPX) commitlint
 OASDIFF := docker run --rm -v "$(CURDIR):/repo" -w /repo tufin/oasdiff:v1.46.0
+PROMETHEUS_IMAGE := prom/prometheus:v3.17.0
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
@@ -15,7 +16,7 @@ COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -64,6 +65,10 @@ lint-tests: ## Check the test conventions the Go linters cannot see
 
 generated: generate ## Fail if generated code is not up to date
 	git diff --exit-code -- internal/httpapi/gen internal/grpcapi/gen 'internal/*/store'
+
+lint-alerts: ## Check the Prometheus configuration and rules, and run the alert tests
+	docker run --rm -v "$(CURDIR)/deploy/prometheus:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool $(PROMETHEUS_IMAGE) check config prometheus.yml
+	docker run --rm -v "$(CURDIR)/deploy/prometheus:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool $(PROMETHEUS_IMAGE) test rules alerts_test.yml
 
 lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql

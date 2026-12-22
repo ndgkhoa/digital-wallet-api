@@ -118,6 +118,8 @@ jobs:
           advanced-security: false
           config: .github/zizmor.yml
       - uses: crate-ci/typos@v1.53.0
+      - name: Prometheus rules and alert tests
+        run: make lint-alerts
 
   test:
     runs-on: ubuntu-latest
