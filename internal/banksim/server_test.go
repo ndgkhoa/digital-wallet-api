@@ -225,3 +225,61 @@ func TestServer_RejectsMalformedRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestSettlementFile_Faults(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		faults    string
+		wantToday int
+		wantNext  int
+		renumbers bool
+	}{
+		{name: "no fault", wantToday: 1},
+		{name: "settled the next day", faults: "settle-next-day", wantNext: 1},
+		{name: "left out of the file", faults: "omit-from-file"},
+		{name: "listed twice", faults: "duplicate-in-file", wantToday: 2},
+		{name: "listed under another ID", faults: "renumber-in-file", wantToday: 1, renumbers: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newSimulator(t)
+
+			_, deposit := s.do(t, http.MethodPost, "/v1/deposits", tt.faults, "", map[string]any{"reference": "DEP-ABC", "amount": 250_000, "currency": "VND"})
+			today := strings.Count(string(s.settlementFile(t, "2026-12-21")), ",deposit,DEP-ABC,")
+			next := strings.Count(string(s.settlementFile(t, "2026-12-22")), ",deposit,DEP-ABC,")
+			listed := strings.Contains(string(s.settlementFile(t, "2026-12-21")), deposit.ID)
+
+			require.Equal(t, tt.wantToday, today)
+			require.Equal(t, tt.wantNext, next)
+			require.Equal(t, tt.wantToday > 0 && !tt.renumbers, listed)
+		})
+	}
+}
+
+func TestSettlementFile_KeepsThePayoutFaultsUntilItSettles(t *testing.T) {
+	t.Parallel()
+	s := newSimulator(t)
+
+	_, payout := s.payout(t, "settle-next-day,no-callback", "key-1", "WDR-1")
+	require.Eventually(t, func() bool {
+		_, found := s.do(t, http.MethodGet, "/v1/transactions/"+payout.ID, "", "", nil)
+		return found.Status == banksim.StatusSucceeded
+	}, 5*time.Second, 5*time.Millisecond)
+
+	require.Contains(t, string(s.settlementFile(t, "2026-12-22")), payout.ID+",payout,WDR-1,100000,VND")
+	require.NotContains(t, string(s.settlementFile(t, "2026-12-21")), payout.ID)
+	require.Empty(t, s.events, "no callback was asked for")
+}
+
+func TestDeposit_NoCallback(t *testing.T) {
+	t.Parallel()
+	s := newSimulator(t)
+
+	status, deposit := s.do(t, http.MethodPost, "/v1/deposits", "no-callback", "", map[string]any{"reference": "DEP-ABC", "amount": 250_000, "currency": "VND"})
+
+	require.Equal(t, http.StatusCreated, status)
+	require.Contains(t, string(s.settlementFile(t, "2026-12-21")), deposit.ID)
+	require.Empty(t, s.events)
+}

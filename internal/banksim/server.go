@@ -83,11 +83,11 @@ func (s *Server) createPayout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Idempotency-Key, reference, account_number and a positive amount are required", http.StatusBadRequest)
 		return
 	}
-	t, created := s.bank.Payout(key, req.Reference, req.AccountNumber, req.Amount, req.Currency)
+	t, created := s.bank.Payout(key, req.Reference, req.AccountNumber, req.Amount, req.Currency, faults)
 	if created {
 		s.later(s.cfg.SettleAfter+faults.LateCallback, func(ctx context.Context) {
-			settled, err := s.bank.Settle(t.ID, faults)
-			if err == nil {
+			settled, err := s.bank.Settle(t.ID, Faults{})
+			if err == nil && !faults.NoCallback {
 				s.callback(ctx, "payout."+settled.Status, settled, faults.DuplicateCallback)
 			}
 		})
@@ -125,12 +125,17 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := s.bank.Deposit(req.Reference, req.Amount, req.Currency, faults)
-	s.later(faults.LateCallback, func(ctx context.Context) { s.callback(ctx, "deposit.received", t, faults.DuplicateCallback) })
+	if !faults.NoCallback {
+		s.later(faults.LateCallback, func(ctx context.Context) { s.callback(ctx, "deposit.received", t, faults.DuplicateCallback) })
+	}
 	writeJSON(w, http.StatusCreated, t)
 }
 
 // settlement is the daily file: one row per payout and deposit the bank settled that business day.
 func (s *Server) settlement(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.faults(w, r); !ok {
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv")
 	out := csv.NewWriter(w)
 	_ = out.Write([]string{"settled_on", "bank_id", "type", "reference", "amount", "currency"})

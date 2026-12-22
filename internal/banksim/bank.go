@@ -4,6 +4,7 @@ package banksim
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -44,17 +45,19 @@ type Bank struct {
 	byID        map[string]*Transaction
 	byReference map[string]*Transaction
 	byKey       map[string]*Transaction
+	faults      map[string]Faults
 }
 
 func New(clk clock.Clock, location *time.Location) *Bank {
 	return &Bank{
 		clock: clk, location: location,
 		byID: map[string]*Transaction{}, byReference: map[string]*Transaction{}, byKey: map[string]*Transaction{},
+		faults: map[string]Faults{},
 	}
 }
 
 // Payout records a payout once per idempotency key; a repeat returns the first and false.
-func (b *Bank) Payout(key, reference, accountNumber string, amount int64, currency string) (Transaction, bool) {
+func (b *Bank) Payout(key, reference, accountNumber string, amount int64, currency string, faults Faults) (Transaction, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if existing, ok := b.byKey[key]; ok {
@@ -65,6 +68,7 @@ func (b *Bank) Payout(key, reference, accountNumber string, amount int64, curren
 		Amount: amount, Currency: currency, Status: StatusProcessing, CreatedAt: b.clock.Now(),
 	}
 	b.byID[t.ID], b.byReference[reference], b.byKey[key] = t, t, t
+	b.faults[t.ID] = faults
 	return *t, true
 }
 
@@ -75,13 +79,13 @@ func (b *Bank) Deposit(reference string, amount int64, currency string, faults F
 	now := b.clock.Now()
 	t := &Transaction{
 		ID: "DP" + compact(ids.New()), Type: "deposit", Reference: reference, Amount: amount + oneIf(faults.WrongAmount), Currency: currency,
-		Status: StatusReceived, CreatedAt: now, SettledOn: now.In(b.location).Format(time.DateOnly),
+		Status: StatusReceived, CreatedAt: now, SettledOn: b.settledOn(faults),
 	}
-	b.byID[t.ID] = t
+	b.byID[t.ID], b.faults[t.ID] = t, faults
 	return *t
 }
 
-// Settle ends a processing payout; a payout that already ended keeps its result.
+// Settle ends a processing payout with the faults it was sent with, and those given here.
 func (b *Bank) Settle(id string, faults Faults) (Transaction, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -90,7 +94,9 @@ func (b *Bank) Settle(id string, faults Faults) (Transaction, error) {
 		return Transaction{}, fmt.Errorf("payout %s: %w", id, ErrNotFound)
 	}
 	if t.Status == StatusProcessing {
-		t.Status, t.SettledOn = StatusSucceeded, b.clock.Now().In(b.location).Format(time.DateOnly)
+		faults = faults.merge(b.faults[id])
+		b.faults[id] = faults
+		t.Status, t.SettledOn = StatusSucceeded, b.settledOn(faults)
 		t.Amount += oneIf(faults.WrongAmount)
 		if faults.Reject {
 			t.Status, t.FailureReason, t.SettledOn = StatusFailed, "account_closed", ""
@@ -117,17 +123,36 @@ func (b *Bank) ByReference(reference string) (Transaction, error) {
 	return Transaction{}, fmt.Errorf("payout %s: %w", reference, ErrNotFound)
 }
 
-// Settled lists what the bank settled on a business date, for the daily file.
+// Settled lists the daily file's rows for a business date, oldest first, with the file faults applied.
 func (b *Bank) Settled(date string) []Transaction {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []Transaction
 	for _, t := range b.byID {
-		if t.SettledOn == date {
-			out = append(out, *t)
+		faults := b.faults[t.ID]
+		if t.SettledOn != date || faults.OmitFromFile {
+			continue
+		}
+		row := *t
+		if faults.RenumberInFile {
+			row.ID = "RN" + row.ID[2:]
+		}
+		out = append(out, row)
+		if faults.DuplicateInFile {
+			out = append(out, row)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b Transaction) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return out
+}
+
+// settledOn is today's business date, or tomorrow's for a transaction past the cut-off.
+func (b *Bank) settledOn(faults Faults) string {
+	day := b.clock.Now().In(b.location)
+	if faults.SettleNextDay {
+		day = day.AddDate(0, 0, 1)
+	}
+	return day.Format(time.DateOnly)
 }
 
 func compact(id uuid.UUID) string {
