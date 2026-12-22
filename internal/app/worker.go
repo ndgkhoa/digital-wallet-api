@@ -48,17 +48,17 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if err != nil {
 		return err
 	}
-	bankSide, err := newBankSide(cfg, db, ledgerService, registry, logger, clock.System{})
+	services, err := newJobServices(cfg, db, ledgerService, registry, logger, clock.System{})
 	if err != nil {
 		return err
 	}
 	client, err := jobs.NewClient(db.Pool(), logger,
-		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, bankSide.workers())
+		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, services.workers())
 	if err != nil {
 		return err
 	}
 	// Only the worker reports these gauges: they describe the whole database.
-	if err := registry.Register(newFundingCollector(bankSide.payouts, ledgerService, clock.System{})); err != nil {
+	if err := registry.Register(newFundingCollector(services.payouts, ledgerService, clock.System{})); err != nil {
 		return fmt.Errorf("register funding metrics: %w", err)
 	}
 	admin := httpserver.NewAdminHandler(httpserver.AdminDeps{

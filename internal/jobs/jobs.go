@@ -28,6 +28,7 @@ type Config struct {
 type Workers struct {
 	Deposits DepositConfirmer
 	Payouts  PayoutAdvancer
+	Holds    HoldExpirer
 }
 
 // jobLog writes each job's one summary log line.
@@ -50,6 +51,13 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 			return nil, err
 		}
 	}
+	var periodic []*river.PeriodicJob
+	if deps.Holds != nil {
+		if err := river.AddWorkerSafely(workers, &HoldsExpiredWorker{holds: deps.Holds}); err != nil {
+			return nil, err
+		}
+		periodic = append(periodic, holdExpiryJob())
+	}
 	if deps.Payouts != nil {
 		if err := river.AddWorkerSafely(workers, &WithdrawalRequestedWorker{payouts: deps.Payouts}); err != nil {
 			return nil, err
@@ -65,6 +73,7 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 		SoftStopTimeout: cfg.SoftStopTimeout,
 		// A killed worker's job runs again after this, past the longest timeout.
 		RescueStuckJobsAfter: rescueStuckJobsAfter,
+		PeriodicJobs:         periodic,
 	}
 	if cfg.Concurrency > 0 {
 		config.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: cfg.Concurrency}}
