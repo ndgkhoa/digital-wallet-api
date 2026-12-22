@@ -45,4 +45,11 @@ const (
 	RateLimitRule    = "rate_limit.rule"
 	Role             = "role"
 	PhoneNumber      = "phone_number"
+
+	BusinessDate = "business_date"
+	Matched      = "matched"
+	Breaks       = "breaks"
+	Opened       = "opened"
+	Changed      = "changed"
+	Cleared      = "cleared"
 )
