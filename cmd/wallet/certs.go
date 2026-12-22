@@ -28,11 +28,11 @@ func newCertsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := os.MkdirAll(dir, 0o750); err != nil {
+			// The container runs as another user, so it must be able to enter the directory and read the files.
+			if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // local development certificates, read by the container's non-root user
 				return err
 			}
 			for name, data := range files {
-				// Readable by the container's user too; these keys guard nothing outside a laptop.
 				if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec // local development keys, read by the container's non-root user
 					return err
 				}
