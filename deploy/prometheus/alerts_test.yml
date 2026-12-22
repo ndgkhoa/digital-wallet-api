@@ -1,0 +1,110 @@
+# promtool test rules: each alert fires when it should and stays quiet when it should not.
+rule_files:
+  - recording.yml
+  - alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - name: a ledger check that finds anything pages at once
+    interval: 1m
+    input_series:
+      - series: wallet_ledger_inconsistencies{job="worker",instance="worker:8081"}
+        values: "0 0 3 3"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LedgerInconsistent
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LedgerInconsistent
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "3 ledger accounts or entries disagree with their postings"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#ledgerinconsistent
+
+  - name: a withdrawal waits for the bank past 30 minutes
+    interval: 1m
+    input_series:
+      - series: wallet_funding_withdrawal_oldest_unsettled_seconds{status="processing",job="worker",instance="worker:8081"}
+        values: "1700 1760 1820"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: WithdrawalStuckProcessing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: WithdrawalStuckProcessing
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "A withdrawal has waited for the bank for more than 30 minutes"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#withdrawalstuckprocessing
+
+  - name: money in suspense pages after a day, not before
+    interval: 1m
+    input_series:
+      - series: wallet_funding_suspense_balance_minor{currency="VND",job="worker",instance="worker:8081"}
+        values: "250000x1600"
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: SuspenseHeldTooLong
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: SuspenseHeldTooLong
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "Customer money has waited in suspense for more than a day"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#suspenseheldtoolong
+
+  - name: five percent of transfers failing pages
+    interval: 1m
+    input_series:
+      - series: wallet_http_requests_total{method="POST",route="/v1/transfers",status="201"}
+        values: "0+950x70"
+      - series: wallet_http_requests_total{method="POST",route="/v1/transfers",status="500"}
+        values: "0+50x70"
+      - series: wallet_http_requests_total{method="POST",route="/v1/withdrawals",status="202"}
+        values: "0+1000x70"
+      - series: wallet_http_requests_total{method="POST",route="/v1/withdrawals",status="503"}
+        values: "0+1x70"
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: MoveMoneyErrors
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "Moving money answers 5xx and burns its 30-day error budget 14.4 times too fast"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#movemoneyerrors
+
+  - name: a tenth of a percent failing stays below the page
+    interval: 1m
+    input_series:
+      - series: wallet_http_requests_total{method="POST",route="/v1/transfers",status="201"}
+        values: "0+999x70"
+      - series: wallet_http_requests_total{method="POST",route="/v1/transfers",status="500"}
+        values: "0+1x70"
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: MoveMoneyErrors
+        exp_alerts: []
+
+  - name: a worker that stops answering scrapes pages
+    interval: 1m
+    input_series:
+      - series: up{job="worker",instance="worker:8081"}
+        values: "1 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              job: worker
+              instance: worker:8081
+            exp_annotations:
+              summary: "worker at worker:8081 has not answered a scrape for 5 minutes"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#targetdown
