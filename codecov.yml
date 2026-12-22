@@ -11,6 +11,7 @@ coverage:
 
 ignore:
   - "internal/httpapi/gen"
+  - "internal/grpcapi/gen"
   - "internal/*/store/**"
 
 # The comment is enough; per-line annotations bury the diff.
