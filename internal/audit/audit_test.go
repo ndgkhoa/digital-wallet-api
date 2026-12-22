@@ -3,6 +3,8 @@ package audit_test
 import (
 	"context"
 	"errors"
+	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,6 +68,22 @@ func TestLog_Write(t *testing.T) {
 		{ActorID: actor, Action: "settlement_break.assigned", SubjectID: subject, Details: map[string]string{"assignee_id": actor.String()}, At: now},
 		{Action: "settlement_break.cleared", SubjectID: subject, Details: map[string]string{}, At: now},
 	}, got)
+}
+
+func TestLog_WritesWhereTheRequestCameFrom(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	subject := ids.New()
+	ctx := audit.WithOrigin(t.Context(), audit.Origin{ClientIP: netip.MustParseAddr("203.0.113.7"), UserAgent: strings.Repeat("é", 300)})
+
+	err := f.log.WriteAlone(ctx, f.db, audit.Record{Action: "user.login_failed", SubjectID: subject})
+
+	require.NoError(t, err)
+	got, err := f.log.Of(t.Context(), subject)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, netip.MustParseAddr("203.0.113.7"), got[0].Origin.ClientIP)
+	require.Equal(t, strings.Repeat("é", 256), got[0].Origin.UserAgent, "cut at 512 bytes, never inside a character")
 }
 
 func TestLog_RollsBackWithTheAction(t *testing.T) {

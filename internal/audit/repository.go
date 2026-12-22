@@ -36,9 +36,16 @@ func (r *repository) insert(ctx context.Context, id uuid.UUID, rec Record) error
 	if rec.ActorID != uuid.Nil {
 		actor = &rec.ActorID
 	}
-	err = r.q.InsertAuditRecord(ctx, store.InsertAuditRecordParams{
+	params := store.InsertAuditRecordParams{
 		ID: id, ActorID: actor, Action: string(rec.Action), SubjectID: rec.SubjectID, Details: raw, CreatedAt: rec.At,
-	})
+	}
+	if ip := rec.Origin.ClientIP; ip.IsValid() {
+		params.ClientIp = &ip
+	}
+	if ua := rec.Origin.UserAgent; ua != "" {
+		params.UserAgent = &ua
+	}
+	err = r.q.InsertAuditRecord(ctx, params)
 	if err != nil {
 		return fmt.Errorf("write audit record: %w", err)
 	}
@@ -55,6 +62,12 @@ func (r *repository) of(ctx context.Context, subjectID uuid.UUID) ([]Record, err
 		rec := Record{Action: Action(row.Action), SubjectID: row.SubjectID, At: row.CreatedAt.UTC()}
 		if row.ActorID != nil {
 			rec.ActorID = *row.ActorID
+		}
+		if row.ClientIp != nil {
+			rec.Origin.ClientIP = *row.ClientIp
+		}
+		if row.UserAgent != nil {
+			rec.Origin.UserAgent = *row.UserAgent
 		}
 		if err := json.Unmarshal(row.Details, &rec.Details); err != nil {
 			return nil, fmt.Errorf("decode audit details: %w", err)

@@ -7,6 +7,7 @@ package store
 import (
 	"database/sql/driver"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,6 +68,8 @@ type AuditRecord struct {
 	Action    string
 	SubjectID uuid.UUID
 	Details   []byte
+	ClientIp  *netip.Addr
+	UserAgent *string
 	CreatedAt time.Time
 }
 
