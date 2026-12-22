@@ -75,6 +75,9 @@ func TestAdvance_ReleasesTheMoneyWhenTheBankRefuses(t *testing.T) {
 	require.Equal(t, int64(1_000_000), f.balance(t, c.wallet.AccountID), "the hold is released")
 	f.requireShardsEmpty(t, ledger.WithdrawalsInFlight)
 	f.requireLedgerConsistent(t)
+	count, err := f.payouts.Failed(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, int64(1), count)
 }
 
 func TestAdvance_ReleasesWhenTheBankRefusesTheRequest(t *testing.T) {

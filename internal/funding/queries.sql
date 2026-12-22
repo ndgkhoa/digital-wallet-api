@@ -54,3 +54,7 @@ SELECT status, count(*)::bigint AS count, min(created_at)::timestamptz AS oldest
 FROM withdrawals
 WHERE status IN ('pending', 'processing')
 GROUP BY status;
+
+-- A failed withdrawal stays failed, so the count only grows and is reported as a counter.
+-- name: FailedWithdrawals :one
+SELECT count(*)::bigint FROM withdrawals WHERE status = 'failed';

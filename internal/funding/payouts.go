@@ -83,6 +83,11 @@ func (p *Payouts) Unsettled(ctx context.Context) ([]Unsettled, error) {
 	return p.repo.unsettled(ctx)
 }
 
+// Failed counts withdrawals the bank refused or failed; it never goes down.
+func (p *Payouts) Failed(ctx context.Context) (int64, error) {
+	return p.repo.failed(ctx)
+}
+
 // current looks up a payout that may have been sent, and sends one that was not.
 func (p *Payouts) current(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
 	if w.status == Pending {

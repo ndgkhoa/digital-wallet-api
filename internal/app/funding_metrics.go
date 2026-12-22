@@ -17,6 +17,7 @@ const scrapeTimeout = 2 * time.Second
 
 type unsettledReader interface {
 	Unsettled(ctx context.Context) ([]funding.Unsettled, error)
+	Failed(ctx context.Context) (int64, error)
 }
 
 type accountReader interface {
@@ -31,6 +32,7 @@ type fundingCollector struct {
 	suspense    *prometheus.Desc
 	unsettled   *prometheus.Desc
 	oldest      *prometheus.Desc
+	failed      *prometheus.Desc
 }
 
 func newFundingCollector(withdrawals unsettledReader, accounts accountReader, clk clock.Clock) *fundingCollector {
@@ -42,6 +44,8 @@ func newFundingCollector(withdrawals unsettledReader, accounts accountReader, cl
 			"Withdrawals not yet settled or failed, by status.", []string{"status"}, nil),
 		oldest: prometheus.NewDesc("wallet_funding_withdrawal_oldest_unsettled_seconds",
 			"Age of the oldest withdrawal not yet settled or failed, by status.", []string{"status"}, nil),
+		failed: prometheus.NewDesc("wallet_funding_withdrawals_failed_total",
+			"Withdrawals the bank refused or failed, with the money back in the wallet.", nil, nil),
 	}
 }
 
@@ -49,6 +53,7 @@ func (c *fundingCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.suspense
 	ch <- c.unsettled
 	ch <- c.oldest
+	ch <- c.failed
 }
 
 // Collect reports a failed read as an error, never as a zero.
@@ -61,6 +66,11 @@ func (c *fundingCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.NewInvalidMetric(c.suspense, err)
 	} else {
 		ch <- prometheus.MustNewConstMetric(c.suspense, prometheus.GaugeValue, float64(balance.Minor()), string(money.VND))
+	}
+	if failed, err := c.withdrawals.Failed(ctx); err != nil {
+		ch <- prometheus.NewInvalidMetric(c.failed, err)
+	} else {
+		ch <- prometheus.MustNewConstMetric(c.failed, prometheus.CounterValue, float64(failed))
 	}
 	rows, err := c.withdrawals.Unsettled(ctx)
 	if err != nil {

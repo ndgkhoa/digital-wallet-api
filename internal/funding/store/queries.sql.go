@@ -44,6 +44,18 @@ func (q *Queries) DepositReferenceByWallet(ctx context.Context, walletID uuid.UU
 	return reference, err
 }
 
+const failedWithdrawals = `-- name: FailedWithdrawals :one
+SELECT count(*)::bigint FROM withdrawals WHERE status = 'failed'
+`
+
+// A failed withdrawal stays failed, so the count only grows and is reported as a counter.
+func (q *Queries) FailedWithdrawals(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, failedWithdrawals)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getWithdrawal = `-- name: GetWithdrawal :one
 SELECT id, reference, wallet_id, account_id, amount, currency, bank_account_key_id, bank_account_ciphertext, bank_account_last4, bank_account_hmac, status, failure_reason, bank_transaction_id, hold_entry_id, final_entry_id, created_at, updated_at FROM withdrawals WHERE id = $1
 `
