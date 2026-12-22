@@ -16,6 +16,10 @@ import (
 	"github.com/cenkalti/backoff/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/sony/gobreaker/v2"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
@@ -76,6 +80,7 @@ type Client struct {
 	calls   *prometheus.CounterVec
 	state   prometheus.Gauge
 	logger  *slog.Logger
+	tracer  trace.Tracer
 }
 
 type definite struct{ err error }
@@ -109,8 +114,10 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 		}
 	}
 	c := &Client{
-		cfg:    cfg,
-		http:   &http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext}},
+		cfg: cfg,
+		// otelhttp sends traceparent, so the bank's side of a call joins our trace.
+		http:   &http.Client{Transport: otelhttp.NewTransport(&http.Transport{DialContext: (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext})},
+		tracer: otel.Tracer("github.com/ndgkhoa/digital-wallet-api/internal/bank"),
 		calls:  calls,
 		state:  state,
 		logger: logger,
@@ -182,9 +189,17 @@ func (c *Client) lookup(ctx context.Context, operation, path string) (Transactio
 }
 
 // call is one attempt through the breaker, classified as success, definite refusal or unknown outcome.
-func (c *Client) call(ctx context.Context, operation, method, path, key string, body []byte, limit int64) ([]byte, error) {
+func (c *Client) call(ctx context.Context, operation, method, path, key string, body []byte, limit int64) (raw []byte, err error) {
+	ctx, span := c.tracer.Start(ctx, "bank."+operation, trace.WithSpanKind(trace.SpanKindClient))
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, result(err))
+		}
+		span.End()
+	}()
 	before := c.breaker.State()
-	raw, err := c.breaker.Execute(func() ([]byte, error) {
+	raw, err = c.breaker.Execute(func() ([]byte, error) {
 		attemptCtx, cancel := context.WithTimeout(ctx, c.cfg.AttemptTimeout)
 		defer cancel()
 		request, err := http.NewRequestWithContext(attemptCtx, method, c.cfg.BaseURL+path, bytes.NewReader(body))

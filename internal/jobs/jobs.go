@@ -12,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
+	"github.com/riverqueue/rivercontrib/otelriver"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
@@ -53,9 +54,13 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 		return nil, err
 	}
 	config := &river.Config{
-		Logger:          logger,
-		Workers:         workers,
-		Middleware:      []rivertype.Middleware{&jobLog{logger: logger}},
+		Logger:  logger,
+		Workers: workers,
+		// otelriver comes first, so the job's log line carries its trace ID.
+		Middleware: []rivertype.Middleware{
+			otelriver.NewMiddleware(&otelriver.MiddlewareConfig{EnableTracePropagation: true, EnableWorkSpanJobKindSuffix: true}),
+			&jobLog{logger: logger},
+		},
 		SoftStopTimeout: cfg.SoftStopTimeout,
 		// A killed worker's job runs again after this, past the longest timeout.
 		RescueStuckJobsAfter: rescueStuckJobsAfter,
