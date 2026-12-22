@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -66,4 +67,22 @@ func TestRateLimits_WhenRedisIsDown(t *testing.T) {
 	refresh := a.do(t, call{method: http.MethodPost, path: "/v1/sessions/refresh", body: map[string]string{"refresh_token": "x"}})
 	requireProblem(t, refresh, http.StatusServiceUnavailable, "service_unavailable")
 	require.Contains(t, a.logs.String(), "rate limit bypassed")
+}
+
+func TestRateLimits_BankCallbacksHaveTheirOwnBucket(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	const ip = "203.0.113.7"
+	signed := a.bankCallback(t, depositCallback, bank.Sign([]byte(testBankSecret), a.clock.Now(), []byte(depositCallback)))
+	signed.clientIP = ip
+
+	callback := a.do(t, signed)
+	customer := a.do(t, call{method: http.MethodGet, path: "/v1/me", clientIP: ip})
+	untouched := a.do(t, call{method: http.MethodGet, path: "/v1/me", clientIP: "203.0.113.8"})
+
+	require.Equal(t, http.StatusNoContent, callback.Code, callback.Body.String())
+	require.Equal(t, "6000", callback.Header().Get("RateLimit-Limit"))
+	require.Equal(t, "600", customer.Header().Get("RateLimit-Limit"))
+	require.Equal(t, untouched.Header().Get("RateLimit-Remaining"), customer.Header().Get("RateLimit-Remaining"),
+		"the callback did not spend the customer bucket")
 }

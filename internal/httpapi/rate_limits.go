@@ -17,13 +17,17 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
+const bankCallbackPath = "/v1/bank/callbacks"
+
 var (
-	perClientIP   = ratelimit.Rule{Name: "ip", Limit: redis_rate.PerMinute(600)}
-	registerPerIP = ratelimit.Rule{Name: "register-ip", Limit: redis_rate.PerHour(20)}
-	loginPerIP    = ratelimit.Rule{Name: "login-ip", Limit: redis_rate.PerMinute(20), FailClosed: true}
-	loginPerPhone = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
-	refreshPerIP  = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
-	reauthPerUser = ratelimit.Rule{Name: "reauth-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
+	perClientIP = ratelimit.Rule{Name: "ip", Limit: redis_rate.PerMinute(600)}
+	// bankCallbackPerIP is its own bucket: few bank addresses, HMAC as the gate.
+	bankCallbackPerIP = ratelimit.Rule{Name: "bank-callback-ip", Limit: redis_rate.PerMinute(6000)}
+	registerPerIP     = ratelimit.Rule{Name: "register-ip", Limit: redis_rate.PerHour(20)}
+	loginPerIP        = ratelimit.Rule{Name: "login-ip", Limit: redis_rate.PerMinute(20), FailClosed: true}
+	loginPerPhone     = ratelimit.Rule{Name: "login-phone", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
+	refreshPerIP      = ratelimit.Rule{Name: "refresh-ip", Limit: redis_rate.PerMinute(60), FailClosed: true}
+	reauthPerUser     = ratelimit.Rule{Name: "reauth-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
 	// transferPerUser fails open: Postgres caps PIN guesses and guards the money.
 	transferPerUser = ratelimit.Rule{Name: "transfer-user", Limit: redis_rate.PerMinute(30)}
 	// withdrawalPerUser fails open: PIN, locks and limits guard the money.
@@ -44,7 +48,11 @@ type rateLimiter struct {
 // perIP runs before authentication, so every response carries the rate limit headers.
 func (r rateLimiter) perIP() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if r.enforce(c, check{perClientIP, c.ClientIP()}) {
+		rule := perClientIP
+		if c.FullPath() == bankCallbackPath {
+			rule = bankCallbackPerIP
+		}
+		if r.enforce(c, check{rule, c.ClientIP()}) {
 			c.Next()
 		}
 	}
