@@ -238,6 +238,8 @@ github.com/riverqueue/river/rivershared v0.51.3 h1:Im4kGgbhpRo+BfzJKxtAWIP2rbI9D
 github.com/riverqueue/river/rivershared v0.51.3/go.mod h1:uJs+jfkJV2r/c5J5JHj6xTCQv3GKDcfcK5r1EEzA8s0=
 github.com/riverqueue/river/rivertype v0.51.3 h1:gpluzVvHuA3eQZQFCApp97/BTzYAItgBEsz0uexY4YY=
 github.com/riverqueue/river/rivertype v0.51.3/go.mod h1:VbNpqVacLS0aBGPbb7GIUP8rwuMO7hTt42SvYdFmEnU=
+github.com/riverqueue/rivercontrib/otelriver v0.12.0 h1:FLY0chUrXJaIsBcxR86bASKdVM/as1qs5LVLRS9/TjY=
+github.com/riverqueue/rivercontrib/otelriver v0.12.0/go.mod h1:4+HNqZ7s681x0fDyOvZm++kqo9Gwz1RtSybyM905qJw=
 github.com/robfig/cron/v3 v3.0.1 h1:WdRxkvbJztn8LMz/QEvLN5sBU+xKpSqwwUO1Pjr4qDs=
 github.com/robfig/cron/v3 v3.0.1/go.mod h1:eQICP3HwyT7UooqI/z+Ov+PtYAWygg1TEWWzGIFLtro=
 github.com/rodaine/protogofakeit v0.1.1 h1:ZKouljuRM3A+TArppfBqnH8tGZHOwM/pjvtXe9DaXH8=
@@ -309,8 +311,8 @@ go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.
 go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.73.0/go.mod h1:6eN/156GzTBZg2YHwSfjRJs5CEfsgibz0brwDwzI90g=
 go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0 h1:yOOHL7WQmT5n4xrQBB6s+yafbin3MzgcbKf3/CH1ZFY=
 go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0/go.mod h1:DTJkgVxlaKt9FKC75aDAXA5RjDtiBT7+TqKRdCS+aTE=
-go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 h1:LxwW/9ctSCv+QkE/cLR7M91ZIkXNMqJtEMi1vCw9U8s=
-go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0/go.mod h1:tOsftB4SslBwwErVEPaenU2RpThXWPIU8DoJHEC4dyw=
+go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0 h1:WE8m2HQ/GJ4YrD6Czhz2SD8mk+pw3MDW6auqxuWZKb0=
+go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0/go.mod h1:2YNorYTbKlfeMUPprpE1dtb9A2xcxD52UebsYJRVY1w=
 go.opentelemetry.io/contrib/propagators/b3 v1.48.0 h1:5d2dULfg+HkS/wFVq9lAfd38GJqSWN9c5Oa98K4aifA=
 go.opentelemetry.io/contrib/propagators/b3 v1.48.0/go.mod h1:iRMemdp2Q/JlDVJk/bz3+dggc+SZ2ITzrRgfq9a6bSU=
 go.opentelemetry.io/otel v1.48.0 h1:+B+p9J2Mt8jNFzbQddQzBt5dcwIzjYZVeRE1pPaTI6Y=

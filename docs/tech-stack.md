@@ -30,7 +30,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Config | caarlos0/env | v11.4 | [README](https://github.com/caarlos0/env) |
 | Logs | log/slog | stdlib | |
 | Metrics | prometheus/client_golang | v1.25 | |
-| Traces | opentelemetry-go, otelgin, otelgrpc, otelpgx | v1.48, v0.14 | [opentelemetry.io](https://opentelemetry.io/docs/languages/go/) |
+| Traces | opentelemetry-go, otelgin, otelgrpc, otelhttp (bank client), otelpgx, otelriver (rivercontrib) | v1.48, v0.73, v0.14, v0.12 | [opentelemetry.io](https://opentelemetry.io/docs/languages/go/) |
 | Tests | testify, testcontainers-go (postgres), rapid, goleak | v1.12, v0.45, v1.3, v1.3 | [golang.testcontainers.org](https://golang.testcontainers.org/modules/postgres/) |
 | Network faults | Shopify/toxiproxy, run by the testcontainers toxiproxy module | v2.13, v0.45 | [README](https://github.com/Shopify/toxiproxy) |
 | Coverage | Codecov, uploaded with GitHub OIDC (no token secret) | | [docs.codecov.com](https://docs.codecov.com/docs) |
@@ -99,6 +99,7 @@ Each tool is pinned to an exact version. No `latest`.
 - `buf.yaml` v2 with `lint: STANDARD` and `breaking: FILE`. `make lint-contracts` runs `buf breaking` against `BASE_REF`: the base branch of a pull request, or the previous commit on a push.
 - Remote plugins in `buf.gen.yaml` are pinned. Generated code is committed and checked for drift.
 - Trace with `otelgrpc.NewServerHandler` through `grpc.StatsHandler`; the interceptor API was removed.
+- `otelriver` with `EnableTracePropagation` stores the inserting span's context in the job's metadata; the work span links to it rather than joining its trace, as OpenTelemetry's messaging conventions advise for work done later.
 
 ### Tests
 - Postgres tests use `testcontainers-go/modules/postgres`: one container per test binary, migrated once into a template database. Each test gets its own database with `CREATE DATABASE ... TEMPLATE`, dropped when it ends, so tests can run in parallel. No test database is named `postgres`.
