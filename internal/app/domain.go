@@ -91,9 +91,13 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
+	auditLog, err := audit.NewLog(db, d.clock)
+	if err != nil {
+		return nil, d.closeAfter(err)
+	}
 	d.identity, err = identity.NewService(ctx,
 		identity.Config{PrivacyPolicyVersion: cfg.PrivacyPolicy, SessionTTL: cfg.Auth.SessionTTL},
-		identity.Deps{DB: db, Ledger: d.ledger, Hasher: hasher, PINHasher: pinHasher, AccessTokens: d.accessTokens, Clock: d.clock},
+		identity.Deps{DB: db, Ledger: d.ledger, Hasher: hasher, PINHasher: pinHasher, AccessTokens: d.accessTokens, Audit: auditLog, Clock: d.clock},
 	)
 	if err != nil {
 		return nil, d.closeAfter(err)

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
@@ -26,6 +28,7 @@ type fixture struct {
 	ledger   *ledger.Service
 	tokens   *identity.AccessTokens
 	identity *identity.Service
+	audit    *audit.Log
 }
 
 func newFixture(tb testing.TB) fixture {
@@ -38,12 +41,13 @@ func newFixture(tb testing.TB) fixture {
 	hasher, err := identity.NewPasswordHasher(fastParams, 4)
 	require.NoError(tb, err)
 	tokens := newTokens(tb, tokenConfig(map[string]ed25519.PrivateKey{"k1": signingKey(tb)}, "k1"), clk)
+	auditLog := testkit.AuditLog(tb, db, clk)
 	service, err := identity.NewService(tb.Context(),
 		identity.Config{PrivacyPolicyVersion: policyVersion, SessionTTL: sessionTTL},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(tb), AccessTokens: tokens, Clock: clk},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(tb), AccessTokens: tokens, Audit: auditLog, Clock: clk},
 	)
 	require.NoError(tb, err)
-	return fixture{database: database, db: db, clock: clk, ledger: ledgerService, tokens: tokens, identity: service}
+	return fixture{database: database, db: db, clock: clk, ledger: ledgerService, tokens: tokens, identity: service, audit: auditLog}
 }
 
 func (f fixture) register(tb testing.TB, phone string) identity.Profile {

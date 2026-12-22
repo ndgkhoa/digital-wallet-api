@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -78,7 +80,12 @@ func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) er
 	if err != nil {
 		return err
 	}
-	return s.repo.UpsertPIN(ctx, actor.UserID, pinHash)
+	return s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		if err := s.repo.WithTx(tx).UpsertPIN(ctx, actor.UserID, pinHash); err != nil {
+			return err
+		}
+		return s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: actor.UserID, Action: "pin.set", SubjectID: actor.UserID})
+	})
 }
 
 // VerifyPIN checks and counts under the row lock, so parallel guesses stay capped.
@@ -111,7 +118,13 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 		}
 		until := now.Add(pinLockout)
 		outcome = &PINLockedError{Until: until, RetryAfter: pinLockout}
-		return repo.SavePINAttempts(ctx, userID, 0, until)
+		if err := repo.SavePINAttempts(ctx, userID, 0, until); err != nil {
+			return err
+		}
+		return s.deps.Audit.Write(ctx, tx, audit.Record{
+			ActorID: userID, Action: "pin.locked", SubjectID: userID,
+			Details: map[string]string{"locked_until": until.UTC().Format(time.RFC3339)},
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("verify PIN: %w", err)
