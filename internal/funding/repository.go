@@ -196,6 +196,14 @@ func toWithdrawal(row store.Withdrawal, err error) (Withdrawal, error) {
 	return w, nil
 }
 
+func (r *repository) failed(ctx context.Context) (int64, error) {
+	n, err := r.q.FailedWithdrawals(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("count failed withdrawals: %w", err)
+	}
+	return n, nil
+}
+
 func (r *repository) unsettled(ctx context.Context) ([]Unsettled, error) {
 	rows, err := r.q.UnsettledWithdrawals(ctx)
 	if err != nil {

@@ -18,12 +18,17 @@ import (
 
 // withdrawalsFrom stands in for the payouts read, tested in funding.
 type withdrawalsFrom struct {
-	rows []funding.Unsettled
-	err  error
+	rows   []funding.Unsettled
+	failed int64
+	err    error
 }
 
 func (w withdrawalsFrom) Unsettled(context.Context) ([]funding.Unsettled, error) {
 	return w.rows, w.err
+}
+
+func (w withdrawalsFrom) Failed(context.Context) (int64, error) {
+	return w.failed, w.err
 }
 
 func TestFundingCollector_ReportsSuspenseAndUnsettledWithdrawals(t *testing.T) {
@@ -34,12 +39,15 @@ func TestFundingCollector_ReportsSuspenseAndUnsettledWithdrawals(t *testing.T) {
 	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
 	collector := newFundingCollector(withdrawalsFrom{rows: []funding.Unsettled{
 		{Status: funding.Processing, Count: 2, Oldest: now.Add(-45 * time.Minute)},
-	}}, ledgerService, testkit.NewClock(now))
+	}, failed: 3}, ledgerService, testkit.NewClock(now))
 
 	err = testutil.CollectAndCompare(collector, strings.NewReader(`
 # HELP wallet_funding_suspense_balance_minor Money held in suspense for operators, in minor units.
 # TYPE wallet_funding_suspense_balance_minor gauge
 wallet_funding_suspense_balance_minor{currency="VND"} 0
+# HELP wallet_funding_withdrawals_failed_total Withdrawals the bank refused or failed, with the money back in the wallet.
+# TYPE wallet_funding_withdrawals_failed_total counter
+wallet_funding_withdrawals_failed_total 3
 # HELP wallet_funding_withdrawals_unsettled Withdrawals not yet settled or failed, by status.
 # TYPE wallet_funding_withdrawals_unsettled gauge
 wallet_funding_withdrawals_unsettled{status="pending"} 0
