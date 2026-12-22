@@ -25,10 +25,15 @@ func (s *Service) RegisterMerchant(ctx context.Context, cmd RegisterCommand, cli
 	if err != nil {
 		return Profile{}, err
 	}
-	if err := s.repo.InsertMerchant(ctx, profile.UserID, clientIdentity, s.deps.Clock.Now()); err != nil {
-		return Profile{}, err
+	return profile, s.BindMerchant(ctx, profile.UserID, clientIdentity)
+}
+
+// BindMerchant names the client certificate a merchant user calls with; binding again changes nothing.
+func (s *Service) BindMerchant(ctx context.Context, userID uuid.UUID, clientIdentity string) error {
+	if clientIdentity == "" || len(clientIdentity) > 255 {
+		return fmt.Errorf("%w: client identity must be 1 to 255 characters", ErrInvalidRegistration)
 	}
-	return profile, nil
+	return s.repo.InsertMerchant(ctx, userID, clientIdentity, s.deps.Clock.Now())
 }
 
 // Merchant finds the merchant a verified client certificate names; a closed one is not found.

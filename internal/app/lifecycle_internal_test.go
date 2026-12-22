@@ -5,11 +5,15 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/certs"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -36,6 +40,7 @@ func lifecycleConfig(tb testing.TB) Config {
 	tb.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	tb.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
 	tb.Setenv("WALLET_AUTH_PIN_ACTIVE_KEY_ID", "p1")
+	setGRPCCerts(tb)
 	tb.Setenv("WALLET_HTTP_ADDR", freeAddr(tb))
 	tb.Setenv("WALLET_ADMIN_ADDR", freeAddr(tb))
 	cfg, err := LoadConfig()
@@ -103,4 +108,22 @@ func TestWork_RejectsMissingSettings(t *testing.T) {
 	require.ErrorContains(t, Work(t.Context(), Config{DB: DBConfig{URL: "postgres://x"}, Bank: bank}, Info{}), "WALLET_WORKER_CONCURRENCY")
 	broken := Config{DB: DBConfig{URL: "::not a url::"}, Bank: bank, Worker: WorkerConfig{Concurrency: 1, SoftStopTimeout: time.Second}}
 	require.ErrorContains(t, Work(t.Context(), broken, Info{Stdout: io.Discard}), "parse database URL")
+}
+
+// setGRPCCerts writes a CA and a server certificate for the gRPC server, as `wallet certs` does.
+func setGRPCCerts(tb testing.TB) {
+	tb.Helper()
+	dir := tb.TempDir()
+	files, err := certs.NewAuthority("test CA", clock.System{}.Now(), time.Hour)
+	require.NoError(tb, err)
+	server, err := files.Server([]string{"localhost"}, clock.System{}.Now(), time.Hour)
+	require.NoError(tb, err)
+	pemFiles := map[string][]byte{"ca.pem": files.PEM, "server.pem": server.Cert, "server-key.pem": server.Key}
+	for name, data := range pemFiles {
+		require.NoError(tb, os.WriteFile(filepath.Join(dir, name), data, 0o600))
+	}
+	tb.Setenv("WALLET_GRPC_ADDR", freeAddr(tb))
+	tb.Setenv("WALLET_GRPC_TLS_CERT", filepath.Join(dir, "server.pem"))
+	tb.Setenv("WALLET_GRPC_TLS_KEY", filepath.Join(dir, "server-key.pem"))
+	tb.Setenv("WALLET_GRPC_CLIENT_CA", filepath.Join(dir, "ca.pem"))
 }

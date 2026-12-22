@@ -1,0 +1,18 @@
+info:
+  name: release payment
+  type: grpc
+  seq: 3
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.PaymentService/ReleasePayment
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "idempotency_key": "{{$randomUUID}}",
+          "payment_id": "{{paymentId}}"
+        }

@@ -25,6 +25,12 @@ jobs:
       - uses: grafana/setup-k6-action@v1.3.0
         with:
           k6-version: 2.4.0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
       - name: Start the stack and seed 1,000 customers
         run: make load-up LOAD_CUSTOMERS=1000
       - name: Send 200 transfers a second

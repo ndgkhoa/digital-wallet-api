@@ -16,6 +16,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 | Changing fields the client should not set | OpenAPI with `additionalProperties: false`; commands built field by field | schema test |
 | Double spending by concurrent or repeated requests | row locks in ID order, balance check after the lock, idempotency keys | concurrency and retry-storm tests |
 | Forged or replayed bank callback | HMAC over timestamp and body, 5-minute window, constant-time compare, dedupe by bank reference; the callback is treated as a hint and confirmed with a status query before money moves | callback tests |
+| A service taking payments it should not | the gRPC API requires a client certificate from the payments CA (mTLS, TLS 1.3, as the OWASP gRPC cheat sheet advises); its URI SAN must name an active merchant; a merchant sees and changes only its own payments | `TestPaymentService_AuthenticatesTheCaller` |
 | Insider moving money | adjustments need a second operator (maker-checker); every operator action audited in the same transaction; the app role cannot update or delete journal or audit rows | role test, audit test |
 | SSRF through merchant webhook URLs | HTTPS only, no redirects, private and link-local addresses refused after DNS resolution | webhook URL tests |
 | Secret leaks | secrets only from the environment; redacting types and handler; gitleaks in CI and lefthook | log scan in e2e, gitleaks |
@@ -70,6 +71,7 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 | Password | authentication | argon2id hash | until changed |
 | Transaction PIN | confirming transfers | HMAC pepper, then argon2id | until changed; replaced on closure |
 | Transfer note | message between sender and recipient | plain, max 140 characters | with the transfer |
+| Payment description | what a merchant shows the customer about a hold | plain, at most 140 characters | with the payment |
 | Deposit reference | matching a bank transfer to the wallet it is for | plain, one per wallet | with the wallet |
 | Bank callbacks | what the bank reported, for disputes and reconciliation; a real bank's may name the sender and their account | the signed JSON as received | 10 years, per the Law on Accounting |
 | IP address, user agent | security and audit | plain in audit rows | 1 year |

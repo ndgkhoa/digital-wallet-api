@@ -15,7 +15,7 @@ COMPOSE := docker compose -f deploy/compose.yaml
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup generate generated tidy lint lint-tests lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,7 +77,8 @@ test-short: ## Run tests that need no containers
 	go test -short -race ./...
 
 test-e2e: $(NODE_DEPS) seed ## Run the Bruno collection against the stack started by make up
-	cd bruno && $(BRU) run --env local --bail
+	# The bru CLI cannot call gRPC; the payments/ requests are for the Bruno app, and Go tests cover them.
+	cd bruno && $(BRU) run --env local --bail --exclude-tags=grpc
 
 vuln: ## Check dependencies for known vulnerabilities
 	$(TOOL) govulncheck ./...
@@ -93,7 +94,15 @@ binary: ## Compile bin/wallet
 image: ## Build the container image
 	docker build -f deploy/Dockerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
-up: image ## Start Postgres, migrate and serve
+CERTS := deploy/certs/ca.pem
+
+$(CERTS):
+	go run ./cmd/wallet certs --out deploy/certs
+
+certs: ## Write local gRPC certificates to deploy/certs, once
+	@$(MAKE) --no-print-directory $(CERTS)
+
+up: image $(CERTS) ## Start Postgres, migrate and serve
 	$(COMPOSE) up -d --wait
 
 seed: ## Create sample users in the stack started by make up
@@ -103,7 +112,7 @@ LOAD := $(COMPOSE) -f deploy/compose.load.yaml
 LOAD_CUSTOMERS ?= 1000
 LOAD_DURATION ?= 10m
 
-load-up: image ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
+load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
 	$(LOAD) up -d --wait
 	$(LOAD) run --rm --no-deps wallet seed --customers $(LOAD_CUSTOMERS)
 

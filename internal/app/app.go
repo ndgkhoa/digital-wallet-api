@@ -45,7 +45,7 @@ func Migrate(ctx context.Context, cfg Config, info Info) error {
 }
 
 func Serve(ctx context.Context, cfg Config, info Info) (err error) {
-	if err := cfg.requireServeSettings(); err != nil {
+	if err := errors.Join(cfg.requireServeSettings(), cfg.requireGRPC()); err != nil {
 		return err
 	}
 	logger, level := newLogger(cfg, info)
@@ -123,10 +123,19 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 		MaxHeaderBytes:    cfg.HTTP.MaxHeaderBytes,
 		ShutdownTimeout:   cfg.HTTP.ShutdownTimeout,
 	}
-	return serveAll(ctx, logger, serverConfig, map[string]server{
-		"public": {addr: cfg.HTTP.Addr, handler: router},
-		"admin":  {addr: cfg.Admin.Addr, handler: admin},
+	grpcServer, err := newGRPCServer(cfg, db, deps, logger)
+	if err != nil {
+		return err
+	}
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		return serveAll(groupCtx, logger, serverConfig, map[string]server{
+			"public": {addr: cfg.HTTP.Addr, handler: router},
+			"admin":  {addr: cfg.Admin.Addr, handler: admin},
+		})
 	})
+	group.Go(func() error { return serveGRPC(groupCtx, logger, cfg.GRPC.Addr, grpcServer, cfg.HTTP.ShutdownTimeout) })
+	return group.Wait()
 }
 
 func newLogger(cfg Config, info Info) (*slog.Logger, *slog.LevelVar) {
