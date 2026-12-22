@@ -1,18 +1,16 @@
 package funding
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/sealing"
 )
 
-const accountKeySize = 32
+const accountKeySize = sealing.KeySize
 
 var (
 	ErrBankAccountInvalid = errors.New("bank account number must be 6 to 19 digits")
@@ -29,41 +27,25 @@ type sealedAccount struct {
 
 // AccountCipher encrypts account numbers with AES-256-GCM under named keys.
 type AccountCipher struct {
-	keys     map[string]cipher.AEAD
-	activeID string
-	lookup   []byte
+	keys   *sealing.Keyring
+	lookup []byte
 }
 
 // ParseAccountKey decodes a base64 key of 32 bytes.
 func ParseAccountKey(encoded string) ([]byte, error) {
-	key, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(key) != accountKeySize {
-		return nil, fmt.Errorf("must be %d bytes in base64", accountKeySize)
-	}
-	return key, nil
+	return sealing.ParseKey(encoded)
 }
 
 // NewAccountCipher keeps old keys for old rows; the lookup key never rotates.
 func NewAccountCipher(keys map[string][]byte, activeID string, lookupKey []byte) (*AccountCipher, error) {
-	if _, ok := keys[activeID]; !ok || len(lookupKey) != accountKeySize {
+	if len(lookupKey) != accountKeySize {
 		return nil, errors.New("account cipher needs the active key among its keys and a 32-byte lookup key")
 	}
-	aeads := make(map[string]cipher.AEAD, len(keys))
-	for id, key := range keys {
-		if len(key) != accountKeySize {
-			return nil, fmt.Errorf("account key %q must be %d bytes", id, accountKeySize)
-		}
-		block, err := aes.NewCipher(key)
-		if err != nil {
-			return nil, err
-		}
-		aead, err := cipher.NewGCM(block)
-		if err != nil {
-			return nil, err
-		}
-		aeads[id] = aead
+	keyring, err := sealing.NewKeyring(keys, activeID)
+	if err != nil {
+		return nil, fmt.Errorf("account cipher: %w", err)
 	}
-	return &AccountCipher{keys: aeads, activeID: activeID, lookup: lookupKey}, nil
+	return &AccountCipher{keys: keyring, lookup: lookupKey}, nil
 }
 
 // seal binds the ciphertext to owner, so a copy in another row fails to open.
@@ -71,29 +53,20 @@ func (c *AccountCipher) seal(number, owner string) (sealedAccount, error) {
 	if !accountNumberPattern.MatchString(number) {
 		return sealedAccount{}, ErrBankAccountInvalid
 	}
-	aead := c.keys[c.activeID]
-	nonce := make([]byte, aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
+	sealed, err := c.keys.Seal([]byte(number), owner)
+	if err != nil {
 		return sealedAccount{}, err
 	}
 	return sealedAccount{
-		keyID:      c.activeID,
-		ciphertext: aead.Seal(nonce, nonce, []byte(number), []byte(owner)),
+		keyID:      sealed.KeyID,
+		ciphertext: sealed.Ciphertext,
 		last4:      number[len(number)-4:],
 		lookup:     c.lookupOf(number),
 	}, nil
 }
 
 func (c *AccountCipher) open(s sealedAccount, owner string) (string, error) {
-	aead, ok := c.keys[s.keyID]
-	if !ok {
-		return "", fmt.Errorf("bank account sealed with unknown key %q", s.keyID)
-	}
-	if len(s.ciphertext) < aead.NonceSize() {
-		return "", errors.New("bank account ciphertext is too short")
-	}
-	nonce, body := s.ciphertext[:aead.NonceSize()], s.ciphertext[aead.NonceSize():]
-	plain, err := aead.Open(nil, nonce, body, []byte(owner))
+	plain, err := c.keys.Open(sealing.Sealed{KeyID: s.keyID, Ciphertext: s.ciphertext}, owner)
 	if err != nil {
 		return "", fmt.Errorf("open bank account: %w", err)
 	}
