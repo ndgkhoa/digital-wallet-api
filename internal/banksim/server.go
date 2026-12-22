@@ -86,7 +86,7 @@ func (s *Server) createPayout(w http.ResponseWriter, r *http.Request) {
 	t, created := s.bank.Payout(key, req.Reference, req.AccountNumber, req.Amount, req.Currency)
 	if created {
 		s.later(s.cfg.SettleAfter+faults.LateCallback, func(ctx context.Context) {
-			settled, err := s.bank.Settle(t.ID, faults.Reject, faults.WrongAmount)
+			settled, err := s.bank.Settle(t.ID, faults)
 			if err == nil {
 				s.callback(ctx, "payout."+settled.Status, settled, faults.DuplicateCallback)
 			}
@@ -124,7 +124,7 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "reference and a positive amount are required", http.StatusBadRequest)
 		return
 	}
-	t := s.bank.Deposit(req.Reference, req.Amount, req.Currency, faults.WrongAmount)
+	t := s.bank.Deposit(req.Reference, req.Amount, req.Currency, faults)
 	s.later(faults.LateCallback, func(ctx context.Context) { s.callback(ctx, "deposit.received", t, faults.DuplicateCallback) })
 	writeJSON(w, http.StatusCreated, t)
 }

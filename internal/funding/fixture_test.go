@@ -290,7 +290,7 @@ func (f fixture) settle(tb testing.TB, w funding.Withdrawal, reject bool) {
 	tb.Helper()
 	t, err := f.bank.ByReference(w.Reference())
 	require.NoError(tb, err)
-	_, err = f.bank.Settle(t.ID, reject, false)
+	_, err = f.bank.Settle(t.ID, banksim.Faults{Reject: reject})
 	require.NoError(tb, err)
 }
 

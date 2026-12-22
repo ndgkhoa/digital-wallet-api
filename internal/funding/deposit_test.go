@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
+	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 )
@@ -29,7 +30,7 @@ func TestDepositsConfirm_CreditsTheWalletOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
-	received := f.bank.Deposit(f.reference(t, wallet), 500_000, "VND", false)
+	received := f.bank.Deposit(f.reference(t, wallet), 500_000, "VND", banksim.Faults{})
 
 	first, err := f.deposits.Confirm(t.Context(), received.ID)
 	require.NoError(t, err)
@@ -52,7 +53,7 @@ func TestDepositsConfirm_CreditsTheBankAmountNotTheCallback(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
-	received := f.bank.Deposit(f.reference(t, wallet), 500_000, "VND", true)
+	received := f.bank.Deposit(f.reference(t, wallet), 500_000, "VND", banksim.Faults{WrongAmount: true})
 
 	deposit, err := f.deposits.Confirm(t.Context(), received.ID)
 
@@ -82,7 +83,7 @@ func TestDepositsConfirm_HoldsUnmatchedMoneyInSuspense(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
-			received := f.bank.Deposit(tt.reference(t, f), 300_000, "VND", false)
+			received := f.bank.Deposit(tt.reference(t, f), 300_000, "VND", banksim.Faults{})
 
 			deposit, err := f.deposits.Confirm(t.Context(), received.ID)
 
@@ -102,10 +103,10 @@ func TestDepositsConfirm_RefusesWhatTheBankDoesNotConfirm(t *testing.T) {
 	}{
 		{name: "unknown to the bank", id: func(fixture) string { return "DP-FORGED" }},
 		{name: "no amount", id: func(f fixture) string {
-			return f.bank.Deposit("DEP-AAAAAAAAAA", 0, "VND", false).ID
+			return f.bank.Deposit("DEP-AAAAAAAAAA", 0, "VND", banksim.Faults{}).ID
 		}},
 		{name: "a currency the ledger does not hold", id: func(f fixture) string {
-			return f.bank.Deposit("DEP-AAAAAAAAAA", 100, "USD", false).ID
+			return f.bank.Deposit("DEP-AAAAAAAAAA", 100, "USD", banksim.Faults{}).ID
 		}},
 		{name: "a payout, not a deposit", id: func(f fixture) string {
 			payout, _ := f.bank.Payout("key-1", "WDR-1", "0123456789", 100_000, "VND")
@@ -142,7 +143,7 @@ func TestDepositsConfirm_ConcurrentConfirmationsCreditOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
-	received := f.bank.Deposit(f.reference(t, wallet), 200_000, "VND", false)
+	received := f.bank.Deposit(f.reference(t, wallet), 200_000, "VND", banksim.Faults{})
 	const workers = 8
 
 	var wg sync.WaitGroup
@@ -177,7 +178,7 @@ func TestDepositsConfirm_FailedWriteLeavesNoPostingAndCanBeRetried(t *testing.T)
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
-	received := f.bank.Deposit(f.reference(t, wallet), 100_000, "VND", false)
+	received := f.bank.Deposit(f.reference(t, wallet), 100_000, "VND", banksim.Faults{})
 	f.failInserts(t, "deposits")
 
 	_, failed := f.deposits.Confirm(t.Context(), received.ID)

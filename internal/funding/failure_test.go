@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -28,7 +29,7 @@ func TestDeposits_ReportsUnreadableTables(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
-	received := f.bank.Deposit(f.reference(t, wallet), 100_000, "VND", false)
+	received := f.bank.Deposit(f.reference(t, wallet), 100_000, "VND", banksim.Faults{})
 
 	f.asOwner(t, "REVOKE SELECT ON deposits FROM wallet_app")
 	_, depositErr := f.deposits.Confirm(t.Context(), received.ID)

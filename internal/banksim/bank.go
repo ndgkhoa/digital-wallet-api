@@ -68,13 +68,13 @@ func (b *Bank) Payout(key, reference, accountNumber string, amount int64, curren
 	return *t, true
 }
 
-// Deposit records money that arrived for a payment reference; wrongAmount books 1 đồng more.
-func (b *Bank) Deposit(reference string, amount int64, currency string, wrongAmount bool) Transaction {
+// Deposit records money that arrived for a payment reference, with the faults asked for.
+func (b *Bank) Deposit(reference string, amount int64, currency string, faults Faults) Transaction {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.clock.Now()
 	t := &Transaction{
-		ID: "DP" + compact(ids.New()), Type: "deposit", Reference: reference, Amount: amount + oneIf(wrongAmount), Currency: currency,
+		ID: "DP" + compact(ids.New()), Type: "deposit", Reference: reference, Amount: amount + oneIf(faults.WrongAmount), Currency: currency,
 		Status: StatusReceived, CreatedAt: now, SettledOn: now.In(b.location).Format(time.DateOnly),
 	}
 	b.byID[t.ID] = t
@@ -82,7 +82,7 @@ func (b *Bank) Deposit(reference string, amount int64, currency string, wrongAmo
 }
 
 // Settle ends a processing payout; a payout that already ended keeps its result.
-func (b *Bank) Settle(id string, reject, wrongAmount bool) (Transaction, error) {
+func (b *Bank) Settle(id string, faults Faults) (Transaction, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	t, ok := b.byID[id]
@@ -91,8 +91,8 @@ func (b *Bank) Settle(id string, reject, wrongAmount bool) (Transaction, error) 
 	}
 	if t.Status == StatusProcessing {
 		t.Status, t.SettledOn = StatusSucceeded, b.clock.Now().In(b.location).Format(time.DateOnly)
-		t.Amount += oneIf(wrongAmount)
-		if reject {
+		t.Amount += oneIf(faults.WrongAmount)
+		if faults.Reject {
 			t.Status, t.FailureReason, t.SettledOn = StatusFailed, "account_closed", ""
 		}
 	}
