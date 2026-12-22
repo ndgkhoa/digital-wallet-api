@@ -84,7 +84,7 @@ func authenticate(merchants MerchantFinder) grpc.UnaryServerInterceptor {
 	}
 }
 
-// clientIdentity prefers the URI SAN, as SPIFFE names workloads, then the common name.
+// clientIdentity is the certificate's URI SAN, as SPIFFE names workloads; a name alone is not enough.
 func clientIdentity(ctx context.Context) (string, bool) {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
@@ -95,10 +95,10 @@ func clientIdentity(ctx context.Context) (string, bool) {
 		return "", false
 	}
 	leaf := tlsInfo.State.VerifiedChains[0][0]
-	if len(leaf.URIs) > 0 {
-		return leaf.URIs[0].String(), true
+	if len(leaf.URIs) == 0 {
+		return "", false
 	}
-	return leaf.Subject.CommonName, leaf.Subject.CommonName != ""
+	return leaf.URIs[0].String(), true
 }
 
 func merchantFrom(ctx context.Context) (identity.Merchant, error) {

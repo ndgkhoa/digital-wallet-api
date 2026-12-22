@@ -51,6 +51,7 @@ type fixture struct {
 	db       *postgres.DB
 	ledger   *ledger.Service
 	identity *identity.Service
+	holds    *hold.Service
 	ca       *certs.Authority
 	addr     string
 	logs     *testkit.SyncBuffer
@@ -77,6 +78,13 @@ func newFixture(tb testing.TB) fixture {
 		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
 	require.NoError(tb, err)
 
+	ca, addr, logs := startServer(tb, holds, wallets)
+	return fixture{ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, ca: ca, addr: addr, logs: logs}
+}
+
+// startServer serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
+func startServer(tb testing.TB, holds *hold.Service, merchants grpcapi.MerchantFinder) (*certs.Authority, string, *testkit.SyncBuffer) {
+	tb.Helper()
 	// TLS checks validity against the real clock, so certificates use it too.
 	now := clock.System{}.Now()
 	ca, err := certs.NewAuthority("test CA", now, time.Hour)
@@ -92,14 +100,15 @@ func newFixture(tb testing.TB) fixture {
 	serverTLS, err := grpcapi.ServerTLS(write("server.pem", server.Cert), write("server-key.pem", server.Key), write("ca.pem", ca.PEM))
 	require.NoError(tb, err)
 	logs := &testkit.SyncBuffer{}
+	logger := telemetry.NewLogger(logs, telemetry.LoggerConfig{Level: slog.LevelDebug, Service: "test", Version: "test", Env: "test"})
 	srv, err := grpcapi.NewServer(grpcapi.Config{TLS: serverTLS, RequestTimeout: 5 * time.Second},
-		grpcapi.Deps{Logger: telemetry.NewLogger(logs, telemetry.LoggerConfig{Level: slog.LevelDebug, Service: "test", Version: "test", Env: "test"}), Holds: holds, Merchants: wallets})
+		grpcapi.Deps{Logger: logger, Holds: holds, Merchants: merchants})
 	require.NoError(tb, err)
 	listener, err := new(net.ListenConfig).Listen(tb.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(tb, err)
 	go func() { _ = srv.Serve(listener) }()
 	tb.Cleanup(srv.Stop)
-	return fixture{ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, ca: ca, addr: listener.Addr().String(), logs: logs}
+	return ca, listener.Addr().String(), logs
 }
 
 func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, clk *testkit.Clock) *identity.Service {
