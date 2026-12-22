@@ -26,7 +26,7 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand(), newCertsCommand(), newSeedCommand(), newWorkerCommand(), newReconcileCommand())
+	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand(), newCertsCommand(), newSeedCommand(), newWorkerCommand(), newReconcileCommand(), newVerifyCommand())
 	return root
 }
 
@@ -41,6 +41,21 @@ func newWorkerCommand() *cobra.Command {
 				return err
 			}
 			return app.Work(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
+		},
+	}
+}
+
+func newVerifyCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "verify",
+		Short: "Recompute every balance from its postings; exit 1 if any disagrees",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := app.LoadConfig()
+			if err != nil {
+				return err
+			}
+			return app.Verify(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
 		},
 	}
 }
