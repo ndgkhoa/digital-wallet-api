@@ -52,4 +52,7 @@ const (
 	Opened       = "opened"
 	Changed      = "changed"
 	Cleared      = "cleared"
+
+	MismatchedAccounts = "mismatched_accounts"
+	UnbalancedEntries  = "unbalanced_entries"
 )

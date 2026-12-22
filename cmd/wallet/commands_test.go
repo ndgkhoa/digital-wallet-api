@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 func TestHealthcheckCommand(t *testing.T) {
@@ -115,4 +116,24 @@ func TestReconcileCommand_Refuses(t *testing.T) {
 			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+func TestVerifyCommand_PassesOnANewDatabase(t *testing.T) {
+	t.Setenv("WALLET_DB_URL", testkit.Postgres(t).AppURL)
+	command := newVerifyCommand()
+	command.SetArgs(nil)
+	command.SetContext(t.Context())
+
+	require.NoError(t, command.Execute())
+}
+
+func TestVerifyCommand_NeedsTheDatabase(t *testing.T) {
+	command := newVerifyCommand()
+	command.SetArgs(nil)
+	command.SetContext(t.Context())
+	t.Setenv("WALLET_DB_URL", "")
+
+	err := command.Execute()
+
+	require.ErrorContains(t, err, "WALLET_DB_URL is required")
 }
