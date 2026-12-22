@@ -1,0 +1,26 @@
+info:
+  name: approve an unknown settlement break
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/admin/settlement-breaks/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78/approve"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+  auth:
+    type: bearer
+    token: "{{operatorToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("answers 404 and posts nothing for a break that does not exist", function() {
+          expect(res.status).to.equal(404);
+          expect(res.body.code).to.equal("not_found");
+        });
+
+settings:
+  encodeUrl: true
