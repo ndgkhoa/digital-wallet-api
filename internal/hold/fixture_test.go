@@ -63,7 +63,7 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	identityService, err := identity.NewService(tb.Context(),
 		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Clock: clk},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
 	wallets, err := identity.NewWallets(db)

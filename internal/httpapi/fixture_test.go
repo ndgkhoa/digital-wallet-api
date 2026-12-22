@@ -83,7 +83,7 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	require.NoError(tb, err)
 	service, err := identity.NewService(tb.Context(),
 		identity.Config{PrivacyPolicyVersion: testPolicy, SessionTTL: 24 * time.Hour},
-		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(tb), AccessTokens: tokens, Clock: clk},
+		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: testPINHasher(tb), AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
 	transfers := newTransfersForTest(tb, db, ledgerService, service, clk)

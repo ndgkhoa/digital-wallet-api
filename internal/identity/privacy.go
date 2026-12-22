@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -104,5 +106,8 @@ func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error
 	if err := repo.CloseUser(ctx, actor.UserID, walletID); err != nil {
 		return err
 	}
-	return repo.RevokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now())
+	if err := repo.RevokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now()); err != nil {
+		return err
+	}
+	return s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: actor.UserID, Action: "user.closed", SubjectID: actor.UserID})
 }

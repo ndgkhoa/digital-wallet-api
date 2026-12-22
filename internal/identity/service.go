@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -28,6 +30,7 @@ type Deps struct {
 	Hasher       *PasswordHasher
 	PINHasher    *PINHasher
 	AccessTokens *AccessTokens
+	Audit        *audit.Log
 	Clock        clock.Clock
 }
 
@@ -40,8 +43,8 @@ type Service struct {
 }
 
 func NewService(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Ledger == nil || deps.Hasher == nil || deps.PINHasher == nil || deps.AccessTokens == nil || deps.Clock == nil {
-		return nil, errors.New("identity service needs a database, the ledger, password and PIN hashers, access tokens and a clock")
+	if deps.DB == nil || deps.Ledger == nil || deps.Hasher == nil || deps.PINHasher == nil || deps.AccessTokens == nil || deps.Audit == nil || deps.Clock == nil {
+		return nil, errors.New("identity service needs a database, the ledger, password and PIN hashers, access tokens, the audit log and a clock")
 	}
 	if cfg.PrivacyPolicyVersion == "" || cfg.SessionTTL <= 0 {
 		return nil, errors.New("identity service needs a privacy policy version and a session TTL")
@@ -116,7 +119,8 @@ func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) 
 		return Session{}, err
 	}
 	if !ok {
-		return Session{}, ErrInvalidCredentials
+		refused := audit.Record{ActorID: creds.userID, Action: "user.login_refused", SubjectID: creds.userID}
+		return Session{}, errors.Join(ErrInvalidCredentials, s.deps.Audit.WriteAlone(ctx, s.deps.DB, refused))
 	}
 	actor := Actor{UserID: creds.userID, SessionID: ids.New(), Role: creds.role}
 	expiresAt := s.deps.Clock.Now().Add(s.cfg.SessionTTL)
@@ -126,7 +130,13 @@ func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) 
 		if err := repo.InsertSession(ctx, actor.SessionID, actor.UserID, expiresAt); err != nil {
 			return err
 		}
-		return repo.InsertRefreshToken(ctx, actor.SessionID, digest)
+		if err := repo.InsertRefreshToken(ctx, actor.SessionID, digest); err != nil {
+			return err
+		}
+		return s.deps.Audit.Write(ctx, tx, audit.Record{
+			ActorID: actor.UserID, Action: "user.logged_in", SubjectID: actor.UserID,
+			Details: map[string]string{"session_id": actor.SessionID.String()},
+		})
 	})
 	if err != nil {
 		return Session{}, fmt.Errorf("start session: %w", err)
@@ -153,7 +163,13 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 			return ErrInvalidRefreshToken
 		}
 		if reused = state.used; reused {
-			return repo.RevokeSession(ctx, state.sessionID, revokedOnTokenReuse, now)
+			if err := repo.RevokeSession(ctx, state.sessionID, revokedOnTokenReuse, now); err != nil {
+				return err
+			}
+			return s.deps.Audit.Write(ctx, tx, audit.Record{
+				ActorID: state.userID, Action: "session.revoked", SubjectID: state.userID,
+				Details: map[string]string{"session_id": state.sessionID.String(), "reason": revokedOnTokenReuse},
+			})
 		}
 		if err := repo.MarkRefreshTokenUsed(ctx, state.id, now); err != nil {
 			return err
@@ -172,7 +188,16 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 }
 
 func (s *Service) Logout(ctx context.Context, actor Actor) error {
-	if err := s.repo.RevokeSession(ctx, actor.SessionID, revokedOnLogout, s.deps.Clock.Now()); err != nil {
+	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		if err := s.repo.WithTx(tx).RevokeSession(ctx, actor.SessionID, revokedOnLogout, s.deps.Clock.Now()); err != nil {
+			return err
+		}
+		return s.deps.Audit.Write(ctx, tx, audit.Record{
+			ActorID: actor.UserID, Action: "user.logged_out", SubjectID: actor.UserID,
+			Details: map[string]string{"session_id": actor.SessionID.String()},
+		})
+	})
+	if err != nil {
 		return fmt.Errorf("log out: %w", err)
 	}
 	return nil
