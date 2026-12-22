@@ -12,6 +12,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
+	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
@@ -35,6 +36,7 @@ type domain struct {
 	transfers    *transfer.Service
 	deposits     *funding.Deposits
 	withdrawals  *funding.Withdrawals
+	holds        *hold.Service
 	inbox        *funding.Inbox
 	jobs         *river.Client[pgx.Tx]
 }
@@ -92,34 +94,23 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
-	bankSide, err := newBankSide(cfg, db, d.ledger, registry, logger, d.clock)
+	services, err := newJobServices(cfg, db, d.ledger, registry, logger, d.clock)
 	if err != nil {
 		return nil, d.closeAfter(err)
 	}
-	d.deposits = bankSide.deposits
-	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}, bankSide.workers()); err != nil {
+	d.deposits, d.holds = services.deposits, services.holds
+	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}, services.workers()); err != nil {
 		return nil, d.closeAfter(err)
 	}
-	if err := d.newMoneyServices(cfg, db, bankSide.accounts); err != nil {
+	if err := d.newMoneyServices(cfg, db, services); err != nil {
 		return nil, d.closeAfter(err)
 	}
 	return d, nil
 }
 
 // newMoneyServices builds the services sharing keys, limits and events.
-func (d *domain) newMoneyServices(cfg Config, db *postgres.DB, accounts *funding.AccountCipher) error {
-	keys, err := idempotency.NewKeys(db, d.clock, cfg.Money.IdempotencyLease)
-	if err != nil {
-		return err
-	}
-	calendar, err := clock.NewCalendar(cfg.BusinessTimezone)
-	if err != nil {
-		return err
-	}
-	checker, err := limits.NewChecker(cfg.Money.walletLimits(), calendar)
-	if err != nil {
-		return err
-	}
+func (d *domain) newMoneyServices(cfg Config, db *postgres.DB, services jobServices) error {
+	keys, checker, accounts := services.keys, services.limits, services.accounts
 	fees, err := cfg.Money.fees()
 	if err != nil {
 		return err
@@ -151,41 +142,54 @@ func (d *domain) closeAfter(err error) error {
 	return err
 }
 
-// bankSide is built by serve, which inserts its jobs, and by the worker.
-type bankSide struct {
+// jobServices are built by serve, which inserts their jobs, and by the worker, which runs them.
+type jobServices struct {
 	deposits *funding.Deposits
 	payouts  *funding.Payouts
+	holds    *hold.Service
 	accounts *funding.AccountCipher
+	keys     *idempotency.Keys
+	limits   *limits.Checker
 }
 
-func newBankSide(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (bankSide, error) {
+func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (jobServices, error) {
 	client, err := bank.NewClient(bank.Defaults(cfg.Bank.URL), registry, logger)
 	if err != nil {
-		return bankSide{}, err
+		return jobServices{}, err
 	}
 	keys, lookup, err := cfg.Bank.accountKeys()
 	if err != nil {
-		return bankSide{}, err
+		return jobServices{}, err
 	}
-	accounts, err := funding.NewAccountCipher(keys, cfg.Bank.AccountActiveKeyID, lookup)
-	if err != nil {
-		return bankSide{}, err
+	s := jobServices{}
+	if s.accounts, err = funding.NewAccountCipher(keys, cfg.Bank.AccountActiveKeyID, lookup); err != nil {
+		return jobServices{}, err
 	}
 	wallets, err := identity.NewWallets(db)
 	if err != nil {
-		return bankSide{}, err
+		return jobServices{}, err
 	}
-	deposits, err := funding.NewDeposits(funding.DepositsDeps{DB: db, Ledger: ledgerService, Wallets: wallets, Bank: client, Clock: clk})
+	if s.deposits, err = funding.NewDeposits(funding.DepositsDeps{DB: db, Ledger: ledgerService, Wallets: wallets, Bank: client, Clock: clk}); err != nil {
+		return jobServices{}, err
+	}
+	if s.payouts, err = funding.NewPayouts(funding.PayoutsDeps{DB: db, Ledger: ledgerService, Bank: client, Accounts: s.accounts, Clock: clk}); err != nil {
+		return jobServices{}, err
+	}
+	if s.keys, err = idempotency.NewKeys(db, clk, cfg.Money.IdempotencyLease); err != nil {
+		return jobServices{}, err
+	}
+	calendar, err := clock.NewCalendar(cfg.BusinessTimezone)
 	if err != nil {
-		return bankSide{}, err
+		return jobServices{}, err
 	}
-	payouts, err := funding.NewPayouts(funding.PayoutsDeps{DB: db, Ledger: ledgerService, Bank: client, Accounts: accounts, Clock: clk})
-	if err != nil {
-		return bankSide{}, err
+	if s.limits, err = limits.NewChecker(cfg.Money.walletLimits(), calendar); err != nil {
+		return jobServices{}, err
 	}
-	return bankSide{deposits: deposits, payouts: payouts, accounts: accounts}, nil
+	s.holds, err = hold.NewService(hold.Config{MaxAmount: cfg.Money.MaxAmount, Limits: s.limits},
+		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: s.keys, Clock: clk})
+	return s, err
 }
 
-func (b bankSide) workers() jobs.Workers {
-	return jobs.Workers{Deposits: b.deposits, Payouts: b.payouts}
+func (s jobServices) workers() jobs.Workers {
+	return jobs.Workers{Deposits: s.deposits, Payouts: s.payouts, Holds: s.holds}
 }

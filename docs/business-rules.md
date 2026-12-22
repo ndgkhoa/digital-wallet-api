@@ -39,5 +39,11 @@ Rules about time and money that every domain applies the same way. Values marked
 - `succeeded` moves the money from `withdrawals_in_flight` to `bank_settlement`; `failed` returns it to the wallet with the bank's reason, or `bank_rejected` when the bank refused the request itself.
 - A withdrawal that failed stops counting against the limits.
 
+## Holds and refunds
+- A merchant holds an amount in a customer's wallet with `AuthorizePayment`: it leaves the wallet for a `holds` account (sixteen, picked by the wallet) at once, after the same checks as a transfer, and counts against the customer's limits until released.
+- `CapturePayment` moves part or all of what is still held to the merchant's wallet, and may be called again until nothing is held. `ReleasePayment`, or the expiry job after `expires_at` (seven days by default and at most), returns the rest to the customer.
+- `RefundPayment` moves captured money from the merchant back to the customer, in parts if needed, never more than was captured in total.
+- Statuses: `authorized` while anything is held, then `captured` (all of it captured), `released` or `expired` (the rest returned). The database refuses any other move.
+
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.
