@@ -2,8 +2,10 @@ package httpapi_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
@@ -28,6 +30,14 @@ func TestTransfers_SendReplayListGetAndStatement(t *testing.T) {
 	require.Equal(t, http.StatusCreated, replayed.Code)
 	require.Equal(t, "true", replayed.Header().Get("Idempotent-Replayed"))
 	require.Equal(t, body, decode[map[string]any](t, replayed))
+	require.NoError(t, testutil.GatherAndCompare(a.registry, strings.NewReader(`
+# HELP wallet_transfer_amount_minor_total Value of the transfers completed, in minor units, by currency.
+# TYPE wallet_transfer_amount_minor_total counter
+wallet_transfer_amount_minor_total{currency="VND"} 333333
+# HELP wallet_transfers_total Transfers completed, by currency.
+# TYPE wallet_transfers_total counter
+wallet_transfers_total{currency="VND"} 1
+`), "wallet_transfers_total", "wallet_transfer_amount_minor_total"), "the replay counts nothing")
 
 	got := a.do(t, call{method: http.MethodGet, path: "/v1/transfers/" + body["id"].(string), token: bob.token})
 	require.Equal(t, http.StatusOK, got.Code, got.Body.String())

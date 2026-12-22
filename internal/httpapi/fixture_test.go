@@ -49,6 +49,7 @@ const (
 )
 
 type api struct {
+	registry  *prometheus.Registry
 	router    *gin.Engine
 	tokens    *identity.AccessTokens
 	ledger    *ledger.Service
@@ -95,14 +96,15 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	router, err := httpapi.NewRouter(
 		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10, BankCallbackSecret: []byte(testBankSecret)},
 		httpapi.RouterDeps{
-			Logger: logger, Metrics: httpserver.NewMetrics(registry),
+			Logger: logger, Metrics: httpserver.NewMetrics(registry), Registry: registry,
 			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
 			Deposits: deposits, Withdrawals: withdrawals, Payments: payments, Reconcile: reconciliation, Inbox: inbox, Clock: clk,
 		},
 	)
 	require.NoError(tb, err)
 	return api{
-		router: router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk,
+		registry: registry,
+		router:   router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk,
 		identity: service, holds: holds, reconcile: reconciliation, ownerURL: database.OwnerURL,
 	}
 }

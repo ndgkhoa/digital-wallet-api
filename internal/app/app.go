@@ -91,6 +91,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 		httpapi.RouterDeps{
 			Logger:       logger,
 			Metrics:      httpserver.NewMetrics(registry),
+			Registry:     registry,
 			Identity:     deps.identity,
 			Ledger:       deps.ledger,
 			Transfers:    deps.transfers,
