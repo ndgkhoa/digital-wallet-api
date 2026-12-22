@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"runtime"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	goredis "github.com/redis/go-redis/v9"
@@ -41,6 +43,7 @@ type domain struct {
 	holds        *hold.Service
 	payments     *hold.Approvals
 	reconcile    *reconcile.Service
+	webhooks     *webhook.Service
 	inbox        *funding.Inbox
 	jobs         *river.Client[pgx.Tx]
 }
@@ -113,6 +116,8 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}, services.workers()); err != nil {
 		return nil, d.closeAfter(err)
 	}
+	services.webhookJobs.Attach(d.jobs)
+	d.webhooks = services.webhooks
 	if err := d.newMoneyServices(cfg, db, services); err != nil {
 		return nil, d.closeAfter(err)
 	}
@@ -162,6 +167,9 @@ type jobServices struct {
 	keys      *idempotency.Keys
 	limits    *limits.Checker
 	reconcile *reconcile.Service
+	webhooks  *webhook.Service
+	// webhookJobs reaches River once its client exists, which needs the webhook worker first.
+	webhookJobs *jobs.LateEvents
 }
 
 func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (jobServices, error) {
@@ -197,8 +205,20 @@ func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, 
 	if s.limits, err = limits.NewChecker(cfg.Money.walletLimits(), calendar); err != nil {
 		return jobServices{}, err
 	}
+	secrets, err := cfg.Webhook.keyring(cfg.Env)
+	if err != nil {
+		return jobServices{}, err
+	}
+	s.webhookJobs = &jobs.LateEvents{}
+	s.webhooks, err = webhook.NewService(webhook.Config{AllowHTTP: cfg.Webhook.AllowPrivateNetworks}, webhook.Deps{
+		DB: db, Secrets: secrets, Jobs: s.webhookJobs, Clock: clk,
+		Sender: webhook.NewSender(webhook.SenderConfig{AllowPrivateNetworks: cfg.Webhook.AllowPrivateNetworks}),
+	})
+	if err != nil {
+		return jobServices{}, err
+	}
 	s.holds, err = hold.NewService(hold.Config{MaxAmount: cfg.Money.MaxAmount, Limits: s.limits},
-		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: s.keys, Clock: clk})
+		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: s.keys, Events: s.webhooks, Clock: clk})
 	if err != nil {
 		return jobServices{}, err
 	}
@@ -213,5 +233,5 @@ func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, 
 }
 
 func (s jobServices) workers() jobs.Workers {
-	return jobs.Workers{Deposits: s.deposits, Payouts: s.payouts, Holds: s.holds}
+	return jobs.Workers{Deposits: s.deposits, Payouts: s.payouts, Holds: s.holds, Webhooks: s.webhooks}
 }

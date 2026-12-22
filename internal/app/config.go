@@ -10,6 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/sealing"
+
 	"github.com/caarlos0/env/v11"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
@@ -28,15 +30,24 @@ type Config struct {
 	OTLPEndpoint     string     `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
 	PrivacyPolicy    string     `env:"WALLET_PRIVACY_POLICY_VERSION" envDefault:"2026-01"`
 
-	HTTP   HTTPConfig   `envPrefix:"WALLET_HTTP_"`
-	Admin  AdminConfig  `envPrefix:"WALLET_ADMIN_"`
-	DB     DBConfig     `envPrefix:"WALLET_DB_"`
-	Redis  RedisConfig  `envPrefix:"WALLET_REDIS_"`
-	Auth   AuthConfig   `envPrefix:"WALLET_AUTH_"`
-	Money  MoneyConfig  `envPrefix:"WALLET_"`
-	Worker WorkerConfig `envPrefix:"WALLET_WORKER_"`
-	Bank   BankConfig   `envPrefix:"WALLET_BANK_"`
-	GRPC   GRPCConfig   `envPrefix:"WALLET_GRPC_"`
+	HTTP    HTTPConfig    `envPrefix:"WALLET_HTTP_"`
+	Admin   AdminConfig   `envPrefix:"WALLET_ADMIN_"`
+	DB      DBConfig      `envPrefix:"WALLET_DB_"`
+	Redis   RedisConfig   `envPrefix:"WALLET_REDIS_"`
+	Auth    AuthConfig    `envPrefix:"WALLET_AUTH_"`
+	Money   MoneyConfig   `envPrefix:"WALLET_"`
+	Worker  WorkerConfig  `envPrefix:"WALLET_WORKER_"`
+	Bank    BankConfig    `envPrefix:"WALLET_BANK_"`
+	GRPC    GRPCConfig    `envPrefix:"WALLET_GRPC_"`
+	Webhook WebhookConfig `envPrefix:"WALLET_WEBHOOK_"`
+}
+
+// WebhookConfig seals merchants' signing secrets; private networks are for local runs and tests only.
+type WebhookConfig struct {
+	// SecretKeys is key-ID:base64-key pairs that encrypt webhook signing secrets.
+	SecretKeys           map[string]string `env:"SECRET_KEYS" envKeyValSeparator:":"`
+	SecretActiveKeyID    string            `env:"SECRET_ACTIVE_KEY_ID"`
+	AllowPrivateNetworks bool              `env:"ALLOW_PRIVATE_NETWORKS"`
 }
 
 // BankConfig is only where the bank is; bank.Defaults fixes its timeouts.
@@ -217,6 +228,29 @@ func (b BankConfig) accountKeys() (map[string][]byte, []byte, error) {
 		return nil, nil, fmt.Errorf("WALLET_BANK_ACCOUNT_LOOKUP_KEY: %w", err)
 	}
 	return keys, lookup, nil
+}
+
+// keyring decodes the secret keys; staging and production refuse the local key and private networks.
+func (w WebhookConfig) keyring(env string) (*sealing.Keyring, error) {
+	if w.AllowPrivateNetworks && env != "local" && env != "test" {
+		return nil, errors.New("WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS is for local and test only")
+	}
+	keys := make(map[string][]byte, len(w.SecretKeys))
+	for id, encoded := range w.SecretKeys {
+		key, err := sealing.ParseKey(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("WALLET_WEBHOOK_SECRET_KEYS key %q: %w", id, err)
+		}
+		if (env == "staging" || env == "production") && bytes.Equal(key, make([]byte, len(key))) {
+			return nil, fmt.Errorf("WALLET_WEBHOOK_SECRET_KEYS key %q is the local development key", id)
+		}
+		keys[id] = key
+	}
+	keyring, err := sealing.NewKeyring(keys, w.SecretActiveKeyID)
+	if err != nil {
+		return nil, fmt.Errorf("WALLET_WEBHOOK_SECRET_KEYS must contain WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID: %w", err)
+	}
+	return keyring, nil
 }
 
 // requireAccountKeys refuses the all-zero local keys in staging and production.

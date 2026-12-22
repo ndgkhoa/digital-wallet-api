@@ -96,3 +96,10 @@ sql:
       go:
         <<: *go
         out: internal/reconcile/store
+  - engine: postgresql
+    schema: migrations
+    queries: internal/webhook/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/webhook/store

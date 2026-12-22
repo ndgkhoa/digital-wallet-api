@@ -85,10 +85,17 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 ## gRPC
 | Variable | Default | Meaning |
 |---|---|---|
-| `WALLET_GRPC_ADDR` | `:9090` | internal `wallet.v1.PaymentService` address, TLS 1.3 only |
+| `WALLET_GRPC_ADDR` | `:9090` | internal `wallet.v1.PaymentService` and `wallet.v1.WebhookService` address, TLS 1.3 only |
 | `WALLET_GRPC_TLS_CERT` | **R** for serve | PEM certificate of the gRPC server |
 | `WALLET_GRPC_TLS_KEY` | **R** for serve | PEM key of the gRPC server |
 | `WALLET_GRPC_CLIENT_CA` | **R** for serve | PEM CA that signs merchants' client certificates; a caller without one is refused at the handshake. `make certs` writes local ones to `deploy/certs` |
+
+## Webhooks
+| Variable | Default | Meaning |
+|---|---|---|
+| `WALLET_WEBHOOK_SECRET_KEYS` | **R** | `key-ID:base64` pairs of 32-byte AES keys that seal merchants' webhook signing secrets, comma-separated; old keys stay to read old endpoints; staging and production refuse the all-zero local key |
+| `WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID` | **R** | key that seals new secrets |
+| `WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS` | `false` | lets endpoints use plain http and private, loopback or link-local addresses; refused outside `local` and `test` |
 
 ## Worker
 | Variable | Default | Meaning |

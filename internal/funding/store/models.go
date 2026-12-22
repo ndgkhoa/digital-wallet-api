@@ -337,6 +337,32 @@ type WalletOutgoing struct {
 	CreatedAt time.Time
 }
 
+type WebhookDelivery struct {
+	ID             uuid.UUID
+	EndpointID     uuid.UUID
+	EventID        uuid.UUID
+	EventType      string
+	Payload        []byte
+	Status         string
+	Attempts       int64
+	LastStatusCode *int64
+	LastError      *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeliveredAt    *time.Time
+}
+
+type WebhookEndpoint struct {
+	ID               uuid.UUID
+	MerchantID       uuid.UUID
+	Url              string
+	SecretKeyID      string
+	SecretCiphertext []byte
+	Status           string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type Withdrawal struct {
 	ID                    uuid.UUID
 	Reference             string

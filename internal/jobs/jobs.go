@@ -30,6 +30,7 @@ type Workers struct {
 	Deposits DepositConfirmer
 	Payouts  PayoutAdvancer
 	Holds    HoldExpirer
+	Webhooks WebhookDeliverer
 	// Reconciliation is registered only when its reconciler is set.
 	Reconciliation Reconciliation
 }
@@ -79,6 +80,11 @@ func addEventWorkers(workers *river.Workers, deps Workers) error {
 	}
 	if deps.Deposits != nil {
 		if err := river.AddWorkerSafely(workers, &DepositReportedWorker{deposits: deps.Deposits}); err != nil {
+			return err
+		}
+	}
+	if deps.Webhooks != nil {
+		if err := river.AddWorkerSafely(workers, &WebhookRequestedWorker{webhooks: deps.Webhooks}); err != nil {
 			return err
 		}
 	}

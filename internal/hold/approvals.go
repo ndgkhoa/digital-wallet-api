@@ -133,5 +133,8 @@ func (a *Approvals) approveLocked(ctx context.Context, tx pgx.Tx, lease idempote
 	if err := repo.update(ctx, h); err != nil {
 		return Hold{}, err
 	}
+	if err := s.publish(ctx, tx, h, opAuthorize, m.amount, now); err != nil {
+		return Hold{}, err
+	}
 	return h, s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: h.id})
 }
