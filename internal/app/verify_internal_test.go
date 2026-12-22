@@ -32,3 +32,14 @@ func TestVerify_ChecksTheLedger(t *testing.T) {
 	require.Contains(t, logs.String(), `"mismatched_accounts":1`)
 	require.ErrorContains(t, Verify(t.Context(), Config{}, Info{}), "WALLET_DB_URL")
 }
+
+func TestVerify_ReportsADatabaseItCannotReach(t *testing.T) {
+	t.Setenv("WALLET_DB_URL", "postgres://wallet_app:x@127.0.0.1:1/wallet?sslmode=disable")
+	t.Setenv("WALLET_DB_CONNECT_TIMEOUT", "1s")
+	cfg, err := LoadConfig()
+	require.NoError(t, err)
+
+	err = Verify(t.Context(), cfg, Info{Stdout: &bytes.Buffer{}})
+
+	require.ErrorContains(t, err, "127.0.0.1:1")
+}
