@@ -1,0 +1,272 @@
+package reconcile
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+)
+
+// Source says where a settlement file came from.
+type Source string
+
+const (
+	FromBank Source = "bank"
+	Upload   Source = "upload"
+)
+
+// File is one imported settlement file; SHA256 lets the same file be imported again harmlessly.
+type File struct {
+	ID         uuid.UUID
+	Date       time.Time
+	Source     Source
+	SHA256     [sha256.Size]byte
+	Lines      int
+	ImportedAt time.Time
+}
+
+// Summary is what one run of a date found.
+type Summary struct {
+	Date     time.Time
+	Matched  int
+	Breaks   map[BreakType]int
+	Opened   int
+	Changed  int
+	Cleared  int
+	NextFile bool
+}
+
+// SettlementFiles is the part of the bank client that hands over the daily file.
+type SettlementFiles interface {
+	SettlementFile(ctx context.Context, date string) ([]byte, error)
+}
+
+type Deps struct {
+	DB       *postgres.DB
+	Ledger   *ledger.Service
+	Bank     SettlementFiles
+	Audit    *audit.Log
+	Keys     *idempotency.Keys
+	Calendar clock.Calendar
+	Clock    clock.Clock
+}
+
+// Service imports settlement files, matches them to the ledger and lets operators resolve the breaks.
+type Service struct {
+	deps Deps
+	repo *repository
+}
+
+func NewService(deps Deps) (*Service, error) {
+	if deps.DB == nil || deps.Ledger == nil || deps.Bank == nil || deps.Audit == nil || deps.Keys == nil ||
+		deps.Calendar.Location() == nil || deps.Clock == nil {
+		return nil, errors.New("reconciliation needs a database, the ledger, the bank, the audit log, idempotency keys, a calendar and a clock")
+	}
+	return &Service{deps: deps, repo: newRepository(deps.DB.Pool())}, nil
+}
+
+// Import stores the file of a finished business date once; the same bytes again return the first import.
+func (s *Service) Import(ctx context.Context, date time.Time, source Source, data []byte) (File, error) {
+	if err := s.finished(date); err != nil {
+		return File{}, err
+	}
+	lines, err := ParseFile(date, data)
+	if err != nil {
+		return File{}, err
+	}
+	for i := range lines {
+		lines[i].id = ids.New()
+	}
+	f := File{ID: ids.New(), Date: date, Source: source, SHA256: sha256.Sum256(data), Lines: len(lines), ImportedAt: s.deps.Clock.Now()}
+	var stored File
+	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		var importErr error
+		stored, importErr = s.importLocked(ctx, tx, f, lines)
+		return importErr
+	})
+	if err != nil {
+		return File{}, fmt.Errorf("import settlement file of %s: %w", date.Format(time.DateOnly), err)
+	}
+	return stored, nil
+}
+
+// Fetch imports the bank's file for a date unless one is already in.
+func (s *Service) Fetch(ctx context.Context, date time.Time) (File, error) {
+	if f, err := s.repo.file(ctx, date); !errors.Is(err, ErrFileNotFound) {
+		return f, err
+	}
+	if err := s.finished(date); err != nil {
+		return File{}, err
+	}
+	data, err := s.deps.Bank.SettlementFile(ctx, date.Format(time.DateOnly))
+	if errors.Is(err, bank.ErrNotFound) {
+		return File{}, fmt.Errorf("bank has no file for %s yet: %w", date.Format(time.DateOnly), ErrFileNotFound)
+	}
+	if err != nil {
+		return File{}, fmt.Errorf("download settlement file of %s: %w", date.Format(time.DateOnly), err)
+	}
+	return s.Import(ctx, date, FromBank, data)
+}
+
+// Run matches a date's file against the ledger and writes its breaks; running it again changes nothing
+// unless the inputs did. A break a rerun no longer finds is cleared, one that changed is updated.
+func (s *Service) Run(ctx context.Context, date time.Time) (Summary, error) {
+	var summary Summary
+	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+		var runErr error
+		summary, runErr = s.runLocked(ctx, tx, date)
+		return runErr
+	})
+	if err != nil {
+		return Summary{}, fmt.Errorf("reconcile %s: %w", date.Format(time.DateOnly), err)
+	}
+	return summary, nil
+}
+
+// Daily fetches and runs the last finished day, and reruns the day before, now that its next file is in.
+func (s *Service) Daily(ctx context.Context) ([]Summary, error) {
+	yesterday := s.deps.Calendar.DateOf(s.deps.Clock.Now()).AddDate(0, 0, -1)
+	dates := []time.Time{yesterday.AddDate(0, 0, -1), yesterday}
+	for _, date := range dates {
+		if _, err := s.Fetch(ctx, date); err != nil {
+			return nil, err
+		}
+	}
+	summaries := make([]Summary, 0, len(dates))
+	for _, date := range dates {
+		summary, err := s.Run(ctx, date)
+		if err != nil {
+			return nil, err
+		}
+		summaries = append(summaries, summary)
+	}
+	return summaries, nil
+}
+
+// Unresolved is what operators watch: an old break means money nobody has explained.
+func (s *Service) Unresolved(ctx context.Context) ([]Unresolved, error) {
+	return s.repo.unresolved(ctx)
+}
+
+func (s *Service) importLocked(ctx context.Context, tx pgx.Tx, f File, lines []Line) (File, error) {
+	repo := s.repo.WithTx(tx)
+	if err := repo.allowBatch(ctx); err != nil {
+		return File{}, err
+	}
+	inserted, err := repo.insertFile(ctx, f, lines)
+	if err != nil {
+		return File{}, err
+	}
+	if !inserted {
+		existing, err := repo.file(ctx, f.Date)
+		if err != nil {
+			return File{}, err
+		}
+		if existing.SHA256 != f.SHA256 {
+			return File{}, ErrFileConflict
+		}
+		return existing, nil
+	}
+	return f, s.deps.Audit.Write(ctx, tx, audit.Record{
+		Action: "settlement_file.imported", SubjectID: f.ID,
+		Details: map[string]string{"business_date": f.Date.Format(time.DateOnly), "source": string(f.Source), "lines": strconv.Itoa(f.Lines)},
+	})
+}
+
+// runLocked holds the date's file row, so two runs of a date write its breaks one after the other.
+func (s *Service) runLocked(ctx context.Context, tx pgx.Tx, date time.Time) (Summary, error) {
+	repo := s.repo.WithTx(tx)
+	if err := repo.allowBatch(ctx); err != nil {
+		return Summary{}, err
+	}
+	if _, err := repo.lockFile(ctx, date); err != nil {
+		return Summary{}, err
+	}
+	first, last := date.AddDate(0, 0, -1), date.AddDate(0, 0, 1)
+	files, err := repo.fileDates(ctx, first, last)
+	if err != nil {
+		return Summary{}, err
+	}
+	lines, err := repo.lines(ctx, first, last)
+	if err != nil {
+		return Summary{}, err
+	}
+	period := clock.Period{Start: s.deps.Calendar.DayOn(first).Start, End: s.deps.Calendar.DayOn(last).End}
+	records, err := repo.records(ctx, period, s.deps.Calendar)
+	if err != nil {
+		return Summary{}, err
+	}
+	outcome := Match(Window{Date: date, Lines: lines, Records: records, NextFile: files[last]})
+	existing, err := repo.breaksOn(ctx, date)
+	if err != nil {
+		return Summary{}, err
+	}
+	plan := s.plan(date, outcome, existing)
+	if err := repo.insertBreaks(ctx, plan.opened); err != nil {
+		return Summary{}, err
+	}
+	if err := repo.updateBreaks(ctx, plan.updated); err != nil {
+		return Summary{}, err
+	}
+	plan.summary.NextFile = files[last]
+	return plan.summary, nil
+}
+
+// runPlan is what a run writes: new breaks, and existing ones that changed or cleared.
+type runPlan struct {
+	opened  []Break
+	updated []Break
+	summary Summary
+}
+
+func (s *Service) plan(date time.Time, outcome Outcome, existing []Break) runPlan {
+	now := s.deps.Clock.Now()
+	bySubject := make(map[uuid.UUID]*Break, len(existing))
+	for i := range existing {
+		bySubject[existing[i].subjectID] = &existing[i]
+	}
+	p := runPlan{summary: Summary{Date: date, Matched: outcome.Matched, Breaks: map[BreakType]int{}}}
+	seen := make(map[uuid.UUID]bool, len(outcome.Findings))
+	for _, f := range outcome.Findings {
+		p.summary.Breaks[f.Type]++
+		b := newBreak(ids.New(), date, f, now)
+		seen[b.subjectID] = true
+		old, ok := bySubject[b.subjectID]
+		switch {
+		case !ok:
+			p.opened = append(p.opened, b)
+			p.summary.Opened++
+		case old.refresh(f, now):
+			p.updated = append(p.updated, *old)
+			p.summary.Changed++
+		}
+	}
+	for i := range existing {
+		if !seen[existing[i].subjectID] && existing[i].clear(now) {
+			p.updated = append(p.updated, existing[i])
+			p.summary.Cleared++
+		}
+	}
+	return p
+}
+
+// finished refuses a date that has not ended, whose file the bank cannot have closed.
+func (s *Service) finished(date time.Time) error {
+	if s.deps.Clock.Now().Before(s.deps.Calendar.DayOn(date).End) {
+		return ErrDateNotFinished
+	}
+	return nil
+}
