@@ -32,7 +32,7 @@ Lets other internal services, such as a shop, reserve money, capture it later an
 
 ## Implementation steps
 1. Proto design and buf setup. Done.
-2. Domain service for holds and refunds on top of `ledger.Post`.
+2. Domain service for holds and refunds on top of `ledger.Post`: `internal/hold` with `Authorize`, `Capture` (partial, repeatable), `Release`, `Refund`, `ReleaseExpired`; merchants in `identity`; `holds` split into sixteen; limits count what a hold has not released. Done.
 3. gRPC server with the otelgrpc stats handler, auth, recovery, deadlines and health. Reflection only outside production.
 4. Tests: QC scenarios 12 to 14, concurrent capture and release, expiry with the fake clock.
 

@@ -26,6 +26,7 @@ var internalErrors = []string{
 	"funding.ErrNotADeposit",       // the deposit job cancels on it
 	"funding.ErrPayoutProcessing",  // the payout job snoozes on it
 	"identity.ErrInvalidToken",     // authentication answers it as unauthenticated before any handler runs
+	"identity.ErrMerchantNotFound", // only the gRPC server looks merchants up, and answers unauthenticated
 	"identity.ErrMalformedPINHash", // a stored hash that does not parse is corrupt data: 500
 	"identity.ErrMalformedPasswordHash",
 	"ledger.ErrDuplicateEntry",  // callers treat a repeat as already done

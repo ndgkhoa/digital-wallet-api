@@ -110,3 +110,15 @@ WHERE u.phone_number = @phone_number AND w.currency = 'VND';
 
 -- name: GetWalletStatuses :many
 SELECT id, status FROM wallets WHERE id = ANY(@ids::uuid[]);
+
+-- name: InsertMerchant :exec
+INSERT INTO merchants (user_id, client_identity, created_at)
+VALUES (@user_id, @client_identity, @created_at)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: GetMerchantWallet :one
+SELECT sqlc.embed(w)
+FROM merchants m
+JOIN users u ON u.id = m.user_id
+JOIN wallets w ON w.user_id = m.user_id AND w.currency = 'VND'
+WHERE m.client_identity = @client_identity AND u.status = 'active';

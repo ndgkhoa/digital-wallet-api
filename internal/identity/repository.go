@@ -325,3 +325,22 @@ func toWallet(row store.Wallet, err error) (Wallet, error) {
 	}
 	return Wallet{ID: row.ID, UserID: row.UserID, AccountID: row.AccountID, Currency: currency, Status: WalletStatus(row.Status)}, nil
 }
+
+func (r *repository) InsertMerchant(ctx context.Context, userID uuid.UUID, clientIdentity string, at time.Time) error {
+	err := r.q.InsertMerchant(ctx, store.InsertMerchantParams{UserID: userID, ClientIdentity: clientIdentity, CreatedAt: at})
+	if err != nil {
+		return fmt.Errorf("register merchant: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) MerchantWallet(ctx context.Context, clientIdentity string) (Wallet, error) {
+	row, err := r.q.GetMerchantWallet(ctx, clientIdentity)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Wallet{}, ErrMerchantNotFound
+	}
+	if err != nil {
+		return Wallet{}, fmt.Errorf("find merchant: %w", err)
+	}
+	return toWallet(row.Wallet, nil)
+}

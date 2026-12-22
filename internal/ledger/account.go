@@ -17,7 +17,7 @@ const (
 )
 
 const (
-	// BankSettlement and WithdrawalsInFlight are sharded; post to Shard(account, key).
+	// BankSettlement, WithdrawalsInFlight and Holds are sharded; post to Shard(account, key).
 	BankSettlement      SystemAccount = "bank_settlement"
 	DepositsInFlight    SystemAccount = "deposits_in_flight"
 	WithdrawalsInFlight SystemAccount = "withdrawals_in_flight"
