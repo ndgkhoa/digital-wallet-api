@@ -32,7 +32,9 @@ var (
 	transferPerUser = ratelimit.Rule{Name: "transfer-user", Limit: redis_rate.PerMinute(30)}
 	// withdrawalPerUser fails open: PIN, locks and limits guard the money.
 	withdrawalPerUser = ratelimit.Rule{Name: "withdrawal-user", Limit: redis_rate.PerMinute(10)}
-	errRateLimited    = errors.New("rate limit reached")
+	// paymentApprovalPerUser fails open: PIN, locks and limits guard the money.
+	paymentApprovalPerUser = ratelimit.Rule{Name: "payment-approval-user", Limit: redis_rate.PerMinute(30)}
+	errRateLimited         = errors.New("rate limit reached")
 )
 
 type check struct {
@@ -94,6 +96,10 @@ func checksFor(c *gin.Context, request any) []check {
 	case gen.CreateWithdrawalRequestObject:
 		if signedIn {
 			return []check{{withdrawalPerUser, actor.UserID.String()}}
+		}
+	case gen.ApprovePaymentRequestObject:
+		if signedIn {
+			return []check{{paymentApprovalPerUser, actor.UserID.String()}}
 		}
 	}
 	return nil

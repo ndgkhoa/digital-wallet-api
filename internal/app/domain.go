@@ -37,6 +37,7 @@ type domain struct {
 	deposits     *funding.Deposits
 	withdrawals  *funding.Withdrawals
 	holds        *hold.Service
+	payments     *hold.Approvals
 	inbox        *funding.Inbox
 	jobs         *river.Client[pgx.Tx]
 }
@@ -99,6 +100,9 @@ func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry promet
 		return nil, d.closeAfter(err)
 	}
 	d.deposits, d.holds = services.deposits, services.holds
+	if d.payments, err = hold.NewApprovals(d.holds, d.identity); err != nil {
+		return nil, d.closeAfter(err)
+	}
 	if d.jobs, err = jobs.NewClient(db.Pool(), logger, jobs.Config{}, services.workers()); err != nil {
 		return nil, d.closeAfter(err)
 	}

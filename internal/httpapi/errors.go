@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
+	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
@@ -63,6 +64,7 @@ var (
 	codePINNotSet                = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "pin_not_set", Title: "PIN not set"}
 	codePINIncorrect             = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "pin_incorrect", Title: "PIN incorrect"}
 	codePINLocked                = httpserver.ErrorCode{Status: http.StatusLocked, Code: "pin_locked", Title: "PIN locked"}
+	codeInvalidState             = httpserver.ErrorCode{Status: http.StatusConflict, Code: "invalid_state", Title: "Invalid state"}
 )
 
 var moneyErrors = []errorMapping{
@@ -85,6 +87,10 @@ var moneyErrors = []errorMapping{
 	{money.ErrInvalidAmount, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "amount", Code: "pattern"}}},
 	{funding.ErrWalletFrozen, codeWalletFrozen, "", nil},
 	{funding.ErrWithdrawalNotFound, httpserver.CodeNotFound, "", nil},
+	{hold.ErrHoldNotFound, httpserver.CodeNotFound, "", nil},
+	{hold.ErrInvalidState, codeInvalidState, "The payment was approved already, or its 15 minutes to approve are over.", nil},
+	{hold.ErrWalletFrozen, codeWalletFrozen, "", nil},
+	{hold.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{funding.ErrBankAccountInvalid, httpserver.CodeValidationFailed, "The bank account number must be 6 to 19 digits.", []httpserver.FieldError{{Field: "bank_account.account_number", Code: "pattern"}}},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},

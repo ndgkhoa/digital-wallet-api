@@ -17,6 +17,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 | Double spending by concurrent or repeated requests | row locks in ID order, balance check after the lock, idempotency keys | concurrency and retry-storm tests |
 | Forged or replayed bank callback | HMAC over timestamp and body, 5-minute window, constant-time compare, dedupe by bank reference; the callback is treated as a hint and confirmed with a status query before money moves | callback tests |
 | A service taking payments it should not | the gRPC API requires a client certificate from the payments CA (mTLS, TLS 1.3, as the OWASP gRPC cheat sheet advises); its URI SAN must name an active merchant; a merchant sees and changes only its own payments | `TestPaymentService_AuthenticatesTheCaller` |
+| A merchant holding money the customer never agreed to | a merchant names no wallet; money is held only when the customer approves the payment with their PIN, in their own wallet, as PayPal orders and wallet QR checkouts do | `TestApprove_Refuses`, `TestApprove_TwoCustomersAtOnceOnlyOnePays` |
 | Insider moving money | adjustments need a second operator (maker-checker); every operator action audited in the same transaction; the app role cannot update or delete journal or audit rows | role test, audit test |
 | SSRF through merchant webhook URLs | HTTPS only, no redirects, private and link-local addresses refused after DNS resolution | webhook URL tests |
 | Secret leaks | secrets only from the environment; redacting types and handler; gitleaks in CI and lefthook | log scan in e2e, gitleaks |
@@ -50,6 +51,7 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 | `reauth-user` | user | 5 in 15 minutes, for setting the PIN and closing the account, which ask for the password | 503 |
 | `transfer-user` | user | 30 a minute, for sending money | open: PIN guesses are capped in Postgres, and locks and limits there protect the money |
 | `withdrawal-user` | user | 10 a minute, for withdrawals | open, for the same reason |
+| `payment-approval-user` | user | 30 a minute, for approving merchant payments | open, for the same reason |
 
 ## Database roles
 

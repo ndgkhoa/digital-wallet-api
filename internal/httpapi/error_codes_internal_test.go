@@ -18,11 +18,14 @@ import (
 )
 
 // domainPackages are the packages whose errors can reach a handler.
-var domainPackages = []string{"funding", "idempotency", "identity", "ledger", "limits", "money", "transfer"}
+var domainPackages = []string{"funding", "hold", "idempotency", "identity", "ledger", "limits", "money", "transfer"}
 
 // internalErrors never reach a client: caught, retried, or a 500 by design.
 var internalErrors = []string{
 	"funding.ErrInvalidTransition", // a bug: only the worker moves a withdrawal, through the transition table
+	// a merchant meets these over gRPC; approving takes no amount, description or expiry
+	"hold.ErrCaptureExceedsHold", "hold.ErrRefundExceedsCapture", "hold.ErrAmountOutOfRange",
+	"hold.ErrInvalidDescription", "hold.ErrExpiryOutOfRange",
 	"funding.ErrNotADeposit",       // the deposit job cancels on it
 	"funding.ErrPayoutProcessing",  // the payout job snoozes on it
 	"identity.ErrInvalidToken",     // authentication answers it as unauthenticated before any handler runs

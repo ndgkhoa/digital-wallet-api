@@ -25,7 +25,7 @@
 - **Transfers.** Send money with fees and daily and monthly limits in business time; `Idempotency-Key` replays the first answer; `transfer.completed` is recorded with River in the same transaction and run by `wallet worker`.
 - **Deposits.** Each wallet gets a reference to write on a bank transfer. The bank's signed callback is stored once and answered at once; a worker job asks the bank before crediting, and money it cannot match goes to suspense. The bank client has timeouts, retries only with an idempotency key, and a circuit breaker.
 - **Withdrawals.** The amount is held in `withdrawals_in_flight` at once; a worker pays it out of any transaction, asks again after a timeout instead of failing, and settles or returns the money only on a definite answer. Account numbers are encrypted with AES-256-GCM.
-- **Holds and refunds over gRPC.** Internal merchant services call `wallet.v1.PaymentService` with a client certificate to hold a customer's money, capture it in parts, release the rest, and refund up to what was captured; expired holds are released by a job. The contract is checked by `buf lint` and `buf breaking`.
+- **Holds and refunds over gRPC.** Internal merchant services call `wallet.v1.PaymentService` with a client certificate to ask for a payment, which the customer approves with their PIN in the REST API before any money is held; the merchant then captures it in parts, releases the rest, and refunds up to what was captured. Unapproved payments and expired holds are ended by a job. The contract is checked by `buf lint` and `buf breaking`.
 - **Measured.** k6 at 200 transfers a second for 10 minutes: p99 17 ms on a Linux runner ([benchmarks](docs/benchmarks.md)).
 
 ## Stack
@@ -50,7 +50,7 @@ make down
 ```
 
 - **Public API** `:8080` · **Health, readiness, metrics and log level** `:8081` · **Payments gRPC, mTLS** `:9090` · **Simulated bank** `:8090`
-- The `payments/` requests in Bruno call gRPC with the seeded merchant's certificate from `make certs`; add `deploy/certs/ca.pem` as a custom CA in Bruno's preferences first. The `bru` CLI cannot call gRPC, so `make test-e2e` leaves them out with `--exclude-tags=grpc` and Go tests cover the gRPC API end to end.
+- The `payments/` requests in Bruno call gRPC with the seeded merchant's certificate from `make certs`; add `deploy/certs/ca.pem` as a custom CA in Bruno's preferences first. The `bru` CLI cannot call gRPC, so `make test-e2e` leaves them out with `--exclude-tags=grpc` (the approval step goes with them, as it needs a payment) and Go tests cover the gRPC API end to end.
 - Configuration is read from `WALLET_*` environment variables: every one is in [configuration](docs/configuration.md), and [.env.example](.env.example) has what a local run needs.
 
 ## Project structure
