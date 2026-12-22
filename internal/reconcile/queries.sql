@@ -82,6 +82,7 @@ GROUP BY type;
 -- name: StaffRole :one
 SELECT role FROM users WHERE id = @id AND status = 'active';
 
--- A day's file and run are batch work: they get the reports' 60 s instead of the app's 5 s, for this transaction only.
+-- A day's file and run are batch work: for this transaction only, a statement may take the reports' 60 s, and
+-- a run may wait as long for another run of its date to finish, instead of the app's 5 s and 2 s.
 -- name: AllowBatchStatements :exec
-SELECT set_config('statement_timeout', '60s', true);
+SELECT set_config('statement_timeout', '60s', true), set_config('lock_timeout', '60s', true);

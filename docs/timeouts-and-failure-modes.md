@@ -17,7 +17,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Dependency | Timeouts | Retry | Circuit breaker |
 |---|---|---|---|
 | Postgres (app role) | connect 5 s, `statement_timeout` 5 s, `lock_timeout` 2 s, `idle_in_transaction_session_timeout` 10 s | whole transaction on `40001`, `40P01`; 3 attempts, 10–100 ms jitter | no |
-| Postgres (reports, reconcile) | `statement_timeout` 60 s | no | no |
+| Postgres (reports, reconcile) | `statement_timeout` 60 s; a reconciliation run also waits up to 60 s (`lock_timeout`) for another run of its date | no | no |
 | Redis | dial 2 s, read and write 500 ms, pool wait 1 s | no | no |
 | Bank API | connect 3 s, 10 s per attempt | 3 attempts, exponential backoff 200 ms–2 s with jitter, only for calls that carry our idempotency key; never on 4xx | opens after 5 failures in a row or 50% of 20 calls in 30 s; half-open after 30 s |
 | Withdrawal jobs (`withdrawal.requested`, `withdrawal.reported`) | 60 s: one status query and one payout with its retries | no answer: River backoff for 25 attempts; bank still processing: asked again every 30 s; a job of a killed worker runs again after 2 min | shares the bank breaker |
