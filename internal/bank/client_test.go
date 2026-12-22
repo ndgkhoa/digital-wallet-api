@@ -168,3 +168,46 @@ func TestClient_UnreadableReplyIsNotAnAnswer(t *testing.T) {
 	require.ErrorIs(t, lookup, bank.ErrUnavailable)
 	require.ErrorIs(t, payout, bank.ErrUnavailable, "a 200 the client cannot read may still have paid; only a status query can tell")
 }
+
+func TestClient_SettlementFile(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+
+	_, err := h.client.Payout(t.Context(), payout("k1"))
+	require.NoError(t, err)
+	file, err := h.client.SettlementFile(t.Context(), "2026-12-21")
+
+	require.NoError(t, err)
+	require.Equal(t, "settled_on,bank_id,type,reference,amount,currency\n", string(file), "nothing settled yet")
+	require.NoError(t, testutil.GatherAndCompare(h.registry, strings.NewReader(`
+# HELP wallet_bank_calls_total Calls to the bank, by operation and result.
+# TYPE wallet_bank_calls_total counter
+wallet_bank_calls_total{operation="payout",result="success"} 1
+wallet_bank_calls_total{operation="settlement_file",result="success"} 1
+`), "wallet_bank_calls_total"))
+}
+
+func TestClient_TooLongReplyIsNoAnswer(t *testing.T) {
+	t.Parallel()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat(" ", 65<<10)))
+	}))
+	t.Cleanup(api.Close)
+	client, err := bank.NewClient(bank.Defaults(api.URL), prometheus.NewRegistry(), slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+
+	_, err = client.Transaction(t.Context(), "DP1")
+
+	require.ErrorIs(t, err, bank.ErrUnavailable)
+}
+
+func TestClient_SettlementFileUnavailable(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.faults.Store("error=503")
+
+	_, err := h.client.SettlementFile(t.Context(), "2026-12-21")
+
+	require.ErrorIs(t, err, bank.ErrUnavailable)
+	require.Equal(t, int64(1), h.hits.Load(), "a download is not retried inside the call")
+}
