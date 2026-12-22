@@ -45,6 +45,8 @@ internal/transfer/
 
 A domain that does not need one of these files leaves it out. It never adds a different kind of file without updating this list.
 
+A domain whose use cases sit on both sides of a job queue splits its service by side, one file each. `funding` has `deposit.go` and `withdrawals.go` for requests, `payouts.go` for what workers run, `inbox.go` for partner callbacks stored before a job acts on them, and `bank_account.go` for the cipher of a sensitive field.
+
 ## Patterns we use
 
 | Pattern | Problem it solves | Where | Rule |
