@@ -188,3 +188,21 @@ func vnd(tb testing.TB, minor int64) money.Amount {
 	require.NoError(tb, err)
 	return a
 }
+
+// failInserts makes every insert into table fail, as a broken disk or a full table would.
+func (f fixture) failInserts(tb testing.TB, table string) {
+	tb.Helper()
+	f.failOn(tb, "INSERT", table)
+}
+
+// failOn makes every statement of kind on table fail, like a crash at that step.
+func (f fixture) failOn(tb testing.TB, kind, table string) {
+	tb.Helper()
+	f.asOwner(tb, `CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
+	f.asOwner(tb, "CREATE TRIGGER fail_insert BEFORE "+kind+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_insert()")
+}
+
+func (f fixture) heal(tb testing.TB, table string) {
+	tb.Helper()
+	f.asOwner(tb, "DROP TRIGGER fail_insert ON "+table)
+}
