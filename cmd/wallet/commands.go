@@ -26,7 +26,7 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand(), newCertsCommand(), newSeedCommand(), newWorkerCommand())
+	root.AddCommand(newServeCommand(), newMigrateCommand(), newHealthcheckCommand(), newKeygenCommand(), newCertsCommand(), newSeedCommand(), newWorkerCommand(), newReconcileCommand())
 	return root
 }
 
@@ -43,6 +43,34 @@ func newWorkerCommand() *cobra.Command {
 			return app.Work(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
 		},
 	}
+}
+
+func newReconcileCommand() *cobra.Command {
+	var opts app.ReconcileOptions
+	var path string
+	command := &cobra.Command{
+		Use:   "reconcile",
+		Short: "Match a finished business date's settlement file against the ledger",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if path != "" {
+				data, err := os.ReadFile(path) //nolint:gosec // the operator running the command names the file
+				if err != nil {
+					return fmt.Errorf("read settlement file: %w", err)
+				}
+				opts.File = data
+			}
+			cfg, err := app.LoadConfig()
+			if err != nil {
+				return err
+			}
+			return app.Reconcile(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout}, opts)
+		},
+	}
+	command.Flags().StringVar(&opts.Date, "date", "", "business date to reconcile, YYYY-MM-DD")
+	command.Flags().StringVar(&path, "file", "", "settlement file an operator brings; without it the bank's file is downloaded")
+	_ = command.MarkFlagRequired("date")
+	return command
 }
 
 func newServeCommand() *cobra.Command {

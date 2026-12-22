@@ -89,3 +89,30 @@ func TestCommands_StopOnMissingConfiguration(t *testing.T) {
 	t.Setenv("WALLET_ENV", "nowhere")
 	require.ErrorContains(t, newWorkerCommand().ExecuteContext(t.Context()), "WALLET_ENV")
 }
+
+func TestReconcileCommand_Refuses(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "no date", args: []string{}, wantErr: `required flag(s) "date" not set`},
+		{name: "a file that is not there", args: []string{"--date", "2026-12-01", "--file", "/nonexistent/settlement.csv"}, wantErr: "read settlement file"},
+		{name: "no database", args: []string{"--date", "2026-12-01", "--file", "commands_test.go"}, wantErr: "WALLET_DB_URL and WALLET_BANK_URL are required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			command := newReconcileCommand()
+			command.SetArgs(tt.args)
+			command.SetContext(t.Context())
+			command.SetOut(io.Discard)
+			command.SetErr(io.Discard)
+
+			err := command.Execute()
+
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
