@@ -71,6 +71,12 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 |---|---|---|---|---|
 | `second_operator_required` | 403 | — | by another operator | The operator who proposed a correction tried to approve or reject it |
 
+## Webhooks
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `webhook_endpoint_limit` | — | `FAILED_PRECONDITION` | after disabling one | The merchant already has 5 active webhook endpoints |
+
 ## PIN
 
 | Code | HTTP | gRPC | Retry | Meaning |

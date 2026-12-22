@@ -100,6 +100,7 @@ type ChangeCommand struct {
 
 func (h Hold) ID() uuid.UUID             { return h.id }
 func (h Hold) Reference() string         { return h.reference }
+func (h Hold) MerchantID() uuid.UUID     { return h.merchantID }
 func (h Hold) MerchantName() string      { return h.merchantName }
 func (h Hold) AuthorizedAt() time.Time   { return h.authorizedAt }
 func (h Hold) WalletID() uuid.UUID       { return h.walletID }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
@@ -21,6 +23,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 const (
@@ -35,6 +38,7 @@ var lightArgon2 = identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelis
 
 type fixture struct {
 	ownerURL  string
+	webhooks  *webhook.Service
 	db        *postgres.DB
 	clock     *testkit.Clock
 	ledger    *ledger.Service
@@ -74,12 +78,20 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	checker, err := limits.NewChecker(limits.Limits{PerTransaction: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000}, calendar)
 	require.NoError(tb, err)
+	late := &jobs.LateEvents{}
+	webhooks := testkit.Webhooks(tb, db, clk, late, webhook.SenderConfig{})
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{Webhooks: webhooks})
+	require.NoError(tb, err)
+	late.Attach(riverClient)
 	holds, err := hold.NewService(hold.Config{MaxAmount: 1_000_000_000_000, Limits: checker},
-		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
+		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Events: webhooks, Clock: clk})
 	require.NoError(tb, err)
 	approvals, err := hold.NewApprovals(holds, identityService)
 	require.NoError(tb, err)
-	return fixture{ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, identity: identityService, wallets: wallets, holds: holds, approvals: approvals}
+	return fixture{
+		ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, identity: identityService, wallets: wallets,
+		holds: holds, approvals: approvals, webhooks: webhooks,
+	}
 }
 
 // customer registers a customer with a PIN and puts balance in their wallet.

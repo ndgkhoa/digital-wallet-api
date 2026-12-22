@@ -20,6 +20,7 @@ func TestAuthorize_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 		{name: "payment row", kind: "INSERT", table: "holds"},
 		{name: "first operation", kind: "INSERT", table: "hold_operations"},
 		{name: "approval of the payment", kind: "UPDATE", table: "holds"},
+		{name: "the merchant's webhook", kind: "INSERT", table: "webhook_deliveries"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -27,6 +28,8 @@ func TestAuthorize_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 			f := newFixture(t)
 			wallet := f.customer(t, "0901000001", 1_000_000)
 			shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
+			_, _, err := f.webhooks.CreateEndpoint(t.Context(), shop.UserID, "https://shop.example/hooks")
+			require.NoError(t, err)
 			cmd := authorize(t, shop, wallet, 300_000)
 			f.failOn(t, tt.kind, tt.table)
 

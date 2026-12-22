@@ -20,6 +20,8 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	t.Setenv("WALLET_BANK_ACCOUNT_KEYS", "a1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	t.Setenv("WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID", "a1")
 	t.Setenv("WALLET_BANK_ACCOUNT_LOOKUP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	t.Setenv("WALLET_WEBHOOK_SECRET_KEYS", "w1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	t.Setenv("WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID", "w1")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed+",k0:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
@@ -178,6 +180,36 @@ func TestBankConfig_AccountKeys(t *testing.T) {
 
 			err := tt.bank.requireAccountKeys("local")
 
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestWebhookConfig_Keyring(t *testing.T) {
+	t.Parallel()
+	zero := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	tests := []struct {
+		name    string
+		cfg     WebhookConfig
+		env     string
+		wantErr string
+	}{
+		{name: "the local key locally", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": zero}, SecretActiveKeyID: "w1"}, env: "local"},
+		{name: "the local key in production", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": zero}, SecretActiveKeyID: "w1"}, env: "production", wantErr: "local development key"},
+		{name: "private networks in staging", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": testSeed}, SecretActiveKeyID: "w1", AllowPrivateNetworks: true}, env: "staging", wantErr: "local and test only"},
+		{name: "no active key", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": testSeed}, SecretActiveKeyID: "w2"}, env: "local", wantErr: "SECRET_ACTIVE_KEY_ID"},
+		{name: "a short key", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": "c2hvcnQ="}, SecretActiveKeyID: "w1"}, env: "local", wantErr: "32 bytes"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := tt.cfg.keyring(tt.env)
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
 			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}

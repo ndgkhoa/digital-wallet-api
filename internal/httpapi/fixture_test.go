@@ -40,6 +40,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 const (
@@ -251,7 +252,10 @@ func newPaymentsForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Se
 	keys, err := idempotency.NewKeys(db, clk, 30*time.Second)
 	require.NoError(tb, err)
 	holds, err := hold.NewService(hold.Config{MaxAmount: 1_000_000_000_000, Limits: testLimits(tb)},
-		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
+		hold.Deps{
+			DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk,
+			Events: testkit.Webhooks(tb, db, clk, testkit.NoWebhookJobs{}, webhook.SenderConfig{}),
+		})
 	require.NoError(tb, err)
 	payments, err := hold.NewApprovals(holds, identityService)
 	require.NoError(tb, err)

@@ -6,12 +6,21 @@ import (
 	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
+	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -60,6 +69,8 @@ type fixture struct {
 	addr      string
 	logs      *testkit.SyncBuffer
 	registry  *prometheus.Registry
+	webhooks  *webhook.Service
+	receiver  *receiver
 }
 
 // runningServer is one PaymentService and what a test reads from it.
@@ -87,22 +98,28 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	checker, err := limits.NewChecker(limits.Limits{PerTransaction: 20_000_000, Daily: 50_000_000, Monthly: 100_000_000}, calendar)
 	require.NoError(tb, err)
+	receiver := newReceiver(tb)
+	late := &jobs.LateEvents{}
+	webhooks := testkit.Webhooks(tb, db, clk, late, webhook.SenderConfig{AllowPrivateNetworks: true, RootCAs: receiver.roots})
+	riverClient, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler), jobs.Config{}, jobs.Workers{Webhooks: webhooks})
+	require.NoError(tb, err)
+	late.Attach(riverClient)
 	holds, err := hold.NewService(hold.Config{MaxAmount: 1_000_000_000_000, Limits: checker},
-		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Clock: clk})
+		hold.Deps{DB: db, Ledger: ledgerService, Wallets: wallets, Keys: keys, Events: webhooks, Clock: clk})
 	require.NoError(tb, err)
 
 	approvals, err := hold.NewApprovals(holds, identityService)
 	require.NoError(tb, err)
 
-	srv := startServer(tb, holds, wallets)
+	srv := startServer(tb, holds, webhooks, wallets)
 	return fixture{
 		ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, approvals: approvals,
-		ca: srv.ca, addr: srv.addr, logs: srv.logs, registry: srv.registry,
+		webhooks: webhooks, receiver: receiver, ca: srv.ca, addr: srv.addr, logs: srv.logs, registry: srv.registry,
 	}
 }
 
 // startServer serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
-func startServer(tb testing.TB, holds *hold.Service, merchants grpcapi.MerchantFinder) runningServer {
+func startServer(tb testing.TB, holds *hold.Service, webhooks *webhook.Service, merchants grpcapi.MerchantFinder) runningServer {
 	tb.Helper()
 	// TLS checks validity against the real clock, so certificates use it too.
 	now := clock.System{}.Now()
@@ -122,7 +139,7 @@ func startServer(tb testing.TB, holds *hold.Service, merchants grpcapi.MerchantF
 	logger := telemetry.NewLogger(logs, telemetry.LoggerConfig{Level: slog.LevelDebug, Service: "test", Version: "test", Env: "test"})
 	registry := prometheus.NewRegistry()
 	srv, err := grpcapi.NewServer(grpcapi.Config{TLS: serverTLS, RequestTimeout: 5 * time.Second},
-		grpcapi.Deps{Logger: logger, Registry: registry, Holds: holds, Merchants: merchants})
+		grpcapi.Deps{Logger: logger, Registry: registry, Holds: holds, Webhooks: webhooks, Merchants: merchants})
 	require.NoError(tb, err)
 	listener, err := new(net.ListenConfig).Listen(tb.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(tb, err)
@@ -260,4 +277,41 @@ func requireStatus(tb testing.TB, err error, code string, reason string) {
 	require.NotNil(tb, info, "status carries an ErrorInfo")
 	require.Equal(tb, reason, info.GetReason())
 	require.Equal(tb, "digital-wallet-api", info.GetDomain())
+}
+
+// receiver is a merchant's HTTPS endpoint that keeps what it was sent.
+type receiver struct {
+	url      string
+	roots    *x509.CertPool
+	mu       sync.Mutex
+	requests []received
+	status   atomic.Int32
+}
+
+type received struct {
+	header http.Header
+	body   []byte
+}
+
+func newReceiver(tb testing.TB) *receiver {
+	tb.Helper()
+	r := &receiver{}
+	r.status.Store(http.StatusNoContent)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(req.Body)
+		r.mu.Lock()
+		r.requests = append(r.requests, received{header: req.Header.Clone(), body: body})
+		r.mu.Unlock()
+		w.WriteHeader(int(r.status.Load()))
+	}))
+	tb.Cleanup(server.Close)
+	r.url, r.roots = server.URL, x509.NewCertPool()
+	r.roots.AddCert(server.Certificate())
+	return r
+}
+
+func (r *receiver) received() []received {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.requests)
 }

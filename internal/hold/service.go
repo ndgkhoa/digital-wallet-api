@@ -43,6 +43,7 @@ type Deps struct {
 	Ledger  *ledger.Service
 	Wallets *identity.Wallets
 	Keys    *idempotency.Keys
+	Events  Events
 	Clock   clock.Clock
 }
 
@@ -59,8 +60,8 @@ type Result struct {
 }
 
 func NewService(cfg Config, deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Ledger == nil || deps.Wallets == nil || deps.Keys == nil || deps.Clock == nil {
-		return nil, errors.New("hold service needs a database, the ledger, wallets, idempotency keys and a clock")
+	if deps.DB == nil || deps.Ledger == nil || deps.Wallets == nil || deps.Keys == nil || deps.Events == nil || deps.Clock == nil {
+		return nil, errors.New("hold service needs a database, the ledger, wallets, idempotency keys, events and a clock")
 	}
 	if cfg.MaxAmount <= 0 || cfg.Limits == nil {
 		return nil, errors.New("hold service needs a maximum amount and limits")
@@ -230,10 +231,18 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op o
 	if err := repo.update(ctx, h); err != nil {
 		return Hold{}, err
 	}
+	if err := s.publish(ctx, tx, h, op, m.amount, now); err != nil {
+		return Hold{}, err
+	}
 	if lease != nil {
 		err = s.deps.Keys.Finish(ctx, tx, *lease, idempotency.Outcome{ResultID: h.id})
 	}
 	return h, err
+}
+
+// publish records the change for the merchant, in the transaction that made it.
+func (s *Service) publish(ctx context.Context, tx pgx.Tx, h Hold, op operation, amount int64, at time.Time) error {
+	return s.deps.Events.PaymentChanged(ctx, tx, Event{ID: ids.New(), Type: eventOf[op], Payment: h, Amount: amount, At: at})
 }
 
 // post records what an operation moved as a journal entry and an operation row.

@@ -2,13 +2,16 @@ package grpcapi_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
@@ -34,7 +37,7 @@ func (panics) Merchant(context.Context, string) (identity.Merchant, error) { pan
 func TestPaymentService_TurnsAPanicIntoAnInternalError(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	srv := startServer(t, f.holds, panics{})
+	srv := startServer(t, f.holds, f.webhooks, panics{})
 	f.ca, f.addr = srv.ca, srv.addr
 
 	_, err := f.client(t, shopID).GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
@@ -47,7 +50,7 @@ func TestPaymentService_TurnsAPanicIntoAnInternalError(t *testing.T) {
 func TestPaymentService_HidesAFailedMerchantLookup(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	srv := startServer(t, f.holds, unreachable{})
+	srv := startServer(t, f.holds, f.webhooks, unreachable{})
 	f.ca, f.addr = srv.ca, srv.addr
 
 	_, err := f.client(t, shopID).GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
@@ -112,4 +115,18 @@ func TestNewServer_Rejects(t *testing.T) {
 	_, noTLS := grpcapi.NewServer(grpcapi.Config{}, grpcapi.Deps{})
 
 	require.ErrorContains(t, noTLS, "needs TLS")
+}
+
+func TestNewServer_RefusesMetricsAlreadyRegistered(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	registry := prometheus.NewRegistry()
+	cfg := grpcapi.Config{TLS: &tls.Config{MinVersion: tls.VersionTLS13}, RequestTimeout: time.Second}
+	deps := grpcapi.Deps{Logger: slog.New(slog.DiscardHandler), Registry: registry, Holds: f.holds, Webhooks: f.webhooks, Merchants: unreachable{}}
+	_, err := grpcapi.NewServer(cfg, deps)
+	require.NoError(t, err)
+
+	_, again := grpcapi.NewServer(cfg, deps)
+
+	require.ErrorContains(t, again, "register gRPC metrics")
 }

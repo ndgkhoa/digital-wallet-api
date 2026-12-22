@@ -18,6 +18,8 @@ func TestNewDomain_BuildsTheServicesFromConfig(t *testing.T) {
 	t.Setenv("WALLET_BANK_ACCOUNT_KEYS", "a1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	t.Setenv("WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID", "a1")
 	t.Setenv("WALLET_BANK_ACCOUNT_LOOKUP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	t.Setenv("WALLET_WEBHOOK_SECRET_KEYS", "w1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	t.Setenv("WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID", "w1")
 	t.Setenv("WALLET_AUTH_SIGNING_KEYS", "k1:"+testSeed)
 	t.Setenv("WALLET_AUTH_ACTIVE_KEY_ID", "k1")
 	t.Setenv("WALLET_AUTH_PIN_KEYS", "p1:"+testSeed)
@@ -48,6 +50,7 @@ func TestNewDomain_BuildsTheServicesFromConfig(t *testing.T) {
 		{name: "lease", change: func(c *Config) { c.Money.IdempotencyLease = 0 }, wantErr: "lease"},
 		{name: "bank URL", change: func(c *Config) { c.Bank.URL = "not a url" }, wantErr: "base URL"},
 		{name: "account keys", change: func(c *Config) { c.Bank.AccountActiveKeyID = "missing" }, wantErr: "WALLET_BANK_ACCOUNT_KEYS"},
+		{name: "webhook keys", change: func(c *Config) { c.Webhook.SecretActiveKeyID = "missing" }, wantErr: "WALLET_WEBHOOK_SECRET_KEYS"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

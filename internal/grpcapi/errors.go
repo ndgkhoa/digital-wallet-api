@@ -12,6 +12,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 // errorDomain names us in ErrorInfo, so a caller can tell our codes from a proxy's.
@@ -39,6 +40,11 @@ var domainErrors = []errorMapping{
 	{idempotency.ErrInProgress, codes.Aborted, "idempotency_key_in_progress"},
 	{idempotency.ErrReused, codes.FailedPrecondition, "idempotency_key_reused"},
 	{idempotency.ErrLeaseLost, codes.Unavailable, "service_unavailable"},
+	{webhook.ErrEndpointNotFound, codes.NotFound, "not_found"},
+	{webhook.ErrDeliveryNotFound, codes.NotFound, "not_found"},
+	{webhook.ErrInvalidURL, codes.InvalidArgument, "validation_failed"},
+	{webhook.ErrTooManyEndpoints, codes.FailedPrecondition, "webhook_endpoint_limit"},
+	{errInvalidPageToken, codes.InvalidArgument, "validation_failed"},
 }
 
 // domainStatus turns a domain error into its status; anything unknown is internal and says nothing more.
