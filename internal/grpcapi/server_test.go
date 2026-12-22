@@ -2,6 +2,7 @@ package grpcapi_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,13 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/certs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 )
+
+// unreachable stands in for a merchant lookup whose database is down.
+type unreachable struct{}
+
+func (unreachable) Merchant(context.Context, string) (identity.Merchant, error) {
+	return identity.Merchant{}, errors.New("merchants table is unreachable")
+}
 
 // panics stands in for a merchant lookup with a bug.
 type panics struct{}
@@ -32,6 +40,18 @@ func TestPaymentService_TurnsAPanicIntoAnInternalError(t *testing.T) {
 	requireStatus(t, err, "Internal", "internal_error")
 	require.Contains(t, logs.String(), "lookup bug", "the panic is logged, not sent")
 	require.NotContains(t, err.Error(), "lookup bug")
+}
+
+func TestPaymentService_HidesAFailedMerchantLookup(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ca, addr, logs := startServer(t, f.holds, unreachable{})
+	f.ca, f.addr = ca, addr
+
+	_, err := f.client(t, shopID).GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
+
+	requireStatus(t, err, "Internal", "internal_error")
+	require.Contains(t, logs.String(), "merchants table is unreachable")
 }
 
 func TestPaymentService_KeepsTheCallersDeadline(t *testing.T) {

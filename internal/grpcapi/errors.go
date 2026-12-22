@@ -65,10 +65,15 @@ func domainStatus(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, statusError(codes.Unavailable, "service_unavailable", "the call ran out of time; retry with the same key")
 	}
+	return nil, internalError(ctx, err)
+}
+
+// internalError keeps the cause for the call's log line and tells the caller nothing more.
+func internalError(ctx context.Context, err error) error {
 	if c, ok := ctx.Value(callKey{}).(*call); ok {
 		c.cause = err
 	}
-	return nil, statusError(codes.Internal, "internal_error", "internal error")
+	return statusError(codes.Internal, "internal_error", "internal error")
 }
 
 // statusError carries the code of docs/error-codes.md in an ErrorInfo detail, as Google's API design guide does.

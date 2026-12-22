@@ -78,7 +78,7 @@ func authenticate(merchants MerchantFinder) grpc.UnaryServerInterceptor {
 			return nil, statusError(codes.Unauthenticated, "unauthenticated", "the client certificate names no active merchant")
 		}
 		if err != nil {
-			return nil, err
+			return nil, internalError(ctx, err)
 		}
 		return handler(context.WithValue(ctx, merchantKey{}, m), req)
 	}
