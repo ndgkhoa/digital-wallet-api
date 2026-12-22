@@ -20,6 +20,9 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/migrations"
 )
 
+// workerServiceName tells the worker's spans apart from the API's in a trace.
+const workerServiceName = "digital-wallet-api-worker"
+
 type WorkerConfig struct {
 	Concurrency     int           `env:"CONCURRENCY" envDefault:"10"`
 	SoftStopTimeout time.Duration `env:"SOFT_STOP_TIMEOUT" envDefault:"20s"`
@@ -34,7 +37,15 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 		return errors.New("WALLET_WORKER_CONCURRENCY and WALLET_WORKER_SOFT_STOP_TIMEOUT must be positive")
 	}
 	logger, level := newLogger(cfg, info)
-	logger.InfoContext(ctx, "worker starting", slog.Int(logkey.Concurrency, cfg.Worker.Concurrency), slog.String(logkey.AdminAddr, cfg.Admin.Addr))
+	logger.InfoContext(ctx, "worker starting", slog.Int(logkey.Concurrency, cfg.Worker.Concurrency), slog.String(logkey.AdminAddr, cfg.Admin.Addr),
+		slog.Bool(logkey.TracingEnabled, cfg.OTLPEndpoint != ""))
+	shutdownTracing, err := telemetry.SetupTracing(ctx, telemetry.TracingConfig{
+		Endpoint: cfg.OTLPEndpoint, Service: workerServiceName, Version: info.Version, Env: cfg.Env,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, shutdownTracing(context.WithoutCancel(ctx))) }()
 	db, err := connect(ctx, cfg)
 	if err != nil {
 		return err
