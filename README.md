@@ -26,6 +26,7 @@
 - **Deposits.** Each wallet gets a reference to write on a bank transfer. The bank's signed callback is stored once and answered at once; a worker job asks the bank before crediting, and money it cannot match goes to suspense. The bank client has timeouts, retries only with an idempotency key, and a circuit breaker.
 - **Withdrawals.** The amount is held in `withdrawals_in_flight` at once; a worker pays it out of any transaction, asks again after a timeout instead of failing, and settles or returns the money only on a definite answer. Account numbers are encrypted with AES-256-GCM.
 - **Holds and refunds over gRPC.** Internal merchant services call `wallet.v1.PaymentService` with a client certificate to ask for a payment, which the customer approves with their PIN in the REST API before any money is held; the merchant then captures it in parts, releases the rest, and refunds up to what was captured. Unapproved payments and expired holds are ended by a job. The contract is checked by `buf lint` and `buf breaking`.
+- **Daily reconciliation.** Each finished day's settlement file, from the bank or an operator, is matched against deposits and settled withdrawals in tiers: bank ID and amount, bank ID alone, then amount within a day. Every difference is a break that staff assign and resolve through `/v1/admin/settlement-breaks`; a correction that moves money posts only after a second operator approves it, and every action is audited. An hourly job also checks every balance against its postings.
 - **Measured.** k6 at 200 transfers a second for 10 minutes: p99 17 ms on a Linux runner ([benchmarks](docs/benchmarks.md)).
 
 ## Stack
@@ -57,9 +58,9 @@ make down
 
 ```
 api/            openapi.yaml, the public contract · proto/, the internal gRPC contract
-cmd/wallet/     command line — serve · worker · migrate · seed · keygen · healthcheck
+cmd/wallet/     command line — serve · worker · migrate · reconcile · seed · keygen · certs · healthcheck
 cmd/banksim/    simulated bank for local runs and tests
-internal/       domains: ledger · identity · transfer · funding · hold · limits · idempotency · money
+internal/       domains: ledger · identity · transfer · funding · hold · reconcile · audit · limits · idempotency · money
                 adapters: httpapi · grpcapi · jobs (River) · bank (bank client) · banksim · app (wiring)
                 platform: postgres · httpserver · telemetry · ratelimit · redis · clock · ids · testkit
 migrations/     SQL migrations, embedded in the binary

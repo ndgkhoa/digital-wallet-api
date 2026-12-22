@@ -47,5 +47,14 @@ Rules about time and money that every domain applies the same way. Values marked
 - `RefundPayment` moves captured money from the merchant back to the customer, in parts if needed, never more than was captured in total.
 - Statuses: `pending` until approved, then `authorized` while anything is held, then `captured` (all of it captured), `released` or `expired` (the rest returned); `pending` may also end `expired` with nothing held. The database refuses any other move and a second payer.
 
+## Reconciliation
+- The bank sends one settlement file per business date, rows of `settled_on,bank_id,type,reference,amount,currency`. A file is imported only after its day ends, from the bank or by an operator with `wallet reconcile --date D --file F`, and is refused whole at its first bad row. The same bytes again are a no-op; other bytes for an imported date are refused.
+- Our side of a date is every deposit and every succeeded withdrawal, dated by when the ledger booked it.
+- Matching goes from strict to loose, as bank reconciliation tools do: the bank's ID and the amount; the bank's ID alone, an `amount_differs` break; then direction and amount within one day, the same day first, a `reference_differs` break. A bank ID listed again is a `duplicate`, a row no record explains is `missing_in_ledger`.
+- A record the files do not show waits as `timing` until the next day's file is in, then turns `missing_at_bank`; one that shows up there is cleared. A break belongs to the date of its bank row, or of its record when it has none.
+- The hourly job reconciles the last finished day and reruns the day before. A rerun with the same files and ledger writes nothing, keeps what operators decided, updates an open break whose type changed and clears an open one it no longer finds.
+- An operator resolves a break with a reason. If money must move, they propose a correction between `bank_settlement_00` and `suspense` (customer money still to be placed) or `reconciliation_adjustments` (no one's money, such as a bank fee); another operator approves it, which posts it, or rejects it. The database refuses an approval by the proposer.
+- `wallet_reconcile_break_oldest_unresolved_seconds` above a day, or `wallet_ledger_inconsistencies` above zero, needs an operator.
+
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.
