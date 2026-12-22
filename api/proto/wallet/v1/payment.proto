@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+package wallet.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// PaymentService lets internal merchant services hold a customer's money, take it later and give it back.
+// Callers authenticate with a client certificate that names a merchant. Every call that moves money takes
+// an idempotency key: a retry with the same key and request moves nothing again and answers with the
+// payment as it is now and replayed set; the same key with another request is idempotency_key_reused.
+service PaymentService {
+  // AuthorizePayment holds an amount in the customer's wallet for this merchant.
+  rpc AuthorizePayment(AuthorizePaymentRequest) returns (AuthorizePaymentResponse);
+  // CapturePayment moves part or all of what is still held to the merchant.
+  rpc CapturePayment(CapturePaymentRequest) returns (CapturePaymentResponse);
+  // ReleasePayment returns what is still held to the customer.
+  rpc ReleasePayment(ReleasePaymentRequest) returns (ReleasePaymentResponse);
+  // RefundPayment returns captured money to the customer, never more than was captured.
+  rpc RefundPayment(RefundPaymentRequest) returns (RefundPaymentResponse);
+  // GetPayment shows one of the caller's payments.
+  rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse);
+}
+
+// Money is an amount in the minor unit of its currency; VND has none, so minor is whole đồng.
+message Money {
+  // minor is greater than zero.
+  int64 minor = 1 [(buf.validate.field).int64.gt = 0];
+  // currency is an ISO 4217 code; only VND is enabled.
+  string currency = 2 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+}
+
+// PaymentStatus says what is left of a payment's hold.
+enum PaymentStatus {
+  // Never sent.
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  // Some of the amount is still held.
+  PAYMENT_STATUS_AUTHORIZED = 1;
+  // Everything held was captured.
+  PAYMENT_STATUS_CAPTURED = 2;
+  // The rest was released by the merchant.
+  PAYMENT_STATUS_RELEASED = 3;
+  // The rest was released because the hold expired.
+  PAYMENT_STATUS_EXPIRED = 4;
+}
+
+// Payment is a hold on a customer's money and what happened to it since.
+message Payment {
+  // id is the payment's UUID.
+  string id = 1;
+  // reference is the short code shown to the customer.
+  string reference = 2;
+  // wallet_id is the customer's wallet the money is held in.
+  string wallet_id = 3;
+  // status says what is left of the hold.
+  PaymentStatus status = 4;
+  // amount is what was authorized.
+  Money amount = 5;
+  // captured_minor went to the merchant.
+  int64 captured_minor = 6;
+  // released_minor went back to the customer without being captured.
+  int64 released_minor = 7;
+  // refunded_minor went back to the customer after capture; never more than captured_minor.
+  int64 refunded_minor = 8;
+  // description is shown to the customer.
+  string description = 9;
+  // expires_at is when what is still held is released.
+  google.protobuf.Timestamp expires_at = 10;
+  // created_at is when it was authorized.
+  google.protobuf.Timestamp created_at = 11;
+  // updated_at is when it last changed.
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+// AuthorizePaymentRequest asks to hold an amount.
+message AuthorizePaymentRequest {
+  // idempotency_key is new for each operation and reused only to retry it; a UUID fits.
+  string idempotency_key = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_-]{16,64}$"];
+  // wallet_id is the customer's wallet to hold the money in.
+  string wallet_id = 2 [(buf.validate.field).string.uuid = true];
+  // amount is what to hold.
+  Money amount = 3 [(buf.validate.field).required = true];
+  // description is shown to the customer.
+  string description = 4 [(buf.validate.field).string.max_len = 140];
+  // expires_in is how long the money stays held unless captured or released; seven days at most.
+  google.protobuf.Duration expires_in = 5 [(buf.validate.field).duration = {
+    gte: {seconds: 60}
+    lte: {seconds: 604800}
+  }];
+}
+
+// AuthorizePaymentResponse is the payment after the call.
+message AuthorizePaymentResponse {
+  // payment is the payment as it is now.
+  Payment payment = 1;
+  // replayed is true when the idempotency key repeated an earlier call.
+  bool replayed = 2;
+}
+
+// CapturePaymentRequest takes part or all of what is still held.
+message CapturePaymentRequest {
+  // idempotency_key is new for each operation and reused only to retry it; a UUID fits.
+  string idempotency_key = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_-]{16,64}$"];
+  // payment_id is one of the caller's payments.
+  string payment_id = 2 [(buf.validate.field).string.uuid = true];
+  // amount is at most what is still held.
+  Money amount = 3 [(buf.validate.field).required = true];
+}
+
+// CapturePaymentResponse is the payment after the call.
+message CapturePaymentResponse {
+  // payment is the payment as it is now.
+  Payment payment = 1;
+  // replayed is true when the idempotency key repeated an earlier call.
+  bool replayed = 2;
+}
+
+// ReleasePaymentRequest gives back what is still held.
+message ReleasePaymentRequest {
+  // idempotency_key is new for each operation and reused only to retry it; a UUID fits.
+  string idempotency_key = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_-]{16,64}$"];
+  // payment_id is one of the caller's payments.
+  string payment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+// ReleasePaymentResponse is the payment after the call.
+message ReleasePaymentResponse {
+  // payment is the payment as it is now.
+  Payment payment = 1;
+  // replayed is true when the idempotency key repeated an earlier call.
+  bool replayed = 2;
+}
+
+// RefundPaymentRequest gives back captured money.
+message RefundPaymentRequest {
+  // idempotency_key is new for each operation and reused only to retry it; a UUID fits.
+  string idempotency_key = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_-]{16,64}$"];
+  // payment_id is one of the caller's payments.
+  string payment_id = 2 [(buf.validate.field).string.uuid = true];
+  // amount is at most what was captured and not yet refunded.
+  Money amount = 3 [(buf.validate.field).required = true];
+}
+
+// RefundPaymentResponse is the payment after the call.
+message RefundPaymentResponse {
+  // payment is the payment as it is now.
+  Payment payment = 1;
+  // replayed is true when the idempotency key repeated an earlier call.
+  bool replayed = 2;
+}
+
+// GetPaymentRequest names a payment.
+message GetPaymentRequest {
+  // payment_id is one of the caller's payments.
+  string payment_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// GetPaymentResponse holds the payment.
+message GetPaymentResponse {
+  // payment is the payment as it is now.
+  Payment payment = 1;
+}
