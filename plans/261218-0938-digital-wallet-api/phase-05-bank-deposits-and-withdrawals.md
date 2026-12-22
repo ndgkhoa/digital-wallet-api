@@ -41,3 +41,10 @@ Money entering and leaving through an outside bank that behaves like a real one:
 
 ## Review (2026-12-22)
 Checked against `docs/code-review-checklist.md`. Fixed: a refused payout status query released the held money while the bank might have paid; a boolean parameter that switched behaviour; no concurrent withdrawal test; undocumented file kinds and rollout order. Open: hot `withdrawals_in_flight` and `bank_settlement` rows, the callback endpoint's per-IP limit, and metrics for suspense and long `processing`.
+
+## Follow-ups (2026-12-22)
+- Hot accounts: `bank_settlement` and `withdrawals_in_flight` split into sixteen each, picked by wallet, as Modern Treasury does for its settlement account and as fee revenue already is. Concurrent withdrawals from 32 wallets: 2.1 ms to 1.3 ms each (`docs/benchmarks.md`).
+- Bank callbacks have their own per-IP bucket (6,000 a minute) instead of the customers' 600, as OWASP's webhook guidance suggests: keep a limiter, separate from users, with the HMAC as the real gate.
+- `wallet worker` exports suspense balance and unsettled withdrawal count and age, read at scrape with a 2 s timeout over a partial index. Alert rules stay in phase 08.
+- `TestErrorCodes_EachMappedCodeIsDocumentedAndInTheContract` and `TestDomainErrors_EachHasARowOrIsInternal` keep the error table complete; three client errors that ended as 500 now answer `validation_failed`.
+
