@@ -12,7 +12,13 @@ Load-test results, with the hardware they ran on. How to run them: `make load-up
 | 2026-12-21 | Apple M4, 16 GB, Docker Desktop | plus Postgres tuned in compose | 119,567 | 0 | 2.4 ms | 23 ms | 947 ms | 3.8 s |
 | 2026-12-21 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | same code | 120,001 | 0 | 7.3 ms | 11 ms | 17 ms | 555 ms |
 | 2026-12-21 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | PIN peppered, then argon2id at 8 MiB | 120,001 | 0 | 9.0 ms | 20 ms | 38 ms | 363 ms |
+| 2026-12-22 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | `develop` before deposits and withdrawals, run beside the next row | 120,000 | 0 | 9.1 ms | 23 ms | 45 ms | 393 ms |
+| 2026-12-22 | GitHub Actions ubuntu-latest (4 vCPU, 16 GB), Docker | deposits, withdrawals; limits read `wallet_outgoing` | 120,001 | 0 | 8.9 ms | 20 ms | 34 ms | 343 ms |
 
 ### What limited it
 - Before the split, every transfer locked the one `fee_revenue` row until commit; lock waits dominated the slow-statement log. The split cut them about fifteenfold.
 - After it, slow commits dominate, rising during checkpoints. Docker Desktop's virtual disk on macOS stalls fsync far more than Linux; the Linux runner, with the same code, meets the 300 ms objective at 17 ms p99 and is the reference.
+
+### Shared runners vary
+On 2026-12-22 the same `develop` commit ran at 9.1 ms p50 in one run and 2.6 s in two others, with runners started at the same time as the pull request's. Compare a change only against a run of its base made beside it, and repeat a run that misses the objective before reading anything into it.
+
