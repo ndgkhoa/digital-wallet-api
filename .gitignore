@@ -7,3 +7,4 @@ coverage.out
 .env
 .openapi-base.yaml
 /deploy/certs/
+/backups/
