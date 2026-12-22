@@ -29,6 +29,8 @@ type Workers struct {
 	Deposits DepositConfirmer
 	Payouts  PayoutAdvancer
 	Holds    HoldExpirer
+	// Reconciliation is registered only when its reconciler is set.
+	Reconciliation Reconciliation
 }
 
 // jobLog writes each job's one summary log line.
@@ -92,6 +94,15 @@ func addPeriodicWorkers(workers *river.Workers, deps Workers) ([]*river.Periodic
 			return nil, err
 		}
 		periodic = append(periodic, holdExpiryJob())
+	}
+	if r := deps.Reconciliation; r.Reconciler != nil {
+		if r.Ledger == nil || r.Inconsistencies == nil {
+			return nil, errors.New("the reconciliation job needs the ledger and a gauge")
+		}
+		if err := river.AddWorkerSafely(workers, &ReconciliationDueWorker{deps: r}); err != nil {
+			return nil, err
+		}
+		periodic = append(periodic, reconciliationJob())
 	}
 	return periodic, nil
 }
