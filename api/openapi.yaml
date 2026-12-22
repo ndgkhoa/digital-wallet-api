@@ -29,6 +29,8 @@ tags:
     description: Read-only views of the double-entry ledger, for staff.
   - name: funding
     description: Money coming in from the bank and going out to it.
+  - name: reconciliation
+    description: Differences between the bank's daily settlement files and the ledger, and how operators resolve them.
   - name: payments
     description: |-
       A merchant's request for money, made over the internal gRPC API, that the customer approves here with
@@ -414,6 +416,305 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/settlement-breaks:
+    get:
+      operationId: listSettlementBreaks
+      tags: [reconciliation]
+      summary: List settlement breaks
+      description: |-
+        Differences between the bank's settlement files and the ledger, oldest first, for staff.
+
+        Error codes: validation_failed (including an invalid cursor), unauthenticated, forbidden.
+      x-roles: [support, operator, admin]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only breaks in this status.
+          schema:
+            $ref: '#/components/schemas/SettlementBreakStatus'
+        - name: type
+          in: query
+          required: false
+          description: Only breaks of this type.
+          schema:
+            $ref: '#/components/schemas/SettlementBreakType'
+        - name: business_date
+          in: query
+          required: false
+          description: Only breaks of this business date.
+          schema:
+            type: string
+            format: date
+            maxLength: 10
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of breaks.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementBreakPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/settlement-breaks/{break_id}:
+    get:
+      operationId: getSettlementBreak
+      tags: [reconciliation]
+      summary: Get a settlement break
+      description: |-
+        One break with who works on it, how it was resolved and the correction it posted.
+
+        Error codes: validation_failed, unauthenticated, forbidden, not_found (404).
+      x-roles: [support, operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/BreakId'
+      responses:
+        '200':
+          description: The break.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementBreak'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/settlement-breaks/{break_id}/assign:
+    post:
+      operationId: assignSettlementBreak
+      tags: [reconciliation]
+      summary: Give a break to an operator
+      description: |-
+        Names the operator or admin who works on the break; it can change hands until the break is resolved.
+
+        Error codes: validation_failed (including an assignee who is not an active operator or admin); unauthenticated (401); forbidden (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/BreakId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignSettlementBreakRequest'
+      responses:
+        '200':
+          description: The break.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementBreak'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/settlement-breaks/{break_id}/resolve:
+    post:
+      operationId: resolveSettlementBreak
+      tags: [reconciliation]
+      summary: Explain a break, with a correction if money must move
+      description: |-
+        Without an adjustment the break is resolved with the reason. With one it waits in pending_approval
+        until a second operator approves it; nothing moves until then.
+
+        Error codes: validation_failed; unauthenticated (401); forbidden (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/BreakId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveSettlementBreakRequest'
+      responses:
+        '200':
+          description: The break.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementBreak'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/settlement-breaks/{break_id}/approve:
+    post:
+      operationId: approveSettlementBreak
+      tags: [reconciliation]
+      summary: Approve a proposed correction as a second operator
+      description: |-
+        Posts the correction between bank_settlement and its counterpart, and resolves the break. The operator
+        who proposed it cannot approve it. A retry with the same Idempotency-Key posts nothing again and answers
+        with the break as it is now and Idempotent-Replayed: true.
+
+        Error codes: idempotency_key_missing, validation_failed (400); unauthenticated (401); forbidden, second_operator_required (403); not_found (404); idempotency_key_in_progress, invalid_state (409); idempotency_key_reused (422); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/BreakId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The correction is posted and the break resolved.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/Idempotent-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementBreak'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/settlement-breaks/{break_id}/reject:
+    post:
+      operationId: rejectSettlementBreak
+      tags: [reconciliation]
+      summary: Send a proposed correction back
+      description: |-
+        The break is open again, without the correction; the reason is kept in the audit log.
+
+        Error codes: validation_failed; unauthenticated (401); forbidden, second_operator_required (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/BreakId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectSettlementBreakRequest'
+      responses:
+        '200':
+          description: The break.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementBreak'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -917,6 +1218,15 @@ components:
         pattern: '^[0-9]{6}$'
         minLength: 6
         maxLength: 6
+    BreakId:
+      name: break_id
+      in: path
+      required: true
+      description: Settlement break ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
     AccountId:
       name: account_id
       in: path
@@ -1606,6 +1916,205 @@ components:
           maxLength: 64
           description: Our reference on the transaction, such as a withdrawal's WDR code.
           example: WDR-7KQ2MZXW4B
+    SettlementBreakStatus:
+      type: string
+      enum: [open, pending_approval, resolved]
+      description: |-
+        open: nobody has explained it. pending_approval: a correction waits for a second operator.
+        resolved: explained, and corrected if money had to move.
+      example: open
+    SettlementBreakType:
+      type: string
+      enum: [missing_at_bank, missing_in_ledger, amount_differs, reference_differs, duplicate, timing]
+      description: |-
+        missing_at_bank: booked by us, not in the bank's file of that day or the next. missing_in_ledger: in the
+        file, booked nowhere. amount_differs: same bank ID, another amount. reference_differs: same direction
+        and amount within a day, another bank ID. duplicate: a bank ID listed again. timing: booked by us and
+        not yet in a file; it waits for the next day's.
+      example: amount_differs
+    SettlementBreak:
+      type: object
+      additionalProperties: false
+      required: [id, business_date, type, status, currency, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Break ID.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a91
+        business_date:
+          type: string
+          format: date
+          maxLength: 10
+          description: The settlement date of the file, or the day the ledger booked the record.
+          example: '2026-12-21'
+        type:
+          $ref: '#/components/schemas/SettlementBreakType'
+        status:
+          $ref: '#/components/schemas/SettlementBreakStatus'
+        line_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The row of the bank's file, when the break has one.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a92
+        record_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The deposit or withdrawal the ledger booked, when the break has one.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a93
+        record_type:
+          type: string
+          enum: [deposit, payout]
+          description: Whether the record is a deposit or a withdrawal's payout.
+          example: payout
+        bank_amount:
+          $ref: '#/components/schemas/MinorUnits'
+        ledger_amount:
+          $ref: '#/components/schemas/MinorUnits'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
+        assignee_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The operator working on it.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a94
+        reason:
+          type: string
+          maxLength: 500
+          pattern: '^[^\x00-\x1f\x7f]+$'
+          description: How it was explained.
+          example: Bank fee taken from the payout
+        resolved_by:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: Who explained it; absent when a later run cleared it.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a94
+        adjustment:
+          $ref: '#/components/schemas/SettlementAdjustment'
+        approved_by:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The second operator who approved the correction.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a95
+        entry_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: The journal entry of the approved correction.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a96
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When a run first found it.
+          example: '2026-12-22T00:30:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it last changed.
+          example: '2026-12-22T02:00:00Z'
+        resolved_at:
+          type: string
+          format: date-time
+          maxLength: 64
+          description: When it was resolved.
+          example: '2026-12-22T02:00:00Z'
+    SettlementAdjustment:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, effect, counterpart]
+      properties:
+        amount:
+          type: string
+          description: Amount to correct, in minor units.
+          pattern: '^[1-9][0-9]{0,18}$'
+          maxLength: 19
+          example: '1'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code; the break's currency.
+          example: VND
+        effect:
+          type: string
+          enum: [bank_has_more, bank_has_less]
+          description: |-
+            bank_has_more: the bank holds more than bank_settlement shows, so the correction debits it.
+            bank_has_less: the bank holds less, so the correction credits it.
+          example: bank_has_less
+        counterpart:
+          type: string
+          enum: [suspense, reconciliation_adjustments]
+          description: |-
+            suspense: customer money operators still have to place, such as a deposit nobody booked.
+            reconciliation_adjustments: money that is no one's, such as a bank fee.
+          example: reconciliation_adjustments
+    SettlementBreakPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          description: Breaks, oldest first.
+          items:
+            $ref: '#/components/schemas/SettlementBreak'
+        next_cursor:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          maxLength: 22
+          description: Pass as cursor for the next page; absent on the last page.
+          example: AZPyxHseeMKaUTsOjx0qdw
+    AssignSettlementBreakRequest:
+      type: object
+      additionalProperties: false
+      required: [assignee_id]
+      properties:
+        assignee_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: An active operator or admin.
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a94
+    ResolveSettlementBreakRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: '^[^\x00-\x1f\x7f]+$'
+          description: How the break is explained, for auditors.
+          example: Bank fee taken from the payout
+        adjustment:
+          $ref: '#/components/schemas/SettlementAdjustment'
+    RejectSettlementBreakRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: '^[^\x00-\x1f\x7f]+$'
+          description: Why the correction is wrong, for the operator who proposed it.
+          example: Customer money goes to suspense, not to adjustments
     PostingPage:
       type: object
       additionalProperties: false

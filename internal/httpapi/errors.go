@@ -19,6 +19,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
+	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -65,6 +66,7 @@ var (
 	codePINIncorrect             = httpserver.ErrorCode{Status: http.StatusUnprocessableEntity, Code: "pin_incorrect", Title: "PIN incorrect"}
 	codePINLocked                = httpserver.ErrorCode{Status: http.StatusLocked, Code: "pin_locked", Title: "PIN locked"}
 	codeInvalidState             = httpserver.ErrorCode{Status: http.StatusConflict, Code: "invalid_state", Title: "Invalid state"}
+	codeSecondOperatorRequired   = httpserver.ErrorCode{Status: http.StatusForbidden, Code: "second_operator_required", Title: "Second operator required"}
 )
 
 var moneyErrors = []errorMapping{
@@ -93,6 +95,13 @@ var moneyErrors = []errorMapping{
 	{hold.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{funding.ErrBankAccountInvalid, httpserver.CodeValidationFailed, "The bank account number must be 6 to 19 digits.", []httpserver.FieldError{{Field: "bank_account.account_number", Code: "pattern"}}},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
+	{reconcile.ErrBreakNotFound, httpserver.CodeNotFound, "", nil},
+	{reconcile.ErrInvalidState, codeInvalidState, "The break is resolved already, or has no correction waiting for approval.", nil},
+	{reconcile.ErrSecondOperator, codeSecondOperatorRequired, "Another operator must approve or reject a correction you proposed.", nil},
+	{reconcile.ErrInvalidAssignee, httpserver.CodeValidationFailed, "Assign the break to an active operator or admin.", []httpserver.FieldError{{Field: "assignee_id", Code: "invalid"}}},
+	{reconcile.ErrInvalidReason, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "reason", Code: "pattern"}}},
+	{reconcile.ErrInvalidAdjust, httpserver.CodeValidationFailed, "The adjustment must be a positive amount in the break's currency.", []httpserver.FieldError{{Field: "adjustment", Code: "invalid"}}},
+	{reconcile.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},
 }
 
