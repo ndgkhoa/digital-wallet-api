@@ -87,6 +87,25 @@ func TestApprove_Refuses(t *testing.T) {
 	}
 }
 
+func TestPending_RefusesWhatNeedsAnApproval(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	payer := f.customer(t, "0901000001", 1_000_000)
+	shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
+	created, err := f.holds.Create(t.Context(), authorize(t, shop, payer, 300_000).Create)
+	require.NoError(t, err)
+	badKey := approval(payer, created.Hold, "short")
+
+	_, refund := f.holds.Refund(t.Context(), change(t, shop, created.Hold, 1))
+	_, release := f.holds.Release(t.Context(), change(t, shop, created.Hold, 0))
+	_, key := f.approvals.Approve(t.Context(), badKey)
+
+	require.ErrorIs(t, refund, hold.ErrInvalidState)
+	require.ErrorIs(t, release, hold.ErrInvalidState)
+	require.ErrorIs(t, key, hold.ErrIdempotencyKey)
+	require.Zero(t, f.entries(t))
+}
+
 func TestApprove_NeedsThePayersPIN(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

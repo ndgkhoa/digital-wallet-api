@@ -91,6 +91,23 @@ func TestPaymentService_AnswersDomainErrorsWithTheirCode(t *testing.T) {
 			_, err := client.CapturePayment(t.Context(), &walletv1.CapturePaymentRequest{IdempotencyKey: key(), PaymentId: pending.GetPayment().GetId(), Amount: vnd(1)})
 			return err
 		}},
+		{name: "key reused for another amount", code: "FailedPrecondition", reason: "idempotency_key_reused", call: func() error {
+			reused := &walletv1.CreatePaymentRequest{IdempotencyKey: key(), Amount: vnd(100_000)}
+			if _, err := client.CreatePayment(t.Context(), reused); err != nil {
+				return err
+			}
+			reused.Amount = vnd(200_000)
+			_, err := client.CreatePayment(t.Context(), reused)
+			return err
+		}},
+		{name: "release of an unknown payment", code: "NotFound", reason: "not_found", call: func() error {
+			_, err := client.ReleasePayment(t.Context(), &walletv1.ReleasePaymentRequest{IdempotencyKey: key(), PaymentId: key()})
+			return err
+		}},
+		{name: "refund of an unknown payment", code: "NotFound", reason: "not_found", call: func() error {
+			_, err := client.RefundPayment(t.Context(), &walletv1.RefundPaymentRequest{IdempotencyKey: key(), PaymentId: key(), Amount: vnd(1)})
+			return err
+		}},
 		{name: "unknown payment", code: "NotFound", reason: "not_found", call: func() error {
 			_, err := client.GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
 			return err
