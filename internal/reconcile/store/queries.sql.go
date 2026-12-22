@@ -13,10 +13,11 @@ import (
 )
 
 const allowBatchStatements = `-- name: AllowBatchStatements :exec
-SELECT set_config('statement_timeout', '60s', true)
+SELECT set_config('statement_timeout', '60s', true), set_config('lock_timeout', '60s', true)
 `
 
-// A day's file and run are batch work: they get the reports' 60 s instead of the app's 5 s, for this transaction only.
+// A day's file and run are batch work: for this transaction only, a statement may take the reports' 60 s, and
+// a run may wait as long for another run of its date to finish, instead of the app's 5 s and 2 s.
 func (q *Queries) AllowBatchStatements(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, allowBatchStatements)
 	return err
