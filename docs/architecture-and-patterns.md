@@ -47,13 +47,15 @@ A domain that does not need one of these files leaves it out. It never adds a di
 
 A domain whose use cases sit on both sides of a job queue splits its service by side, one file each. `funding` has `deposit.go` and `withdrawals.go` for requests, `payouts.go` for what workers run, `inbox.go` for partner callbacks stored before a job acts on them, and `bank_account.go` for the cipher of a sensitive field.
 
+`reconcile` keeps the parts it can prove without a database in their own files: `settlement_file.go` parses the bank's file and `matching.go` pairs lines with ledger records as pure functions, so fuzz and property tests reach them directly. `settlement_break.go` is the aggregate, `service.go` imports files and runs a date, and `operations.go` holds what operators do to a break.
+
 ## Patterns we use
 
 | Pattern | Problem it solves | Where | Rule |
 |---|---|---|---|
 | **Aggregate** (DDD) | Rules spread over handlers and SQL | `Transfer`, `Withdrawal`, `Hold`, `Account` | Only the aggregate changes its state. One aggregate per transaction, except the ledger posting that goes with it. |
 | **Value object** | Amounts mixed across currencies, overflows | `money.Amount`, `PhoneNumber`, `IdempotencyKey` | Immutable; operations return new values; compared by value. |
-| **State machine** (State pattern, table form) | Illegal status jumps | Transfer, withdrawal, hold, settlement break | Transitions in one table per aggregate; `transition(to)` checks it; the database has a matching `check`. |
+| **State machine** (State pattern, table form) | Illegal status jumps | Transfer, withdrawal, hold, settlement break (`open` → `pending_approval` → `resolved`, or back to `open`) | Transitions in one table per aggregate; `transition(to)` checks it; the database has a matching `check`. |
 | **Repository** | sqlc row types leaking into the domain | `<domain>/repository.go` | Takes and returns domain types. sqlc types never leave this file. Has `WithTx(tx)` returning a repository bound to the transaction. |
 | **Unit of work** | Several writes that must commit together | `platform/postgres.InTx` | The service opens it; repositories and `ledger.Post` join it. Retries the whole function on serialization failure. |
 | **Application service** | Use case logic in handlers | `<domain>/service.go` | One exported method per use case. Takes a command struct and the actor; returns a domain result. |
