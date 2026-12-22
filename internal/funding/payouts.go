@@ -57,13 +57,7 @@ func (p *Payouts) Advance(ctx context.Context, id uuid.UUID) (Withdrawal, error)
 	if err != nil || w.Final() {
 		return w, err
 	}
-	sent := w.status == Processing
-	if !sent {
-		if err := p.markSent(ctx, w.id); err != nil {
-			return w, err
-		}
-	}
-	t, err := p.ask(ctx, w, sent)
+	t, err := p.current(ctx, w)
 	switch {
 	case errors.Is(err, bank.ErrRejected):
 		return p.finish(ctx, w, outcome{status: Failed, reason: reasonBankRejected})
@@ -77,14 +71,27 @@ func (p *Payouts) Advance(ctx context.Context, id uuid.UUID) (Withdrawal, error)
 	return w, ErrPayoutProcessing
 }
 
-// ask looks before sending again; the idempotency key pays once anyway.
-func (p *Payouts) ask(ctx context.Context, w Withdrawal, sent bool) (bank.Transaction, error) {
-	if sent {
-		t, err := p.deps.Bank.PayoutByReference(ctx, w.reference)
-		if !errors.Is(err, bank.ErrNotFound) {
-			return t, err
+// current looks up a payout that may have been sent, and sends one that was not.
+func (p *Payouts) current(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
+	if w.status == Pending {
+		if err := p.markSent(ctx, w.id); err != nil {
+			return bank.Transaction{}, err
 		}
+		return p.send(ctx, w)
 	}
+	t, err := p.deps.Bank.PayoutByReference(ctx, w.reference)
+	switch {
+	case errors.Is(err, bank.ErrNotFound):
+		return p.send(ctx, w)
+	case errors.Is(err, bank.ErrRejected):
+		// A refused status query says nothing about the payout, so it must not release the money.
+		return t, fmt.Errorf("%w: status query refused: %s", bank.ErrUnavailable, err.Error())
+	}
+	return t, err
+}
+
+// send pays under the withdrawal's ID, so a repeat after a lost reply pays once.
+func (p *Payouts) send(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
 	number, err := p.deps.Accounts.open(w.bankAccount, w.reference)
 	if err != nil {
 		return bank.Transaction{}, err

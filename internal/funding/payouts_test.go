@@ -254,3 +254,22 @@ func TestAdvance_SendsNothingWhenTheAccountKeyIsGone(t *testing.T) {
 	require.Zero(t, f.bankCalls.Load(), "the bank is never called with an account we cannot read")
 	f.requireStatus(t, w, funding.Processing)
 }
+
+func TestAdvance_RefusedStatusQueryKeepsTheMoneyHeld(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c, w := f.requested(t)
+	_, sent := f.payouts.Advance(t.Context(), w.ID())
+	require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}))
+	t.Cleanup(refusing.Close)
+
+	_, err := f.newPayouts(t, newBankClient(t, refusing.URL)).Advance(t.Context(), w.ID())
+
+	require.ErrorIs(t, err, bank.ErrUnavailable)
+	require.NotErrorIs(t, err, bank.ErrRejected)
+	f.requireStatus(t, w, funding.Processing)
+	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID), "the bank may have paid, so nothing is released")
+}

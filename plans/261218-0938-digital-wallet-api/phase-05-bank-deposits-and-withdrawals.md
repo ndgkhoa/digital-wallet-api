@@ -38,3 +38,6 @@ Money entering and leaving through an outside bank that behaves like a real one:
 ## Success criteria
 - [x] No transaction is open during a bank call. `TestAdvance_HoldsNoTransactionWhileTheBankIsSlow` reads `pg_stat_activity` while the bank is delayed; it fails when the call is moved into a transaction.
 - [x] Killing the worker at any point leaves every withdrawal recoverable and the ledger balanced. Each step is a separate commit (hold, marked sent, bank call, outcome), each is repeatable, and River runs a killed worker's job again after 2 minutes. Tests fail each step in turn (`TestAdvance_FailureMarkingItSentSendsNothing`, `TestAdvance_FailurePostingTheOutcomeIsRetried`, lost replies, network faults) and check one posting and a balanced ledger.
+
+## Review (2026-12-22)
+Checked against `docs/code-review-checklist.md`. Fixed: a refused payout status query released the held money while the bank might have paid; a boolean parameter that switched behaviour; no concurrent withdrawal test; undocumented file kinds and rollout order. Open: hot `withdrawals_in_flight` and `bank_settlement` rows, the callback endpoint's per-IP limit, and metrics for suspense and long `processing`.
