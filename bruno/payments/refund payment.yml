@@ -1,0 +1,19 @@
+info:
+  name: refund payment
+  type: grpc
+  seq: 4
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.PaymentService/RefundPayment
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "idempotency_key": "{{$randomUUID}}",
+          "payment_id": "{{paymentId}}",
+          "amount": { "minor": "50000", "currency": "VND" }
+        }

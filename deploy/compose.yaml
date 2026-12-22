@@ -76,9 +76,16 @@ services:
       WALLET_BANK_ACCOUNT_KEYS: ${WALLET_BANK_ACCOUNT_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID: ${WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID:-local-1}
       WALLET_BANK_ACCOUNT_LOOKUP_KEY: ${WALLET_BANK_ACCOUNT_LOOKUP_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      # From `make certs`; the merchant certificate there is the seeded merchant's.
+      WALLET_GRPC_TLS_CERT: /certs/server.pem
+      WALLET_GRPC_TLS_KEY: /certs/server-key.pem
+      WALLET_GRPC_CLIENT_CA: /certs/ca.pem
+    volumes:
+      - ./certs:/certs:ro
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8081:8081"
+      - "127.0.0.1:9090:9090"
     depends_on:
       migrate:
         condition: service_completed_successfully

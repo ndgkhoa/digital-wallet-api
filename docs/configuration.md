@@ -82,6 +82,14 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 | `WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID` | **R** | key that encrypts new account numbers |
 | `WALLET_BANK_ACCOUNT_LOOKUP_KEY` | **R** | base64 32-byte HMAC key for finding equal account numbers; never rotated; staging and production refuse the all-zero local keys |
 
+## gRPC
+| Variable | Default | Meaning |
+|---|---|---|
+| `WALLET_GRPC_ADDR` | `:9090` | internal `wallet.v1.PaymentService` address, TLS 1.3 only |
+| `WALLET_GRPC_TLS_CERT` | **R** for serve | PEM certificate of the gRPC server |
+| `WALLET_GRPC_TLS_KEY` | **R** for serve | PEM key of the gRPC server |
+| `WALLET_GRPC_CLIENT_CA` | **R** for serve | PEM CA that signs merchants' client certificates; a caller without one is refused at the handshake. `make certs` writes local ones to `deploy/certs` |
+
 ## Worker
 | Variable | Default | Meaning |
 |---|---|---|

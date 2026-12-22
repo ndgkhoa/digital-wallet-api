@@ -14,7 +14,11 @@ const (
 	HTTPRoute  = "http.route"
 	HTTPStatus = "http.response.status_code"
 	ClientIP   = "client_ip"
-	DurationMS = "duration_ms"
+
+	RPCMethod     = "rpc.method"
+	RPCStatus     = "rpc.grpc.status_code"
+	ClientService = "client_service"
+	DurationMS    = "duration_ms"
 
 	JobKind     = "job.kind"
 	JobID       = "job.id"

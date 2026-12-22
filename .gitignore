@@ -6,3 +6,4 @@ coverage.out
 .DS_Store
 .env
 .openapi-base.yaml
+/deploy/certs/

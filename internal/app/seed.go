@@ -23,6 +23,8 @@ import (
 const (
 	SeedPassword = "seed-password-1"
 	SeedPIN      = "147258"
+	// SeedMerchantIdentity is the URI `wallet certs` puts in the sample merchant's client certificate.
+	SeedMerchantIdentity = "spiffe://digital-wallet-api/merchant/sample-shop"
 )
 
 const (
@@ -43,6 +45,7 @@ var seedUsers = []struct {
 	{"0900000004", "Nhân viên Hỗ trợ", identity.RoleSupport, 0},
 	{"0900000005", "Nhân viên Vận hành", identity.RoleOperator, 0},
 	{"0900000006", "Quản trị viên", identity.RoleAdmin, 0},
+	{"0900000007", "Cửa hàng Thanh toán", identity.RoleMerchant, 0},
 }
 
 // SeedOptions adds load-test customers: 0910000000 and up, each with 1,000,000 VND.
@@ -117,6 +120,11 @@ func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logge
 	actor := identity.Actor{UserID: wallet.UserID, SessionID: ids.New(), Role: role}
 	if err := d.identity.SetPIN(ctx, actor, identity.SetPINCommand{Password: SeedPassword, PIN: SeedPIN}); err != nil {
 		return err
+	}
+	if role == identity.RoleMerchant {
+		if err := d.identity.BindMerchant(ctx, wallet.UserID, SeedMerchantIdentity); err != nil {
+			return err
+		}
 	}
 	if balance > 0 {
 		if err := seedDeposit(ctx, db, d.ledger, wallet.AccountID, phone, balance); err != nil && !errors.Is(err, ledger.ErrDuplicateEntry) {

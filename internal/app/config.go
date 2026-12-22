@@ -36,6 +36,7 @@ type Config struct {
 	Money  MoneyConfig  `envPrefix:"WALLET_"`
 	Worker WorkerConfig `envPrefix:"WALLET_WORKER_"`
 	Bank   BankConfig   `envPrefix:"WALLET_BANK_"`
+	GRPC   GRPCConfig   `envPrefix:"WALLET_GRPC_"`
 }
 
 // BankConfig is only where the bank is; bank.Defaults fixes its timeouts.

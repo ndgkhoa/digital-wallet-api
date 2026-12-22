@@ -43,8 +43,8 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 		roles = append(roles, role)
 	}
 	require.NoError(t, rows.Err())
-	require.Equal(t, []string{"customer", "customer", "customer", "support", "operator", "admin", "customer", "customer", "customer"}, roles)
-	require.Equal(t, 21, bytes.Count(logs.Bytes(), []byte("seeded user")))
+	require.Equal(t, []string{"customer", "customer", "customer", "support", "operator", "admin", "merchant", "customer", "customer", "customer"}, roles)
+	require.Equal(t, 24, bytes.Count(logs.Bytes(), []byte("seeded user")))
 	var balance, pins int64
 	pool := database.Connect(t).Pool()
 	require.NoError(t, pool.QueryRow(t.Context(), `
@@ -53,7 +53,10 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 		WHERE u.phone_number = '+84900000001'`).Scan(&balance))
 	require.Equal(t, int64(10_000_000), balance, "the deposit is made once")
 	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM transaction_pins").Scan(&pins))
-	require.Equal(t, int64(9), pins)
+	require.Equal(t, int64(10), pins)
+	var merchants int64
+	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM merchants WHERE client_identity = $1", SeedMerchantIdentity).Scan(&merchants))
+	require.Equal(t, int64(1), merchants, "the merchant is bound to the dev certificate once")
 	require.NotContains(t, logs.String(), "0900000001")
 }
 
