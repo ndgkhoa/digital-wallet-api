@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -53,4 +54,36 @@ func TestCertsCommand_RefusesAMerchantThatIsNotAURI(t *testing.T) {
 	command.SetOut(&bytes.Buffer{})
 
 	require.ErrorContains(t, command.Execute(), "not a URI")
+}
+
+func TestCertsCommand_ReportsAnOutputItCannotWrite(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T) string
+		wantErr error
+	}{
+		{name: "a file where the directory goes", prepare: func(t *testing.T) string {
+			t.Helper()
+			path := filepath.Join(t.TempDir(), "certs")
+			require.NoError(t, os.WriteFile(path, nil, 0o600))
+			return path
+		}, wantErr: syscall.ENOTDIR},
+		{name: "a directory where a certificate goes", prepare: func(t *testing.T) string {
+			t.Helper()
+			dir := t.TempDir()
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "ca.pem"), 0o750))
+			return dir
+		}, wantErr: syscall.EISDIR},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			command := newCertsCommand()
+			command.SetArgs([]string{"--out", tt.prepare(t)})
+			command.SetOut(&bytes.Buffer{})
+
+			require.ErrorIs(t, command.Execute(), tt.wantErr)
+		})
+	}
 }
