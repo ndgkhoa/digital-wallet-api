@@ -29,7 +29,7 @@
 - **Daily reconciliation.** Each finished day's settlement file, from the bank or an operator, is matched against deposits and settled withdrawals in tiers: bank ID and amount, bank ID alone, then amount within a day. Every difference is a break that staff assign and resolve through `/v1/admin/settlement-breaks`; a correction that moves money posts only after a second operator approves it, and every action is audited. An hourly job also checks every balance against its postings.
 - **Audit and webhooks.** Logins, refused passwords, PIN changes and lockouts, account closures and operator actions are audited in their own transactions, with the client's IP and user agent. Merchants receive their payment events at HTTPS endpoints, signed as Standard Webhooks, retried for about a day and redeliverable; private addresses are refused after DNS resolution.
 - **Observable.** Traces follow a request into its database writes, the jobs it queued and the bank calls they made. RED metrics for HTTP and gRPC, business counters, multi-window burn-rate alerts tested with `promtool`, and a runbook entry per alert. `make up-observability` adds Grafana with Prometheus, Tempo and Loki; `make backup` and `make restore` move the database, and a weekly job proves a restore.
-- **Measured.** k6 at 200 transfers a second for 10 minutes: p99 17 ms on a Linux runner ([benchmarks](docs/benchmarks.md)).
+- **Measured.** Ten 10-minute chaos runs (SIGKILL of the service and worker, Postgres restarts, the bank cut off; 160 faults): 577,529 acknowledged transfers, none lost or duplicated, every invariant held. k6 at 100 transfers a second on a 4-vCPU runner: p99 36–73 ms ([benchmarks](docs/benchmarks.md)).
 
 ## Stack
 
