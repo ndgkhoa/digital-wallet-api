@@ -100,5 +100,5 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 ## Worker
 | Variable | Default | Meaning |
 |---|---|---|
-| `WALLET_WORKER_CONCURRENCY` | `50` | jobs one `wallet worker` runs at once; River fetches at most this many every 100 ms, so it also caps jobs a second |
+| `WALLET_WORKER_CONCURRENCY` | `20` | jobs one `wallet worker` runs at once; River fetches at most this many every 100 ms, so it also caps jobs a second |
 | `WALLET_WORKER_SOFT_STOP_TIMEOUT` | `20s` | time running jobs may finish on SIGTERM |
