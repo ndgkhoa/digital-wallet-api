@@ -124,3 +124,26 @@ func (q *Queries) ListTransfers(ctx context.Context, arg ListTransfersParams) ([
 	}
 	return items, nil
 }
+
+const transferKeyMismatches = `-- name: TransferKeyMismatches :one
+SELECT
+  (SELECT count(*) FROM idempotency_keys k
+   WHERE k.operation = 'transfer' AND k.result_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.id = k.result_id))::bigint AS keys_without_transfer,
+  (SELECT count(*) FROM transfers t
+   WHERE t.status = 'completed'
+     AND NOT EXISTS (SELECT 1 FROM idempotency_keys k WHERE k.operation = 'transfer' AND k.result_id = t.id))::bigint AS transfers_without_key
+`
+
+type TransferKeyMismatchesRow struct {
+	KeysWithoutTransfer int64
+	TransfersWithoutKey int64
+}
+
+// Finished keys must name a transfer, and every completed transfer must be named by a key; the checker counts both.
+func (q *Queries) TransferKeyMismatches(ctx context.Context) (TransferKeyMismatchesRow, error) {
+	row := q.db.QueryRow(ctx, transferKeyMismatches)
+	var i TransferKeyMismatchesRow
+	err := row.Scan(&i.KeysWithoutTransfer, &i.TransfersWithoutKey)
+	return i, err
+}

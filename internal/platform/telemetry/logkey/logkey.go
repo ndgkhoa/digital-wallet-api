@@ -55,4 +55,10 @@ const (
 
 	MismatchedAccounts = "mismatched_accounts"
 	UnbalancedEntries  = "unbalanced_entries"
+
+	TransferKeysWithoutTransfer     = "transfer_keys_without_transfer"
+	TransfersWithoutKey             = "transfers_without_key"
+	WithdrawalKeysWithoutWithdrawal = "withdrawal_keys_without_withdrawal"
+	WithdrawalsWithoutKey           = "withdrawals_without_key"
+	BankTotals                      = "bank_totals"
 )

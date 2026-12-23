@@ -35,6 +35,13 @@ type Outcome struct {
 	ErrorCode string
 }
 
+// Mismatches are finished keys whose result row is missing, and result rows that no key names;
+// both are zero when every acknowledged request exists exactly once.
+type Mismatches struct {
+	KeysWithoutResult int64
+	ResultsWithoutKey int64
+}
+
 // Lease must be presented to Finish, so a request that outlived it cannot commit.
 type Lease struct {
 	userID uuid.UUID

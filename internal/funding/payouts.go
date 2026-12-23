@@ -31,6 +31,14 @@ type Unsettled struct {
 	Oldest time.Time
 }
 
+// BankTotals is what moved through the bank by our books: all deposits, succeeded withdrawals, and
+// withdrawals still waiting, which the bank may already have paid.
+type BankTotals struct {
+	Deposited int64
+	PaidOut   int64
+	Unsettled int64
+}
+
 // BankPayouts is the part of the bank client that pays withdrawals out.
 type BankPayouts interface {
 	Payout(ctx context.Context, req bank.PayoutRequest) (bank.Transaction, error)
@@ -204,4 +212,9 @@ func (p *Payouts) post(ctx context.Context, tx pgx.Tx, id uuid.UUID, o outcome, 
 		w.bankTransactionID = o.bankID
 	}
 	return w, repo.updateWithdrawal(ctx, w)
+}
+
+// TotalsOf sums deposits and paid withdrawals, for the invariant checker to compare with the bank.
+func TotalsOf(ctx context.Context, db *postgres.DB) (BankTotals, error) {
+	return newRepository(db.Pool()).bankTotals(ctx)
 }

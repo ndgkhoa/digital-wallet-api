@@ -165,3 +165,21 @@ func TestSend_ClosedSenderIsUnauthenticatedAndLeavesTheKeyFree(t *testing.T) {
 	_, err = f.transfers.Send(t.Context(), cmd)
 	require.ErrorIs(t, err, identity.ErrUserNotFound, "a retry is checked again, not told the key is in use")
 }
+
+func TestKeyMismatches_NoneAfterSendsReplaysAndRejections(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
+	key := newKey()
+	_, err := f.transfers.Send(t.Context(), send(t, alice, bob, 100_000, key))
+	require.NoError(t, err)
+	_, err = f.transfers.Send(t.Context(), send(t, alice, bob, 100_000, key))
+	require.NoError(t, err)
+	_, err = f.transfers.Send(t.Context(), send(t, bob, alice, 900_000, newKey()))
+	require.ErrorIs(t, err, ledger.ErrInsufficientFunds)
+
+	got, err := transfer.KeyMismatches(t.Context(), f.db)
+
+	require.NoError(t, err)
+	require.Equal(t, idempotency.Mismatches{}, got)
+}
