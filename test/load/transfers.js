@@ -1,5 +1,5 @@
 // Steady transfers between random customers at RATE a second.
-import { duration, login, moneyThresholds, randomPair, summaryTrendStats, transfer } from './lib.js';
+import { duration, login, moneyThresholds, phone, randomPair, summaryTrendStats, transfer } from './lib.js';
 
 export const options = {
   setupTimeout: '5m',
@@ -23,5 +23,5 @@ export function setup() {
 
 export default function (data) {
   const [from, to] = randomPair();
-  transfer(data.tokens[from], to);
+  transfer(data.tokens[from], phone(to));
 }
