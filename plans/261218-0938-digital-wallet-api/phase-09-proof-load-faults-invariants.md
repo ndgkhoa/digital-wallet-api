@@ -1,7 +1,7 @@
 ---
 phase: 9
 title: "Proof: load, faults and invariants"
-status: in-progress
+status: completed
 priority: P1
 dependencies: [5, 6, 7]
 ---

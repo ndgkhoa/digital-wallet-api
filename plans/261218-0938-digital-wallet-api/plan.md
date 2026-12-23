@@ -37,8 +37,8 @@ Double-entry digital wallet backend in Go: wallets on an append-only ledger in P
 | 06 | [Holds, refunds and the internal gRPC API](phase-06-holds-refunds-and-grpc.md) | completed |
 | 07 | [Reconciliation](phase-07-reconciliation.md) | completed |
 | 08 | [Operations: audit, webhooks, telemetry](phase-08-operations.md) | completed |
-| 09 | [Proof: load, faults and invariants](phase-09-proof-load-faults-invariants.md) | pending |
-| 10 | [Documentation and release](phase-10-documentation-and-release.md) | pending |
+| 09 | [Proof: load, faults and invariants](phase-09-proof-load-faults-invariants.md) | completed |
+| 10 | [Documentation and release](phase-10-documentation-and-release.md) | in-progress |
 
 Each phase ends with `make check` green, CI green, the review checklist passed, and small conventional commits on a branch merged into `develop`.
 

@@ -1,7 +1,7 @@
 ---
 phase: 10
 title: "Documentation and release"
-status: pending
+status: in-progress
 priority: P1
 dependencies: [9]
 ---
