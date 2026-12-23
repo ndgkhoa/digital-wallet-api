@@ -32,9 +32,10 @@ Make the repository clear to a stranger and publish the first release. Scope sto
 - [x] Bruno: every endpoint has a request, every code a client can cause has one; the rest listed with their Go tests in `docs/quality-assurance.md`
 - [x] Release workflow: release-please on main; amd64 and arm64 to GHCR with SBOM and provenance, trivy, cosign keyless sign and verify, notes with digest and checklist
 - [x] Personal data checked against Decree 356/2025 (ADR 0010), from the official text in Công báo No. 18
-- [ ] Merge develop into main, release pull request, `v0.1.0`
+- [x] Merge develop into main (PR #13, merge commit)
+- [ ] Release pull request, `v1.0.0`
 - [ ] `cosign verify` and `docker compose up` with the published image
 
 ## Decisions
 - Release PRs need a token that starts CI (`RELEASE_PLEASE_TOKEN`), since main requires CI and a PR opened with the workflow token starts none.
-- The upgrade test in the release checklist starts with `v0.1.0`; there is no earlier release to upgrade from.
+- First release is `v1.0.0`, not `v0.1.0` (user's choice, 2026-12-23, after release-please proposed 1.0.0). Breaking changes now need a major version; the upgrade test in the release checklist starts with the next release, as there is none to upgrade from.
