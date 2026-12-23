@@ -62,10 +62,11 @@ function moneyHeaders(token) {
 }
 
 // transfer sends 1,000 VND; a refusal for lack of money is an answer, not a failure.
-export function transfer(token, to) {
+// transfer pays 1,000 VND to a phone number.
+export function transfer(token, recipientPhone) {
   const response = http.post(
     `${baseUrl}/v1/transfers`,
-    JSON.stringify({ recipient: { phone_number: phone(to) }, amount: '1000', currency: 'VND' }),
+    JSON.stringify({ recipient: { phone_number: recipientPhone }, amount: '1000', currency: 'VND' }),
     { tags: { name: 'create transfer' }, headers: moneyHeaders(token), responseCallback: http.expectedStatuses(201, 422) },
   );
   check(response, { 'transfer answered': (r) => r.status === 201 || r.status === 422 });

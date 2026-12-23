@@ -1,4 +1,4 @@
-// Everyone pays one merchant at RATE a second: every transfer locks the same recipient account.
+// Everyone pays the sample merchant at RATE a second; its sixteen receipt accounts spread the locks.
 import { duration, login, moneyThresholds, summaryTrendStats, transfer, customers } from './lib.js';
 
 export const options = {
@@ -21,8 +21,9 @@ export function setup() {
   return { tokens: login() };
 }
 
-// Customer 0 is the merchant; the rest pay it.
+// The merchant make seed creates.
+const merchantPhone = '0900000007';
+
 export default function (data) {
-  const from = 1 + Math.floor(Math.random() * (customers - 1));
-  transfer(data.tokens[from], 0);
+  transfer(data.tokens[Math.floor(Math.random() * customers)], merchantPhone);
 }
