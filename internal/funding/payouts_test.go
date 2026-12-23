@@ -13,6 +13,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
@@ -302,4 +303,29 @@ func TestPayoutsUnsettled_CountsWhatWaitsOnTheBank(t *testing.T) {
 		{Status: funding.Pending, Count: 2, Oldest: start},
 		{Status: funding.Processing, Count: 1, Oldest: start},
 	}, rows)
+}
+
+func TestTotalsOf_MatchesTheBankOnceSettled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c, w := f.requested(t)
+	_, err := f.deposits.Confirm(t.Context(), f.bank.Deposit(f.reference(t, c.wallet), 250_000, "VND", banksim.Faults{}).ID)
+	require.NoError(t, err)
+	_, sent := f.payouts.Advance(t.Context(), w.ID())
+	require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
+	waiting, err := funding.TotalsOf(t.Context(), f.db)
+	require.NoError(t, err)
+	f.settle(t, w, false)
+	_, err = f.payouts.Advance(t.Context(), w.ID())
+	require.NoError(t, err)
+
+	got, err := funding.TotalsOf(t.Context(), f.db)
+	require.NoError(t, err)
+	keys, err := funding.KeyMismatches(t.Context(), f.db)
+	require.NoError(t, err)
+
+	require.Equal(t, funding.BankTotals{Deposited: 250_000, Unsettled: 1}, waiting)
+	require.Equal(t, funding.BankTotals{Deposited: 250_000, PaidOut: 300_000}, got)
+	require.Equal(t, banksim.Totals{Deposited: 250_000, PaidOut: 300_000}, f.bank.Totals(), "the bank's books say the same")
+	require.Equal(t, idempotency.Mismatches{}, keys)
 }

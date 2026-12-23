@@ -223,3 +223,8 @@ func withdrawalRejectionCode(err error) (string, bool) {
 	}
 	return "", false
 }
+
+// KeyMismatches compares finished idempotency keys with withdrawals; the invariant checker reads it with any role.
+func KeyMismatches(ctx context.Context, db *postgres.DB) (idempotency.Mismatches, error) {
+	return newRepository(db.Pool()).keyMismatches(ctx)
+}

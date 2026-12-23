@@ -12,6 +12,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const bankTotals = `-- name: BankTotals :one
+SELECT
+  (SELECT coalesce(sum(amount), 0) FROM deposits)::bigint AS deposited,
+  (SELECT coalesce(sum(amount), 0) FROM withdrawals WHERE status = 'succeeded')::bigint AS paid_out,
+  (SELECT count(*) FROM withdrawals WHERE status IN ('pending', 'processing'))::bigint AS unsettled
+`
+
+type BankTotalsRow struct {
+	Deposited int64
+	PaidOut   int64
+	Unsettled int64
+}
+
+// What moved through the bank by our books, to compare with the bank's own totals.
+func (q *Queries) BankTotals(ctx context.Context) (BankTotalsRow, error) {
+	row := q.db.QueryRow(ctx, bankTotals)
+	var i BankTotalsRow
+	err := row.Scan(&i.Deposited, &i.PaidOut, &i.Unsettled)
+	return i, err
+}
+
 const depositByBankTransaction = `-- name: DepositByBankTransaction :one
 SELECT id, bank_transaction_id, reference, wallet_id, amount, currency, status, entry_id, created_at FROM deposits WHERE bank_transaction_id = $1
 `
@@ -322,4 +343,25 @@ func (q *Queries) WithdrawalIDByReference(ctx context.Context, reference string)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const withdrawalKeyMismatches = `-- name: WithdrawalKeyMismatches :one
+SELECT
+  (SELECT count(*) FROM idempotency_keys k
+   WHERE k.operation = 'withdrawal' AND k.result_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.id = k.result_id))::bigint AS keys_without_withdrawal,
+  (SELECT count(*) FROM withdrawals w
+   WHERE NOT EXISTS (SELECT 1 FROM idempotency_keys k WHERE k.operation = 'withdrawal' AND k.result_id = w.id))::bigint AS withdrawals_without_key
+`
+
+type WithdrawalKeyMismatchesRow struct {
+	KeysWithoutWithdrawal int64
+	WithdrawalsWithoutKey int64
+}
+
+func (q *Queries) WithdrawalKeyMismatches(ctx context.Context) (WithdrawalKeyMismatchesRow, error) {
+	row := q.db.QueryRow(ctx, withdrawalKeyMismatches)
+	var i WithdrawalKeyMismatchesRow
+	err := row.Scan(&i.KeysWithoutWithdrawal, &i.WithdrawalsWithoutKey)
+	return i, err
 }

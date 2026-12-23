@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -214,4 +216,20 @@ func (r *repository) unsettled(ctx context.Context) ([]Unsettled, error) {
 		out[i] = Unsettled{Status: WithdrawalStatus(row.Status), Count: row.Count, Oldest: row.Oldest}
 	}
 	return out, nil
+}
+
+func (r *repository) keyMismatches(ctx context.Context) (idempotency.Mismatches, error) {
+	row, err := r.q.WithdrawalKeyMismatches(ctx)
+	if err != nil {
+		return idempotency.Mismatches{}, fmt.Errorf("compare withdrawals with their keys: %w", err)
+	}
+	return idempotency.Mismatches{KeysWithoutResult: row.KeysWithoutWithdrawal, ResultsWithoutKey: row.WithdrawalsWithoutKey}, nil
+}
+
+func (r *repository) bankTotals(ctx context.Context) (BankTotals, error) {
+	row, err := r.q.BankTotals(ctx)
+	if err != nil {
+		return BankTotals{}, fmt.Errorf("total what moved through the bank: %w", err)
+	}
+	return BankTotals{Deposited: row.Deposited, PaidOut: row.PaidOut, Unsettled: row.Unsettled}, nil
 }

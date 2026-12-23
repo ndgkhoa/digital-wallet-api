@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -92,4 +94,12 @@ func toTransfer(row store.Transfer) (Transfer, error) {
 		t.entryID = *row.EntryID
 	}
 	return t, nil
+}
+
+func (r *repository) keyMismatches(ctx context.Context) (idempotency.Mismatches, error) {
+	row, err := r.q.TransferKeyMismatches(ctx)
+	if err != nil {
+		return idempotency.Mismatches{}, fmt.Errorf("compare transfers with their keys: %w", err)
+	}
+	return idempotency.Mismatches{KeysWithoutResult: row.KeysWithoutTransfer, ResultsWithoutKey: row.TransfersWithoutKey}, nil
 }

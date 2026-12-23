@@ -46,18 +46,21 @@ func newWorkerCommand() *cobra.Command {
 }
 
 func newVerifyCommand() *cobra.Command {
-	return &cobra.Command{
+	var opts app.VerifyOptions
+	command := &cobra.Command{
 		Use:   "verify",
-		Short: "Recompute every balance from its postings; exit 1 if any disagrees",
+		Short: "Check the ledger, the idempotency keys and, with --simulator, the bank's totals; exit 1 on any mismatch",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := app.LoadConfig()
 			if err != nil {
 				return err
 			}
-			return app.Verify(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
+			return app.Verify(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout}, opts)
 		},
 	}
+	command.Flags().StringVar(&opts.SimulatorURL, "simulator", "", "bank simulator URL whose totals must match the wallet's, once nothing waits for the bank")
+	return command
 }
 
 func newReconcileCommand() *cobra.Command {

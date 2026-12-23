@@ -58,3 +58,18 @@ GROUP BY status;
 -- A failed withdrawal stays failed, so the count only grows and is reported as a counter.
 -- name: FailedWithdrawals :one
 SELECT count(*)::bigint FROM withdrawals WHERE status = 'failed';
+
+-- name: WithdrawalKeyMismatches :one
+SELECT
+  (SELECT count(*) FROM idempotency_keys k
+   WHERE k.operation = 'withdrawal' AND k.result_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.id = k.result_id))::bigint AS keys_without_withdrawal,
+  (SELECT count(*) FROM withdrawals w
+   WHERE NOT EXISTS (SELECT 1 FROM idempotency_keys k WHERE k.operation = 'withdrawal' AND k.result_id = w.id))::bigint AS withdrawals_without_key;
+
+-- What moved through the bank by our books, to compare with the bank's own totals.
+-- name: BankTotals :one
+SELECT
+  (SELECT coalesce(sum(amount), 0) FROM deposits)::bigint AS deposited,
+  (SELECT coalesce(sum(amount), 0) FROM withdrawals WHERE status = 'succeeded')::bigint AS paid_out,
+  (SELECT count(*) FROM withdrawals WHERE status IN ('pending', 'processing'))::bigint AS unsettled;

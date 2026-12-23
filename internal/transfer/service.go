@@ -294,3 +294,8 @@ func (s *Service) replay(ctx context.Context, outcome idempotency.Outcome) (Resu
 	}
 	return Result{Transfer: t, Replayed: true}, nil
 }
+
+// KeyMismatches compares finished idempotency keys with transfers; the invariant checker reads it with any role.
+func KeyMismatches(ctx context.Context, db *postgres.DB) (idempotency.Mismatches, error) {
+	return newRepository(db.Pool()).keyMismatches(ctx)
+}
