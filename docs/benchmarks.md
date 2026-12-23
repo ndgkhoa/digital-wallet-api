@@ -22,6 +22,44 @@ Load-test results, with the hardware they ran on. How to run them: `make load-up
 ### Shared runners vary
 On 2026-12-22 the same `develop` commit ran at 9.1 ms p50 in one run and 2.6 s in two others, with runners started at the same time as the pull request's. Compare a change only against a run of its base made beside it, and repeat a run that misses the objective before reading anything into it.
 
+### 2026-12-23: the check moves to 100 a second
+With the worker raised to 20 jobs at once (10 capped it near 100 jobs a second, so its queue grew without end at 200 transfers a second), runners topped out at about 170 transfers a second and missed the objective at 200 on every CPU they landed on. The `load` workflow now judges at 100 and prints the runner's CPU; runs at 200 are on demand (`rate=200`).
+
+| Date | Runner CPU (4 vCPU, 16 GB) | Rate | Transfers | Dropped | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-23 | Intel Xeon Platinum 8573C | 100 | 60,001 | 0 | 15 ms | 23 ms | 73 ms | 504 ms |
+| 2026-12-23 | Intel Xeon Platinum 8573C | 200 | 111,736 | 8,264 | 2.62 s | 2.82 s | 3.04 s | 3.38 s |
+
+## Hot account: everyone pays one merchant
+`test/load/hot-account.js`: 1,000 customers pay the sample merchant 1,000 VND each at RATE a second. Its wallet has sixteen receipt accounts; a transfer credits the one its ID picks, and a refund sweeps them back first ([business rules](business-rules.md)).
+
+| Date | Where | Recipient | Rate | Transfers | Dropped | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-23 | GitHub Actions, CPU not recorded | one customer wallet, one row | 200 | about 120,000 | | | | 4.48 s |
+| 2026-12-23 | Apple M4, Docker Desktop, run back to back | one customer wallet, one row | 200 | 12,000 | | | | 34 ms |
+| 2026-12-23 | Apple M4, Docker Desktop, run back to back | merchant, sixteen receipt accounts | 200 | 12,000 | | 6.5 ms | 8.6 ms | 19 ms |
+| 2026-12-23 | GitHub Actions, AMD EPYC 7763 | merchant, sixteen receipt accounts | 100 | 60,001 | 0 | 16 ms | 24 ms | 36 ms |
+| 2026-12-23 | GitHub Actions, AMD EPYC 7763 | merchant, sixteen receipt accounts | 200 | 107,500 | 12,501 | 2.69 s | 3.01 s | 3.15 s |
+
+At 100 a second paying one merchant costs no more than paying random customers (36 ms against 73 ms p99 on the rows above). At 200 the runner runs out of CPU whoever is paid: one hot-account run of the same commit passed at 284 ms p99, the next missed at 3.4 s.
+
+## Spike and funding
+| Date | Scenario | Runner CPU | Load | Result |
+|---|---|---|---|---|
+| 2026-12-23 | `spike.js` | AMD EPYC 9V45 | 100 a second, 300 for a minute, back to 100 | 43,927 transfers, 0 failed; 4,072 dropped at the peak; p99 26.8 ms from 30 s after the spike |
+| 2026-12-23 | `funding.js` | AMD EPYC 7763 | 20 withdrawals and 20 deposits a second, callbacks twice and 2 s late | 12,001 withdrawals, p99 22.8 ms, 0 failed; checker and bank totals match after |
+
+A spike's users must stay under 30 transfers a minute each (`transfer-user` rate limit): at a peak of P a second, seed at least 2 × P customers.
+
+## Chaos: `make chaos`, ten minutes each
+Transfers at 100 a second with withdrawals and deposits at 10 each, while the service and the worker are killed with SIGKILL, Postgres restarts and the bank is cut off for 20 s, every 15 to 35 s; then the jobs drain and `wallet verify --simulator` runs, and every acknowledged transfer is looked up.
+
+| Date | Runs | Faults injected | Acknowledged transfers | Missing | Duplicated | Invariant violations |
+|---|---|---|---|---|---|---|
+| 2026-12-23 | 10 side by side, GitHub Actions | 160 | 577,529 | 0 | 0 | 0 |
+
+Earlier runs on the way failed for reasons in the test, not the wallet, and each led to a change: faults began before k6 had logged in; the drain gave up before River's fifth attempt (about ten minutes after the fourth); ten workers could not keep up with 100 transfers and 20 funding jobs a second; and the simulator called back once, so a deposit whose callback hit a restarting service was never heard of until it retried.
+
 ## Withdrawals: BenchmarkWithdraw_ManyWallets
 Concurrent withdrawals from 32 wallets (`go test -bench BenchmarkWithdraw_ManyWallets -benchtime 3000x -count 3 -cpu 8 ./internal/funding/`), Apple M4, Postgres in Testcontainers.
 
