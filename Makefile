@@ -117,13 +117,14 @@ seed: ## Create sample users in the stack started by make up
 LOAD := $(COMPOSE) -f deploy/compose.load.yaml
 LOAD_CUSTOMERS ?= 1000
 LOAD_DURATION ?= 10m
+LOAD_SCENARIO ?= transfers
 
 load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
 	$(LOAD) up -d --wait
 	$(LOAD) run --rm --no-deps wallet seed --customers $(LOAD_CUSTOMERS)
 
-load: ## Send 200 transfers a second for LOAD_DURATION against the stack started by make load-up
-	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/transfers.js
+load: ## Run test/load/LOAD_SCENARIO.js (transfers, spike, hot-account, funding) against the stack started by make load-up
+	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/$(LOAD_SCENARIO).js
 
 up-observability: image $(CERTS) ## Start the stack with the collector, Prometheus, Tempo, Loki and Grafana on :3000
 	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 $(COMPOSE) --profile observability up -d --wait
