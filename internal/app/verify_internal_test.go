@@ -79,3 +79,32 @@ func TestVerify_ReportsWhatItCannotReach(t *testing.T) {
 	require.ErrorContains(t, badSimulator, "decode the simulator's totals")
 	require.ErrorContains(t, noDatabase, "127.0.0.1:1")
 }
+
+func TestVerify_FailsWhenATableOrTheSimulatorCannotBeRead(t *testing.T) {
+	database := testkit.Postgres(t)
+	t.Setenv("WALLET_DB_URL", database.AppURL)
+	cfg, err := LoadConfig()
+	require.NoError(t, err)
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "restarting", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(failing.Close)
+	verify := func(simulatorURL string) error {
+		return Verify(t.Context(), cfg, Info{Stdout: &bytes.Buffer{}}, VerifyOptions{SimulatorURL: simulatorURL})
+	}
+
+	unavailable := verify(failing.URL)
+	badURL := verify("http://[::1")
+	asOwner(t, database, "REVOKE SELECT ON deposits FROM wallet_app")
+	noDeposits := verify(simulatorTotals(t, `{"deposited":0,"paid_out":0}`))
+	asOwner(t, database, "REVOKE SELECT ON withdrawals FROM wallet_app")
+	noWithdrawals := verify("")
+	asOwner(t, database, "REVOKE SELECT ON transfers FROM wallet_app")
+	noTransfers := verify("")
+
+	require.ErrorContains(t, unavailable, "503")
+	require.ErrorContains(t, badURL, "build simulator request")
+	require.ErrorContains(t, noDeposits, "deposits")
+	require.ErrorContains(t, noWithdrawals, "withdrawals")
+	require.ErrorContains(t, noTransfers, "transfers")
+}

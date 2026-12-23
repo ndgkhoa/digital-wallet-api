@@ -141,3 +141,14 @@ func refund(ctx context.Context, f fixture, sweep ledger.Sweep, to uuid.UUID, am
 	_, err = f.postSwept(ctx, entry, sweep)
 	return err
 }
+
+func TestPostSwept_UnknownReceiptAccountChangesNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	main, customer := f.wallet(t, 100), f.wallet(t, 0)
+
+	_, err := f.postSwept(t.Context(), spend(t, main, customer, 50), ledger.Sweep{Into: main, From: []uuid.UUID{ids.New()}})
+
+	require.ErrorIs(t, err, ledger.ErrAccountNotFound)
+	require.Equal(t, int64(100), f.balance(t, main))
+}
