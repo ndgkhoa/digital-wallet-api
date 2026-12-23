@@ -25,3 +25,16 @@ Make the repository clear to a stranger and publish the first release. Scope sto
 ## Success criteria
 - [ ] A new developer runs `make up` and the Bruno collection passes, with only the README as guide.
 - [ ] The published image verifies with cosign and starts with Docker Compose.
+
+## Progress
+- [x] README: highlights with numbers, architecture and money-flow diagrams, risks, performance, limits, release badge
+- [x] docs: system architecture, ledger design, API guide, ADRs 0006 to 0010, `docs/incidents/` with its first report
+- [x] Bruno: every endpoint has a request, every code a client can cause has one; the rest listed with their Go tests in `docs/quality-assurance.md`
+- [x] Release workflow: release-please on main; amd64 and arm64 to GHCR with SBOM and provenance, trivy, cosign keyless sign and verify, notes with digest and checklist
+- [x] Personal data checked against Decree 356/2025 (ADR 0010), from the official text in Công báo No. 18
+- [ ] Merge develop into main, release pull request, `v0.1.0`
+- [ ] `cosign verify` and `docker compose up` with the published image
+
+## Decisions
+- Release PRs need a token that starts CI (`RELEASE_PLEASE_TOKEN`), since main requires CI and a PR opened with the workflow token starts none.
+- The upgrade test in the release checklist starts with `v0.1.0`; there is no earlier release to upgrade from.

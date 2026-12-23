@@ -82,12 +82,12 @@ Migrations grant rights explicitly. A test connects as `wallet_app` and checks t
 | Logs | operations | no personal data except masked values | 30 days |
 | Transfers, transactions and journal | accounting and legal records: who paid whom, amounts, fees | plain, never deleted; parties are wallet IDs | 10 years, per the Law on Accounting |
 
-- Financial data is treated as sensitive personal data. Before a release, check this against the list in Decree 356/2025 and record the result in an ADR.
+- Records about money (transfers, the journal, deposits, withdrawals, bank account numbers, holds, bank callbacks, settlement rows) and audit records of sign-ins and actions are sensitive personal data under Article 4(1) of Decree 356/2025; [ADR 0010](adr/0010-treat-wallet-records-as-sensitive-personal-data.md) records the check and what a deployment must add. Repeat the check before every release and once a year.
 - Consent at registration is stored with the policy version and time; there is no processing beyond the stated purposes.
 - A user can export their data (`GET /v1/me/export`) and close their account. Closing needs the password and an empty wallet. It pseudonymises the profile, replaces the password and PIN hashes and revokes every session; the ledger keeps the IDs only. An access token issued before closing gets 401 on any call that reads the account.
 - Support staff see masked values. Revealing a full value needs a reason and writes an audit record.
 - Encryption keys come from the environment with a `kid`, so they can be rotated; old keys stay readable until rows are re-encrypted.
-- A breach of personal data follows the incident process in `docs/templates/incident-report.md`, including notifying the authority within the period the law sets.
+- A breach of personal data follows the incident process in `docs/templates/incident-report.md`: sensitive data exposed or lost is notified to the authority and each affected user within 72 hours (Article 8(3) of Decree 356/2025).
 
 ## Not covered
 Hosting controls (network, disk encryption, key management service, access to production) belong to a deployment, which is out of scope.
