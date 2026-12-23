@@ -118,13 +118,14 @@ LOAD := $(COMPOSE) -f deploy/compose.load.yaml
 LOAD_CUSTOMERS ?= 1000
 LOAD_DURATION ?= 10m
 LOAD_SCENARIO ?= transfers
+LOAD_RATE ?= 200
 
 load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
 	$(LOAD) up -d --wait --build
 	$(LOAD) run --rm --no-deps wallet seed --customers $(LOAD_CUSTOMERS)
 
-load: ## Run test/load/LOAD_SCENARIO.js (transfers, spike, hot-account, funding) against the stack started by make load-up
-	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/$(LOAD_SCENARIO).js
+load: ## Run test/load/LOAD_SCENARIO.js (transfers, spike, hot-account, funding) at LOAD_RATE transfers a second against make load-up
+	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) -e RATE=$(LOAD_RATE) test/load/$(LOAD_SCENARIO).js
 
 CHAOS_SECONDS ?= 600
 

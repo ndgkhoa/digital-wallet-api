@@ -62,14 +62,17 @@ function moneyHeaders(token) {
 }
 
 // transfer sends 1,000 VND; a refusal for lack of money is an answer, not a failure.
-// transfer pays 1,000 VND to a phone number.
-export function transfer(token, recipientPhone) {
+// transfer pays 1,000 VND to a phone number; tags label the request for a threshold.
+export function transfer(token, recipientPhone, tags = {}) {
   const response = http.post(
     `${baseUrl}/v1/transfers`,
     JSON.stringify({ recipient: { phone_number: recipientPhone }, amount: '1000', currency: 'VND' }),
-    { tags: { name: 'create transfer' }, headers: moneyHeaders(token), responseCallback: http.expectedStatuses(201, 422) },
+    { tags: { name: 'create transfer', ...tags }, headers: moneyHeaders(token), responseCallback: http.expectedStatuses(201, 422) },
   );
-  check(response, { 'transfer answered': (r) => r.status === 201 || r.status === 422 });
+  const answered = check(response, { 'transfer answered': (r) => r.status === 201 || r.status === 422 });
+  if (!answered) {
+    console.warn(`transfer answered ${response.status}: ${response.body}`);
+  }
   if (ackLog && response.status === 201) {
     console.log(`ack ${response.json('id')}`);
   }
