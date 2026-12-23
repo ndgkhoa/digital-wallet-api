@@ -109,7 +109,7 @@ certs: ## Write local gRPC certificates to deploy/certs, once
 	@$(MAKE) --no-print-directory $(CERTS)
 
 up: image $(CERTS) ## Start Postgres, migrate and serve
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d --wait --build
 
 seed: ## Create sample users in the stack started by make up
 	$(COMPOSE) run --rm --no-deps wallet seed
@@ -120,14 +120,14 @@ LOAD_DURATION ?= 10m
 LOAD_SCENARIO ?= transfers
 
 load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
-	$(LOAD) up -d --wait
+	$(LOAD) up -d --wait --build
 	$(LOAD) run --rm --no-deps wallet seed --customers $(LOAD_CUSTOMERS)
 
 load: ## Run test/load/LOAD_SCENARIO.js (transfers, spike, hot-account, funding) against the stack started by make load-up
 	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/$(LOAD_SCENARIO).js
 
 up-observability: image $(CERTS) ## Start the stack with the collector, Prometheus, Tempo, Loki and Grafana on :3000
-	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 $(COMPOSE) --profile observability up -d --wait
+	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 $(COMPOSE) --profile observability up -d --wait --build
 
 backup: ## Dump the stack's database, with its owner and grants, to BACKUP (default backups/wallet-<UTC time>.dump)
 	@mkdir -p $(dir $(BACKUP))
