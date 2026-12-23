@@ -122,3 +122,14 @@ FROM merchants m
 JOIN users u ON u.id = m.user_id
 JOIN wallets w ON w.user_id = m.user_id AND w.currency = 'VND'
 WHERE m.client_identity = @client_identity AND u.status = 'active';
+
+-- name: InsertReceiptAccount :exec
+INSERT INTO wallet_receipt_accounts (wallet_id, shard, account_id, currency)
+VALUES (@wallet_id, @shard, @account_id, @currency);
+
+-- name: GetReceiptAccounts :many
+SELECT r.account_id
+FROM wallet_receipt_accounts r
+JOIN wallets w ON w.id = r.wallet_id
+WHERE w.account_id = @account_id
+ORDER BY r.shard;

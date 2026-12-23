@@ -312,6 +312,24 @@ func newRepository(db store.DBTX) *repository {
 	return &repository{q: store.New(db)}
 }
 
+func (r *repository) InsertReceiptAccount(ctx context.Context, walletID uuid.UUID, shard int, accountID uuid.UUID, currency money.Currency) error {
+	err := r.q.InsertReceiptAccount(ctx, store.InsertReceiptAccountParams{
+		WalletID: walletID, Shard: int64(shard), AccountID: accountID, Currency: string(currency),
+	})
+	if err != nil {
+		return fmt.Errorf("insert receipt account: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) ReceiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
+	ids, err := r.q.GetReceiptAccounts(ctx, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("get receipt accounts: %w", err)
+	}
+	return ids, nil
+}
+
 func toWallet(row store.Wallet, err error) (Wallet, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Wallet{}, ErrWalletNotFound
