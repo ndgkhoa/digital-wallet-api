@@ -1,2 +1,6 @@
+[default]
+# Commit hashes, as release-please links them in CHANGELOG.md, are hex, not words.
+extend-ignore-re = ['\b[0-9a-f]{7,40}\b']
+
 [files]
 extend-exclude = ["go.sum", "package-lock.json", "tools/go.mod", "tools/go.sum", "internal/httpapi/gen/", "internal/*/store/"]
