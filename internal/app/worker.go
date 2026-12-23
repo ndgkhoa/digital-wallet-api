@@ -24,7 +24,7 @@ import (
 const workerServiceName = "digital-wallet-api-worker"
 
 type WorkerConfig struct {
-	Concurrency     int           `env:"CONCURRENCY" envDefault:"50"`
+	Concurrency     int           `env:"CONCURRENCY" envDefault:"20"`
 	SoftStopTimeout time.Duration `env:"SOFT_STOP_TIMEOUT" envDefault:"20s"`
 }
 
