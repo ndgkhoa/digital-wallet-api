@@ -229,16 +229,18 @@ type movement struct {
 	debit  uuid.UUID
 	credit uuid.UUID
 	kind   string
+	// sweep lists accounts emptied into debit before the money moves.
+	sweep []uuid.UUID
 }
 
 // operate applies op to the hold and says which accounts the money moves between; held is the hold's shard.
 func (h *Hold) operate(op operation, amount int64, held uuid.UUID, at time.Time) (movement, error) {
 	switch op {
 	case opCapture:
-		return movement{amount, held, h.merchantAccountID, "hold_captured"}, h.capture(amount, at)
+		return movement{amount, held, h.merchantAccountID, "hold_captured", nil}, h.capture(amount, at)
 	case opRelease:
 		rest, err := h.release(Released, at)
-		return movement{rest, held, h.accountID, "hold_released"}, err
+		return movement{rest, held, h.accountID, "hold_released", nil}, err
 	case opExpire:
 		if at.Before(h.expiresAt) {
 			return movement{}, ErrInvalidState
@@ -248,14 +250,14 @@ func (h *Hold) operate(op operation, amount int64, held uuid.UUID, at time.Time)
 			return movement{}, nil
 		}
 		rest, err := h.release(Expired, at)
-		return movement{rest, held, h.accountID, "hold_expired"}, err
+		return movement{rest, held, h.accountID, "hold_expired", nil}, err
 	case opRefund:
 		if h.status == Pending {
 			return movement{}, ErrInvalidState
 		}
-		return movement{amount, h.merchantAccountID, h.accountID, "hold_refunded"}, h.refund(amount, at)
+		return movement{amount, h.merchantAccountID, h.accountID, "hold_refunded", nil}, h.refund(amount, at)
 	case opAuthorize:
-		return movement{h.amount.Minor(), h.accountID, held, "hold_authorized"}, nil
+		return movement{h.amount.Minor(), h.accountID, held, "hold_authorized", nil}, nil
 	}
 	return movement{}, fmt.Errorf("unknown hold operation %q", op)
 }

@@ -199,10 +199,16 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 	if err != nil {
 		return Hold{}, err
 	}
+	var receipts identity.ReceiptAccounts
+	if op == opCapture || op == opRefund {
+		if receipts, err = s.deps.Wallets.ReceiptAccounts(ctx, loaded.merchantAccountID); err != nil {
+			return Hold{}, err
+		}
+	}
 	var done Hold
 	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		var applyErr error
-		done, applyErr = s.applyLocked(ctx, tx, loaded.id, op, amount, held, lease)
+		done, applyErr = s.applyLocked(ctx, tx, loaded.id, op, amount, held, receipts, lease)
 		return applyErr
 	})
 	if err != nil {
@@ -212,7 +218,10 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 }
 
 // applyLocked runs op on the hold under its row lock and posts what moved.
-func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op operation, amount int64, held uuid.UUID, lease *idempotency.Lease) (Hold, error) {
+// A capture pays into one of the merchant's receipt accounts; a refund first sweeps them all back.
+func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op operation, amount int64, held uuid.UUID,
+	receipts identity.ReceiptAccounts, lease *idempotency.Lease,
+) (Hold, error) {
 	repo := s.repo.WithTx(tx)
 	h, err := repo.lock(ctx, id)
 	if err != nil {
@@ -222,6 +231,12 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op o
 	m, err := h.operate(op, amount, held, now)
 	if err != nil {
 		return Hold{}, err
+	}
+	if op == opCapture {
+		m.credit = receipts.For(m.credit, h.id)
+	}
+	if op == opRefund {
+		m.sweep = receipts
 	}
 	if m.amount > 0 {
 		if err := s.post(ctx, tx, h, op, m, "", now); err != nil {
@@ -259,7 +274,7 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, h Hold, op operation, m m
 	if err != nil {
 		return err
 	}
-	posted, err := s.deps.Ledger.Post(ctx, tx, entry)
+	posted, err := s.deps.Ledger.PostSwept(ctx, tx, entry, ledger.Sweep{Into: m.debit, From: m.sweep})
 	if err != nil {
 		return err
 	}
