@@ -68,8 +68,9 @@ internal/       domains: ledger · identity · transfer · funding · hold · re
                 platform: postgres · httpserver · telemetry · ratelimit · redis · clock · ids · sealing · testkit
 migrations/     SQL migrations, embedded in the binary
 bruno/          API collection with tests
-deploy/         Dockerfile · Compose files (stack, observability, load test) · Postgres roles · Prometheus rules · Grafana
-test/load/      k6 load tests
+deploy/         Dockerfile · Compose files (stack, observability, load test, chaos) · Postgres roles · Prometheus rules · Grafana
+test/load/      k6 scenarios: steady, spike, hot account, deposits and withdrawals
+test/chaos/     chaos run: kills, a Postgres restart and a lost bank under load, then every invariant
 docs/           standards, conventions and decisions
 ```
 

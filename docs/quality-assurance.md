@@ -30,9 +30,9 @@ A change is done only when:
 | Contract | HTTP and gRPC against the spec: every status code in the spec is reached | Bruno, buf, kin-openapi response validation | Every pull request |
 | End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection, Go e2e tests | Every pull request |
 | Concurrency | Many goroutines on one account; the invariant checker after | go test -race | Every pull request |
-| Fault | Kill the process during transfers, bank timeouts, duplicate callbacks, database restart | Go chaos tests, Toxiproxy | Nightly and before release |
-| Load | Throughput and latency targets, hot accounts | k6 | Before release |
-| Fuzz | Settlement file parser, request decoding | go test -fuzz | Nightly |
+| Fault | SIGKILL of the service and the worker, a Postgres restart and the bank cut off, under transfers, withdrawals and deposits; then `wallet verify --simulator` and every acknowledged transfer checked (`make chaos`) | k6, Toxiproxy, `test/chaos/run.sh`; bank timeouts and lost replies also in Go tests | Nightly, ten runs on a pull request labelled `chaos`, and before release |
+| Load | Steady transfers, a spike, one merchant paid by everyone, withdrawals beside deposits called back twice and late; thresholds are the objectives; `wallet verify` after (`make load LOAD_SCENARIO=…`) | k6 | Before release, and on a pull request labelled `load-test` |
+| Fuzz | Settlement file parser, basis-point arithmetic | go test -fuzz, ten minutes a target | Nightly |
 
 Coverage is reported to Codecov. Targets: 80% overall, 90% for `ledger`, `transfer`, `hold` and `funding`. A coverage number never replaces the invariant tests.
 
