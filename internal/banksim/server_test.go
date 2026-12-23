@@ -283,3 +283,24 @@ func TestDeposit_NoCallback(t *testing.T) {
 	require.Contains(t, string(s.settlementFile(t, "2026-12-21")), deposit.ID)
 	require.Empty(t, s.events)
 }
+
+func TestTotals_CountDepositsAndPaidPayouts(t *testing.T) {
+	t.Parallel()
+	s := newSimulator(t)
+	s.do(t, http.MethodPost, "/v1/deposits", "", "", map[string]any{"reference": "DEP-ABC", "amount": 250_000, "currency": "VND"})
+	s.payout(t, "", "key-1", "WDR-1")
+	s.payout(t, "reject", "key-2", "WDR-2")
+	s.event(t)
+	s.event(t)
+	s.event(t)
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.url+"/v1/totals", nil)
+	require.NoError(t, err)
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	defer func() { _ = response.Body.Close() }()
+	var got banksim.Totals
+	require.NoError(t, json.NewDecoder(response.Body).Decode(&got))
+
+	require.Equal(t, banksim.Totals{Deposited: 250_000, PaidOut: 100_000}, got, "the refused payout paid nothing")
+}

@@ -123,6 +123,28 @@ func (b *Bank) ByReference(reference string) (Transaction, error) {
 	return Transaction{}, fmt.Errorf("payout %s: %w", reference, ErrNotFound)
 }
 
+// Totals is what the bank moved: every deposit it received and every payout it paid, in minor units.
+type Totals struct {
+	Deposited int64 `json:"deposited"`
+	PaidOut   int64 `json:"paid_out"`
+}
+
+// Totals sums everything the bank recorded, for an invariant checker to compare with the wallet's books.
+func (b *Bank) Totals() Totals {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var t Totals
+	for _, tx := range b.byID {
+		switch {
+		case tx.Type == "deposit":
+			t.Deposited += tx.Amount
+		case tx.Type == "payout" && tx.Status == StatusSucceeded:
+			t.PaidOut += tx.Amount
+		}
+	}
+	return t
+}
+
 // Settled lists the daily file's rows for a business date, oldest first, with the file faults applied.
 func (b *Bank) Settled(date string) []Transaction {
 	b.mu.Lock()

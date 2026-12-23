@@ -63,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/transactions/{id}", s.transaction)
 	mux.HandleFunc("POST /v1/deposits", s.createDeposit)
 	mux.HandleFunc("GET /v1/settlements/{date}", s.settlement)
+	mux.HandleFunc("GET /v1/totals", s.totals)
 	return mux
 }
 
@@ -143,6 +144,11 @@ func (s *Server) settlement(w http.ResponseWriter, r *http.Request) {
 		_ = out.Write([]string{t.SettledOn, t.ID, t.Type, t.Reference, strconv.FormatInt(t.Amount, 10), t.Currency})
 	}
 	out.Flush()
+}
+
+// totals exists only in the simulator: a real bank answers with statements, which reconciliation reads.
+func (s *Server) totals(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.bank.Totals())
 }
 
 // faults applies the delay and the error that come before any work.
