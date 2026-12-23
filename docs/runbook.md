@@ -40,7 +40,7 @@ More than 1% of money-moving requests take over 300 ms, fast enough to spend the
 ### Fix
 | Cause | Action |
 |---|---|
-| Lock contention on one account (a hot wallet or system account) | Find the account in the slow spans. System accounts are split into sixteen shards; a single customer wallet receiving many transfers is expected to queue. |
+| Lock contention on one account (a hot wallet or system account) | Find the account in the slow spans. System accounts and each merchant's receipts are split into sixteen shards; a single customer wallet receiving many transfers is expected to queue. |
 | Postgres CPU or I/O saturated | Scale Postgres; check for a missing index with `EXPLAIN` on the slow query. |
 | Argon2 hashing saturating CPU (PIN checks) | Scale the service horizontally; the hash cost is set in `docs/security-and-data-protection.md`. |
 
