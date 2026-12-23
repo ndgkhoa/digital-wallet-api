@@ -28,9 +28,14 @@ k6 run --quiet --no-thresholds -e CUSTOMERS="$customers" -e WITHDRAWAL_RATE=10 -
   test/load/funding.js >"$out/funding.log" 2>&1 &
 funding=$!
 
-# Faults start once k6 has logged everyone in, and stop a minute before the load does.
-sleep 45
-end=$((SECONDS + seconds - 105))
+# Faults start once k6 has logged everyone in and sends transfers, and stop a minute before the load does.
+start=$SECONDS
+until grep -q '^.*ack ' "$out/transfers.log" 2>/dev/null; do
+  ((SECONDS - start < 300)) || { log "FAIL: k6 never started sending transfers"; exit 1; }
+  sleep 2
+done
+sleep 10
+end=$((start + seconds - 60))
 while ((SECONDS < end)); do
   case $((RANDOM % 4)) in
     0)
@@ -65,7 +70,8 @@ curl -fsS -X POST -d '{"enabled":true}' http://127.0.0.1:8474/proxies/bank >/dev
 "${compose[@]}" up -d --wait
 
 # Drained means no withdrawal waits for the bank and no deposit or withdrawal job is left to run.
-for _ in $(seq 1 60); do
+# A job that failed four times during the faults waits about ten minutes for its fifth attempt.
+for _ in $(seq 1 180); do
   waiting=$(psql_wallet -c "SELECT (SELECT count(*) FROM withdrawals WHERE status IN ('pending', 'processing'))
     + (SELECT count(*) FROM river_job WHERE state IN ('available', 'running', 'retryable', 'scheduled')
        AND kind IN ('deposit.reported', 'withdrawal.requested', 'withdrawal.reported'))")
@@ -77,7 +83,7 @@ log "waiting after drain: $waiting"
 log "check the invariants"
 "${compose[@]}" run --rm --no-deps worker verify --simulator http://banksim:8090 | tee "$out/verify.log"
 
-grep -oE 'ack [0-9a-f-]{36}' "$out/transfers.log" | cut -d' ' -f2 | sort >"$out/acks.txt"
+{ grep -oE 'ack [0-9a-f-]{36}' "$out/transfers.log" || true; } | cut -d' ' -f2 | sort >"$out/acks.txt"
 acked=$(wc -l <"$out/acks.txt" | tr -d ' ')
 unique=$(sort -u "$out/acks.txt" | wc -l | tr -d ' ')
 missing=$({
