@@ -1,0 +1,29 @@
+info:
+  name: close an account with money
+  type: http
+  seq: 20
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/me/closure"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "password": "seed-password-1"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("keeps the account open", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("balance_not_zero");
+        });
+
+settings:
+  encodeUrl: true

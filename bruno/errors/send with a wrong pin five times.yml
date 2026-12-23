@@ -1,0 +1,47 @@
+info:
+  name: send with a wrong pin five times
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "000000"
+  auth:
+    type: bearer
+    token: "{{freshToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "1000",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        for (let i = 0; i < 4; i++) {
+          // Each is refused, as wanted; the test below fails unless all of them reached the service.
+          await bru.sendRequest({
+            method: "POST",
+            url: bru.getEnvVar("baseUrl") + "/v1/transfers",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bru.getVar("freshToken"), "Idempotency-Key": "bruno-" + Date.now() + "-" + i + "-" + Math.floor(Math.random() * 1e9), "Transaction-PIN": "000000" },
+            data: { recipient: { phone_number: "0900000002" }, amount: "1000", currency: "VND" },
+          }, function () {});
+        }
+    - type: tests
+      code: |-
+        test("locks the pin after the fifth wrong one", function() {
+          expect(res.status).to.equal(423);
+          expect(res.body.code).to.equal("pin_locked");
+        });
+
+settings:
+  encodeUrl: true

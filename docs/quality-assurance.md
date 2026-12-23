@@ -56,6 +56,19 @@ Local hooks (lefthook) run formatting, the fast linters and commitlint before ea
 
 ## QC: checking the product
 
+### Error codes in the Bruno collection
+Every endpoint has a request, and every code in [error codes](error-codes.md) has one that produces it, except those an outside client cannot cause on demand; Go tests cover these:
+
+| Code | Why not in Bruno | Covered by |
+|---|---|---|
+| `wallet_frozen` | no API freezes a wallet yet | `internal/transfer/service_test.go`, `internal/hold/service_test.go` |
+| `idempotency_key_in_progress` | needs two requests with one key at the same instant | `internal/idempotency/keys_test.go`, `internal/transfer/concurrency_test.go` |
+| `second_operator_required` | needs a settlement break, made from a bank file | `internal/reconcile/operations_test.go`, `internal/httpapi/reconcile_handlers_test.go` |
+| `capture_exceeds_hold`, `webhook_endpoint_limit` | gRPC; `bru` cannot call gRPC in CI | `internal/hold/service_test.go`, `internal/grpcapi/webhooks_test.go` |
+| `service_unavailable`, `internal_error` | need a dependency down or a bug | `internal/httpapi/error_codes_internal_test.go`, `internal/grpcapi/server_test.go` |
+
+The gRPC requests in `payments/` and `webhooks/` run in the Bruno app with the merchant's certificate.
+
 ### Money scenarios
 Run by the e2e suite on every pull request. Each row ends with the invariant checker: every entry balances, every wallet balance equals the sum of its postings, and the bank simulator's totals match our settlement accounts.
 

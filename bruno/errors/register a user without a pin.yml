@@ -1,0 +1,33 @@
+info:
+  name: register a user without a pin
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/users"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "{{freshPhone}}",
+        "full_name": "Trần Thị Bình",
+        "password": "{{freshPassword}}",
+        "privacy_policy_version": "2026-01"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const digits = String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+        bru.setVar("freshPhone", "09" + digits);
+        bru.setVar("freshPassword", "bruno-password-" + digits);
+    - type: tests
+      code: |-
+        test("creates the user", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

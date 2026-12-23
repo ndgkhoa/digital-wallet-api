@@ -1,0 +1,27 @@
+info:
+  name: refund more than was captured
+  type: grpc
+  seq: 10
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.PaymentService/RefundPayment
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "idempotency_key": "{{$randomUUID}}",
+          "payment_id": "{{paymentId}}",
+          "amount": { "minor": "60000", "currency": "VND" }
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        test("refuses: only 50,000 is left to refund", function() {
+          expect(bru.grpc.response.statusCode).to.equal(9);
+        });
