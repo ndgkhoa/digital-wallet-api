@@ -85,23 +85,29 @@ func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) erro
 	return nil
 }
 
-// closeLocked closes an empty wallet under its lock and ends every session.
+// closeLocked closes a wallet whose account and receipt accounts are empty, and ends every session.
 func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error {
 	repo := s.repo.WithTx(tx)
 	walletID, accountID, err := repo.LockWallet(ctx, actor.UserID)
 	if err != nil {
 		return err
 	}
-	account, err := s.deps.Ledger.LockAccount(ctx, tx, accountID)
+	receipts, err := repo.ReceiptAccounts(ctx, accountID)
 	if err != nil {
 		return err
 	}
-	balance, err := account.Balance()
+	accounts, err := s.deps.Ledger.LockAccounts(ctx, tx, append(receipts, accountID)...)
 	if err != nil {
 		return err
 	}
-	if !balance.IsZero() {
-		return ErrBalanceNotZero
+	for _, account := range accounts {
+		balance, err := account.Balance()
+		if err != nil {
+			return err
+		}
+		if !balance.IsZero() {
+			return ErrBalanceNotZero
+		}
 	}
 	if err := repo.CloseUser(ctx, actor.UserID, walletID); err != nil {
 		return err

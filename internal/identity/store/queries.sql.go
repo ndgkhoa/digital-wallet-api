@@ -148,6 +148,34 @@ func (q *Queries) GetProfile(ctx context.Context, id uuid.UUID) (GetProfileRow, 
 	return i, err
 }
 
+const getReceiptAccounts = `-- name: GetReceiptAccounts :many
+SELECT r.account_id
+FROM wallet_receipt_accounts r
+JOIN wallets w ON w.id = r.wallet_id
+WHERE w.account_id = $1
+ORDER BY r.shard
+`
+
+func (q *Queries) GetReceiptAccounts(ctx context.Context, accountID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, getReceiptAccounts, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var account_id uuid.UUID
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getWallet = `-- name: GetWallet :one
 SELECT id, account_id, currency, status, created_at FROM wallets WHERE user_id = $1 AND currency = 'VND'
 `
@@ -280,6 +308,28 @@ type InsertMerchantParams struct {
 
 func (q *Queries) InsertMerchant(ctx context.Context, arg InsertMerchantParams) error {
 	_, err := q.db.Exec(ctx, insertMerchant, arg.UserID, arg.ClientIdentity, arg.CreatedAt)
+	return err
+}
+
+const insertReceiptAccount = `-- name: InsertReceiptAccount :exec
+INSERT INTO wallet_receipt_accounts (wallet_id, shard, account_id, currency)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertReceiptAccountParams struct {
+	WalletID  uuid.UUID
+	Shard     int64
+	AccountID uuid.UUID
+	Currency  string
+}
+
+func (q *Queries) InsertReceiptAccount(ctx context.Context, arg InsertReceiptAccountParams) error {
+	_, err := q.db.Exec(ctx, insertReceiptAccount,
+		arg.WalletID,
+		arg.Shard,
+		arg.AccountID,
+		arg.Currency,
+	)
 	return err
 }
 

@@ -167,6 +167,13 @@ type Merchant struct {
 	CreatedAt      time.Time
 }
 
+type MerchantReceiptSlot struct {
+	WalletID  uuid.UUID
+	Shard     int64
+	AccountID interface{}
+	Currency  string
+}
+
 type Posting struct {
 	ID             uuid.UUID
 	EntryID        uuid.UUID
@@ -334,6 +341,14 @@ type Wallet struct {
 type WalletOutgoing struct {
 	WalletID  uuid.UUID
 	Amount    int64
+	CreatedAt time.Time
+}
+
+type WalletReceiptAccount struct {
+	WalletID  uuid.UUID
+	Shard     int64
+	AccountID uuid.UUID
+	Currency  string
 	CreatedAt time.Time
 }
 

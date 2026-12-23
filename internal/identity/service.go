@@ -96,8 +96,11 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 		if err != nil {
 			return err
 		}
-		_, err = repo.InsertWallet(ctx, userID, account.ID(), money.VND)
-		return err
+		walletID, err := repo.InsertWallet(ctx, userID, account.ID(), money.VND)
+		if err != nil || role != RoleMerchant {
+			return err
+		}
+		return s.openReceiptAccounts(ctx, tx, walletID, money.VND)
 	})
 	if err != nil {
 		return Profile{}, fmt.Errorf("register user: %w", err)

@@ -6,6 +6,10 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
 var ErrMerchantNotFound = errors.New("no active merchant has this client identity")
@@ -14,6 +18,18 @@ var ErrMerchantNotFound = errors.New("no active merchant has this client identit
 type Merchant struct {
 	UserID uuid.UUID
 	Wallet Wallet
+}
+
+// ReceiptAccounts are the accounts a merchant's wallet is paid into, one per ledger shard, so that
+// payments from many customers do not queue on one row; a customer's wallet has none.
+type ReceiptAccounts []uuid.UUID
+
+// For picks the account a payment with this key credits: a receipt account, or the wallet's own.
+func (r ReceiptAccounts) For(walletAccount, key uuid.UUID) uuid.UUID {
+	if len(r) == 0 {
+		return walletAccount
+	}
+	return r[ledger.ShardOf(key)%len(r)]
 }
 
 // RegisterMerchant creates a merchant user and binds the client certificate identity it calls with.
@@ -43,4 +59,28 @@ func (w *Wallets) Merchant(ctx context.Context, clientIdentity string) (Merchant
 		return Merchant{}, err
 	}
 	return Merchant{UserID: wallet.UserID, Wallet: wallet}, nil
+}
+
+// ReceiptAccounts lists the receipt accounts of the wallet that owns accountID, in shard order.
+func (s *Service) ReceiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
+	return s.repo.ReceiptAccounts(ctx, accountID)
+}
+
+// ReceiptAccounts lists the receipt accounts of the wallet that owns accountID, in shard order.
+func (w *Wallets) ReceiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
+	return w.repo.ReceiptAccounts(ctx, accountID)
+}
+
+func (s *Service) openReceiptAccounts(ctx context.Context, tx pgx.Tx, walletID uuid.UUID, currency money.Currency) error {
+	repo := s.repo.WithTx(tx)
+	for shard := range ledger.Shards {
+		account, err := s.deps.Ledger.OpenAccount(ctx, tx, ledger.OpenAccountCommand{Type: ledger.Liability, Currency: currency})
+		if err != nil {
+			return err
+		}
+		if err := repo.InsertReceiptAccount(ctx, walletID, shard, account.ID(), currency); err != nil {
+			return err
+		}
+	}
+	return nil
 }
