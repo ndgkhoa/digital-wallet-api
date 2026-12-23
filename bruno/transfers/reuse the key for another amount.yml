@@ -1,0 +1,36 @@
+info:
+  name: reuse the key for another amount
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{transferKey}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{senderToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "444444",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses a key used for a different body", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("idempotency_key_reused");
+        });
+
+settings:
+  encodeUrl: true

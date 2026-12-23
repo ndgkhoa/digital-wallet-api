@@ -1,0 +1,9 @@
+extends:
+  - "@commitlint/config-conventional"
+rules:
+  header-max-length: [2, always, 72]
+  type-enum: [2, always, [feat, fix, perf, refactor, test, docs, build, ci, chore, revert]]
+  scope-enum:
+    - 2
+    - always
+    - [money, ledger, identity, idempotency, transfer, jobs, funding, bank, hold, reconcile, audit, webhook, api, grpc, platform, app, cli, banksim, db, test, bruno, docker, release, deps]

@@ -1,0 +1,261 @@
+package bank
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/cenkalti/backoff/v5"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/sony/gobreaker/v2"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
+)
+
+const (
+	breakerConsecutive = 5
+	breakerMinRequests = 20
+	breakerFailRatio   = 0.5
+	maxResponseBody    = 64 << 10
+	// maxSettlementFile fits a day of 500,000 rows with room to spare.
+	maxSettlementFile = 64 << 20
+)
+
+var (
+	// ErrUnavailable means no definite answer: the request may or may not have taken effect.
+	ErrUnavailable = errors.New("bank did not give a definite answer")
+	ErrRejected    = errors.New("bank refused the request")
+	ErrNotFound    = errors.New("bank has no such transaction")
+)
+
+// Config holds the limits from docs/timeouts-and-failure-modes.md.
+type Config struct {
+	BaseURL        string
+	ConnectTimeout time.Duration
+	AttemptTimeout time.Duration
+	MaxAttempts    uint
+	BackoffMin     time.Duration
+	BackoffMax     time.Duration
+	BreakerWindow  time.Duration
+	BreakerCooloff time.Duration
+}
+
+// PayoutRequest carries our idempotency key, so a retried payout is paid once.
+type PayoutRequest struct {
+	IdempotencyKey string `json:"-"`
+	Reference      string `json:"reference"`
+	AccountNumber  string `json:"account_number"`
+	Amount         int64  `json:"amount"`
+	Currency       string `json:"currency"`
+}
+
+// Transaction is a payout or deposit as the bank reports it.
+type Transaction struct {
+	ID            string `json:"id"`
+	Type          string `json:"type"`
+	Reference     string `json:"reference"`
+	Amount        int64  `json:"amount"`
+	Currency      string `json:"currency"`
+	Status        string `json:"status"`
+	FailureReason string `json:"failure_reason"`
+}
+
+// Client calls the bank with timeouts, one shared breaker, and retries only for payouts.
+type Client struct {
+	cfg     Config
+	http    *http.Client
+	breaker *gobreaker.CircuitBreaker[[]byte]
+	calls   *prometheus.CounterVec
+	state   prometheus.Gauge
+	logger  *slog.Logger
+	tracer  trace.Tracer
+}
+
+type definite struct{ err error }
+
+func (d definite) Error() string { return d.err.Error() }
+func (d definite) Unwrap() error { return d.err }
+
+// Defaults are the limits in docs/timeouts-and-failure-modes.md.
+func Defaults(baseURL string) Config {
+	return Config{
+		BaseURL: baseURL, ConnectTimeout: 3 * time.Second, AttemptTimeout: 10 * time.Second, MaxAttempts: 3,
+		BackoffMin: 200 * time.Millisecond, BackoffMax: 2 * time.Second, BreakerWindow: 30 * time.Second, BreakerCooloff: 30 * time.Second,
+	}
+}
+
+func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) (*Client, error) {
+	if _, err := url.ParseRequestURI(cfg.BaseURL); err != nil || cfg.MaxAttempts == 0 || cfg.AttemptTimeout <= 0 {
+		return nil, errors.New("bank client needs a base URL, attempts and an attempt timeout")
+	}
+	calls := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "wallet_bank_calls_total",
+		Help: "Calls to the bank, by operation and result.",
+	}, []string{"operation", "result"})
+	state := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "wallet_bank_breaker_state",
+		Help: "State of the bank circuit breaker: 0 closed, 1 half-open, 2 open.",
+	})
+	for _, collector := range []prometheus.Collector{calls, state} {
+		if err := registry.Register(collector); err != nil {
+			return nil, fmt.Errorf("register bank metrics: %w", err)
+		}
+	}
+	c := &Client{
+		cfg: cfg,
+		// otelhttp sends traceparent, so the bank's side of a call joins our trace.
+		http:   &http.Client{Transport: otelhttp.NewTransport(&http.Transport{DialContext: (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext})},
+		tracer: otel.Tracer("github.com/ndgkhoa/digital-wallet-api/internal/bank"),
+		calls:  calls,
+		state:  state,
+		logger: logger,
+	}
+	c.breaker = gobreaker.NewCircuitBreaker[[]byte](gobreaker.Settings{
+		Name:     "bank",
+		Interval: cfg.BreakerWindow,
+		Timeout:  cfg.BreakerCooloff,
+		ReadyToTrip: func(counts gobreaker.Counts) bool {
+			return counts.ConsecutiveFailures >= breakerConsecutive ||
+				(counts.Requests >= breakerMinRequests && float64(counts.TotalFailures)/float64(counts.Requests) >= breakerFailRatio)
+		},
+		// A refusal or a missing transaction is an answer, not a sign the bank is down.
+		IsSuccessful:  func(err error) bool { return err == nil || errors.As(err, new(definite)) },
+		OnStateChange: func(_ string, _, to gobreaker.State) { state.Set(float64(to)) },
+	})
+	return c, nil
+}
+
+// Payout retries with backoff because the idempotency key makes a repeat harmless; 4xx is never retried.
+func (c *Client) Payout(ctx context.Context, req PayoutRequest) (Transaction, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return Transaction{}, err
+	}
+	retry := backoff.NewExponentialBackOff()
+	retry.InitialInterval, retry.MaxInterval = c.cfg.BackoffMin, c.cfg.BackoffMax
+	attempt := 0
+	raw, err := backoff.Retry(ctx, func() ([]byte, error) {
+		attempt++
+		if attempt > 1 {
+			c.calls.WithLabelValues("payout", "retry").Inc()
+			c.logger.WarnContext(ctx, "bank call retried", slog.Int(logkey.Attempt, attempt))
+		}
+		raw, err := c.call(ctx, "payout", http.MethodPost, "/v1/payouts", req.IdempotencyKey, body, maxResponseBody)
+		if errors.As(err, new(definite)) {
+			return nil, backoff.Permanent(err)
+		}
+		return raw, err
+	}, backoff.WithBackOff(retry), backoff.WithMaxTries(c.cfg.MaxAttempts))
+	if err != nil {
+		return Transaction{}, err
+	}
+	return decode(raw)
+}
+
+// PayoutByReference finds a payout by our reference, for when the first reply never came.
+func (c *Client) PayoutByReference(ctx context.Context, reference string) (Transaction, error) {
+	return c.lookup(ctx, "payout_status", "/v1/payouts?reference="+url.QueryEscape(reference))
+}
+
+// Transaction confirms a callback by asking the bank directly.
+func (c *Client) Transaction(ctx context.Context, id string) (Transaction, error) {
+	return c.lookup(ctx, "transaction_status", "/v1/transactions/"+url.PathEscape(id))
+}
+
+// SettlementFile downloads the bank's file for a business date, given as YYYY-MM-DD.
+func (c *Client) SettlementFile(ctx context.Context, date string) ([]byte, error) {
+	return c.call(ctx, "settlement_file", http.MethodGet, "/v1/settlements/"+url.PathEscape(date), "", nil, maxSettlementFile)
+}
+
+// lookup tries once: the job that asks retries on its own schedule, so there is no retry inside a retry.
+func (c *Client) lookup(ctx context.Context, operation, path string) (Transaction, error) {
+	raw, err := c.call(ctx, operation, http.MethodGet, path, "", nil, maxResponseBody)
+	if err != nil {
+		return Transaction{}, err
+	}
+	return decode(raw)
+}
+
+// call is one attempt through the breaker, classified as success, definite refusal or unknown outcome.
+func (c *Client) call(ctx context.Context, operation, method, path, key string, body []byte, limit int64) (raw []byte, err error) {
+	ctx, span := c.tracer.Start(ctx, "bank."+operation, trace.WithSpanKind(trace.SpanKindClient))
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, result(err))
+		}
+		span.End()
+	}()
+	before := c.breaker.State()
+	raw, err = c.breaker.Execute(func() ([]byte, error) {
+		attemptCtx, cancel := context.WithTimeout(ctx, c.cfg.AttemptTimeout)
+		defer cancel()
+		request, err := http.NewRequestWithContext(attemptCtx, method, c.cfg.BaseURL+path, bytes.NewReader(body))
+		if err != nil {
+			return nil, definite{err}
+		}
+		request.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			request.Header.Set("Idempotency-Key", key)
+		}
+		response, err := c.http.Do(request)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+		switch {
+		case err != nil || response.StatusCode >= http.StatusInternalServerError:
+			return nil, fmt.Errorf("%w: status %d", ErrUnavailable, response.StatusCode)
+		case response.StatusCode == http.StatusNotFound:
+			return nil, definite{ErrNotFound}
+		case response.StatusCode >= http.StatusBadRequest:
+			return nil, definite{fmt.Errorf("%w: status %d", ErrRejected, response.StatusCode)}
+		case int64(len(raw)) > limit:
+			// A cut reply may hide a payout that went through, so it is no answer.
+			return nil, fmt.Errorf("%w: reply longer than %d bytes", ErrUnavailable, limit)
+		}
+		return raw, nil
+	})
+	if errors.Is(err, gobreaker.ErrOpenState) || errors.Is(err, gobreaker.ErrTooManyRequests) {
+		err = fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if after := c.breaker.State(); after != before {
+		c.logger.WarnContext(ctx, "circuit breaker changed state",
+			slog.String(logkey.Breaker, "bank"), slog.String(logkey.From, before.String()), slog.String(logkey.To, after.String()))
+	}
+	c.calls.WithLabelValues(operation, result(err)).Inc()
+	return raw, err
+}
+
+func result(err error) string {
+	switch {
+	case err == nil:
+		return "success"
+	case errors.Is(err, ErrNotFound):
+		return "not_found"
+	case errors.Is(err, ErrRejected):
+		return "rejected"
+	}
+	return "unavailable"
+}
+
+func decode(raw []byte) (Transaction, error) {
+	var t Transaction
+	if err := json.Unmarshal(raw, &t); err != nil {
+		return Transaction{}, fmt.Errorf("%w: unreadable reply: %w", ErrUnavailable, err)
+	}
+	return t, nil
+}

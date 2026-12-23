@@ -17,6 +17,6 @@ The API is the product for wallet apps and merchants. Its contract must be revie
 `api/openapi.yaml` is written first. oapi-codegen generates a strict Gin server; every request is validated against the document before a handler runs, and the validated body is reused rather than decoded again.
 
 ## Consequences
-- vacuum and oasdiff check the document in CI; Bruno requests exercise it.
+- Spectral and oasdiff check the document in CI; Bruno requests exercise it.
 - Handlers never read `gin.Context` bodies themselves.
 - Generated code is committed and checked for drift.

@@ -1,0 +1,23 @@
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    # New code in a pull request, Google's per-commit floor for a money service.
+    patch:
+      default:
+        target: 90%
+
+ignore:
+  - "internal/httpapi/gen"
+  - "internal/grpcapi/gen"
+  - "internal/*/store/**"
+
+# The comment is enough; per-line annotations bury the diff.
+github_checks:
+  annotations: false
+
+comment:
+  layout: "condensed_header, condensed_files, condensed_footer"
+  require_changes: true

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -111,6 +112,15 @@ func TestMigrate_ConcurrentInstancesApplyEachMigrationOnce(t *testing.T) {
 	require.Len(t, files, applied)
 }
 
+func TestNewSchemaCheck_RejectsUnversionedMigration(t *testing.T) {
+	t.Parallel()
+	migrations := fstest.MapFS{"create_ledger.sql": {Data: []byte("SELECT 1;")}}
+
+	_, err := postgres.NewSchemaCheck(nil, migrations)
+
+	require.ErrorContains(t, err, "migration create_ledger.sql")
+}
+
 func TestSchemaCheck(t *testing.T) {
 	t.Parallel()
 
@@ -125,7 +135,7 @@ func TestSchemaCheck(t *testing.T) {
 		t.Parallel()
 		check := schemaCheck(t, testkit.EmptyPostgres(t))
 
-		require.Error(t, check.Check(t.Context()))
+		require.ErrorIs(t, check.Check(t.Context()), postgres.ErrMigrationsPending)
 	})
 }
 
@@ -140,11 +150,10 @@ func TestApplicationRole_CannotChangeSchema(t *testing.T) {
 	require.Equal(t, "42501", pgErr.Code)
 }
 
-func schemaCheck(t *testing.T, database testkit.Database) *postgres.SchemaCheck {
-	t.Helper()
-	check, err := postgres.NewSchemaCheck(database.Connect(t), migrations.FS)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, check.Close()) })
+func schemaCheck(tb testing.TB, database testkit.Database) *postgres.SchemaCheck {
+	tb.Helper()
+	check, err := postgres.NewSchemaCheck(database.Connect(tb), migrations.FS)
+	require.NoError(tb, err)
 	return check
 }
 

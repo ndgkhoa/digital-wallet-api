@@ -1,14 +1,9 @@
 -- +goose Up
-SET lock_timeout = '2s';
-SET statement_timeout = '30s';
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '30s';
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO wallet_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO wallet_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO wallet_readonly;
 GRANT SELECT ON goose_db_version TO wallet_app, wallet_readonly;
 
--- +goose Down
-REVOKE SELECT ON goose_db_version FROM wallet_app, wallet_readonly;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT ON TABLES FROM wallet_readonly;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE USAGE, SELECT ON SEQUENCES FROM wallet_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT, INSERT, UPDATE ON TABLES FROM wallet_app;

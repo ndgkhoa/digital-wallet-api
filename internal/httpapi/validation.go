@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -25,14 +26,16 @@ const (
 type contractViolation struct {
 	fields               []httpserver.FieldError
 	unsupportedMediaType bool
+	unauthenticated      bool
+	forbidden            bool
 }
 
 func (v *contractViolation) Error() string {
 	return "request does not match the API contract"
 }
 
-// ValidateRequests keeps the validated body, so handlers do not decode it again.
-func ValidateRequests(spec *openapi3.T) (gin.HandlerFunc, error) {
+// ValidateRequests authenticates and validates; handlers reuse the decoded body.
+func ValidateRequests(spec *openapi3.T, authenticate openapi3filter.AuthenticationFunc) (gin.HandlerFunc, error) {
 	spec.Servers = nil
 	router, err := gorillamux.NewRouter(spec)
 	if err != nil {
@@ -41,7 +44,7 @@ func ValidateRequests(spec *openapi3.T) (gin.HandlerFunc, error) {
 	options := &ginmiddleware.Options{
 		Options: openapi3filter.Options{
 			MultiError:         true,
-			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+			AuthenticationFunc: authenticate,
 		},
 		MultiErrorHandler: func(errs openapi3.MultiError) error { return violation(errs) },
 	}
@@ -53,6 +56,14 @@ func ValidateRequests(spec *openapi3.T) (gin.HandlerFunc, error) {
 			c.Next()
 		case err.Error() == routers.ErrPathNotFound.Error(), err.Error() == routers.ErrMethodNotAllowed.Error():
 			httpserver.AbortWithProblem(c, httpserver.CodeNotFound, "")
+		case errors.As(err, &contract) && contract.unauthenticated:
+			httpserver.AbortWithProblem(c, httpserver.CodeUnauthenticated, "Send a valid access token in the Authorization header.")
+		case errors.As(err, &contract) && contract.forbidden:
+			httpserver.AbortWithProblem(c, httpserver.CodeForbidden, "")
+		case errors.As(err, &contract) && contract.missing("header.Idempotency-Key"):
+			httpserver.AbortWithProblem(c, codeIdempotencyKeyMissing, "Send a new Idempotency-Key with every money request.")
+		case errors.As(err, &contract) && contract.missing("header.Transaction-PIN"):
+			httpserver.AbortWithProblem(c, codePINRequired, "Send the transaction PIN in the Transaction-PIN header.")
 		case errors.As(err, &contract) && contract.unsupportedMediaType:
 			httpserver.AbortWithProblem(c, httpserver.CodeUnsupportedMediaType, "The body must be application/json.")
 		case errors.As(err, &contract):
@@ -63,11 +74,20 @@ func ValidateRequests(spec *openapi3.T) (gin.HandlerFunc, error) {
 	}, nil
 }
 
+// missing reports a required header or parameter that has its own error code.
+func (v *contractViolation) missing(field string) bool {
+	return slices.Contains(v.fields, httpserver.FieldError{Field: field, Code: "required"})
+}
+
 func violation(errs openapi3.MultiError) *contractViolation {
 	result := &contractViolation{}
 	for _, err := range errs {
 		var requestErr *openapi3filter.RequestError
+		var securityErr *openapi3filter.SecurityRequirementsError
 		switch {
+		case errors.As(err, &securityErr):
+			result.forbidden = !slices.ContainsFunc(securityErr.Errors, func(e error) bool { return !errors.Is(e, errForbidden) })
+			result.unauthenticated = !result.forbidden
 		case !errors.As(err, &requestErr):
 			result.fields = append(result.fields, httpserver.FieldError{Field: "request", Code: "invalid"})
 		case strings.HasPrefix(requestErr.Reason, contentTypeReason):

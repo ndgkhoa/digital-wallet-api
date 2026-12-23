@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -29,6 +30,14 @@ const (
 	ownerRole        = "wallet_owner"
 	appRole          = "wallet_app"
 )
+
+var rolePassword = ids.New().String()
+
+var cluster struct {
+	once     sync.Once
+	adminURL *url.URL
+	err      error
+}
 
 type Database struct {
 	Name     string
@@ -62,12 +71,6 @@ func EmptyPostgres(tb testing.TB) Database {
 	return cloneDatabase(tb, emptyTemplate)
 }
 
-var cluster struct {
-	once     sync.Once
-	adminURL *url.URL
-	err      error
-}
-
 func cloneDatabase(tb testing.TB, template string) Database {
 	tb.Helper()
 	if testing.Short() {
@@ -93,6 +96,11 @@ func startCluster() (*url.URL, error) {
 	container, err := tcpostgres.Run(ctx, postgresImage,
 		tcpostgres.WithDatabase(emptyTemplate),
 		tcpostgres.WithInitScripts(initScript()),
+		testcontainers.WithEnv(map[string]string{
+			"WALLET_OWNER_PASSWORD":    rolePassword,
+			"WALLET_APP_PASSWORD":      rolePassword,
+			"WALLET_READONLY_PASSWORD": rolePassword,
+		}),
 		tcpostgres.BasicWaitStrategies(),
 	)
 	if err != nil {
@@ -120,12 +128,12 @@ func startCluster() (*url.URL, error) {
 
 func initScript() string {
 	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "..", "..", "deploy", "postgres", "initdb", "01-create-roles.sql")
+	return filepath.Join(filepath.Dir(file), "..", "..", "deploy", "postgres", "initdb", "01-create-roles.sh")
 }
 
 func roleURL(admin *url.URL, role, database string) string {
 	u := *admin
-	u.User = url.UserPassword(role, role)
+	u.User = url.UserPassword(role, rolePassword)
 	u.Path = "/" + database
 	return u.String()
 }

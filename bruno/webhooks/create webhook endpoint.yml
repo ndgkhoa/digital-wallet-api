@@ -1,0 +1,26 @@
+info:
+  name: create webhook endpoint
+  type: grpc
+  seq: 1
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.WebhookService/CreateWebhookEndpoint
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "url": "https://example.com/wallet-webhooks"
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-message-receive
+      code: |-
+        bru.setVar("endpointId", bru.grpc.response.message.data.endpoint.id);
+        test("returns the secret once", function() {
+          expect(bru.grpc.response.message.data.secret).to.match(/^whsec_/);
+        });

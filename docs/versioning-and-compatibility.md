@@ -13,7 +13,7 @@ The service is versioned with [Semantic Versioning](https://semver.org/). releas
 ## Contracts
 - **Additive changes only** within a version: new optional request fields, new response fields, new endpoints, new enum values. Clients must ignore unknown fields and handle unknown enum values; the API guide says so.
 - **Breaking** includes: removing or renaming a field, making an optional field required, changing a type or format, changing the meaning of a status code or error code.
-- `buf breaking` checks the protos against `main`; an OpenAPI diff check (`oasdiff breaking`) does the same for `openapi.yaml`. Both run in CI.
+- `buf breaking` checks the protos against `main`; an OpenAPI diff check (`oasdiff breaking`) does the same for `openapi.yaml`. Both run in CI. `api/oasdiff-levels.txt` lowers the two oasdiff rules that call a new response field breaking, because clients must ignore unknown fields; problem details stay open to extension members, as RFC 9457 allows.
 - Webhook events carry `type` and `version`; a breaking payload change adds a new version and sends both during the deprecation period.
 
 ## Deprecation
@@ -24,4 +24,5 @@ The service is versioned with [Semantic Versioning](https://semver.org/). releas
 ## Database and rolling upgrades
 - Version N and N+1 of the app run against the same schema during a rolling upgrade. Migrations follow expand, migrate, contract over separate releases (see the SQL rules in [code standards](code-standards.md)).
 - Migrations are forward-only. A rollback means deploying the previous image, which must still work with the new schema.
+- A release that adds a River job kind rolls out `wallet worker` before `wallet serve`, so no job is inserted that no running worker knows. Job kinds and their arguments are never renamed once released.
 - The upgrade test in the [release checklist](quality-assurance.md#release-checklist) runs the previous release beside the new one on the new schema before every release.

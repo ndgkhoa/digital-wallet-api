@@ -1,0 +1,24 @@
+info:
+  name: register without the required fields
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/users"
+  body:
+    type: json
+    data: |-
+      {}
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("names the broken fields", function() {
+          expect(res.status).to.equal(400);
+          expect(res.body.code).to.equal("validation_failed");
+        });
+
+settings:
+  encodeUrl: true

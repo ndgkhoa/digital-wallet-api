@@ -1,0 +1,29 @@
+info:
+  name: create customer session
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "0900000003",
+        "password": "seed-password-1"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("customerToken", res.body.access_token);
+    - type: tests
+      code: |-
+        test("logs in the seeded customer", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

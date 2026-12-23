@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -25,6 +26,34 @@ const (
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
+// knownMethods bounds the label; others count as _OTHER, as OpenTelemetry does.
+var knownMethods = map[string]bool{
+	http.MethodGet: true, http.MethodHead: true, http.MethodPost: true, http.MethodPut: true, http.MethodPatch: true,
+	http.MethodDelete: true, http.MethodConnect: true, http.MethodOptions: true, http.MethodTrace: true,
+}
+
+type Metrics struct {
+	requests *prometheus.CounterVec
+	duration *prometheus.HistogramVec
+}
+
+func NewMetrics(registerer prometheus.Registerer) *Metrics {
+	labels := []string{"method", "route", "status"}
+	m := &Metrics{
+		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wallet_http_requests_total",
+			Help: "HTTP requests answered, by route and status.",
+		}, labels),
+		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "wallet_http_request_duration_seconds",
+			Help:    "Time to answer HTTP requests, by route and status.",
+			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
+		}, labels),
+	}
+	registerer.MustRegister(m.requests, m.duration)
+	return m
+}
+
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.GetHeader(RequestIDHeader)
@@ -46,6 +75,14 @@ func Deadline(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
+// NoStore keeps tokens and personal data out of shared and browser caches.
+func NoStore() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.Next()
+	}
+}
+
 func BodyLimit(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.ContentLength > maxBytes {
@@ -63,6 +100,9 @@ func Recover(logger *slog.Logger) gin.HandlerFunc {
 			recovered := recover()
 			if recovered == nil {
 				return
+			}
+			if err, ok := recovered.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+				panic(recovered)
 			}
 			logger.ErrorContext(c.Request.Context(), "panic recovered",
 				slog.String(logkey.Error, fmt.Sprint(recovered)),
@@ -108,29 +148,10 @@ func RequestLog(logger *slog.Logger, metrics *Metrics) gin.HandlerFunc {
 	}
 }
 
-type Metrics struct {
-	requests *prometheus.CounterVec
-	duration *prometheus.HistogramVec
-}
-
-func NewMetrics(registerer prometheus.Registerer) *Metrics {
-	labels := []string{"method", "route", "status"}
-	m := &Metrics{
-		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "wallet_http_requests_total",
-			Help: "HTTP requests answered, by route and status.",
-		}, labels),
-		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "wallet_http_request_duration_seconds",
-			Help:    "Time to answer HTTP requests, by route and status.",
-			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
-		}, labels),
-	}
-	registerer.MustRegister(m.requests, m.duration)
-	return m
-}
-
 func (m *Metrics) observe(method, route string, status int, elapsed time.Duration) {
+	if !knownMethods[method] {
+		method = "_OTHER"
+	}
 	code := strconv.Itoa(status)
 	m.requests.WithLabelValues(method, route, code).Inc()
 	m.duration.WithLabelValues(method, route, code).Observe(elapsed.Seconds())

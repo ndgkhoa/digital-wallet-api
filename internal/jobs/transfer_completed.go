@@ -1,0 +1,53 @@
+package jobs
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
+)
+
+// TransferCompletedArgs is the transfer.completed event; its shape never changes once released.
+type TransferCompletedArgs struct {
+	TransferID        uuid.UUID `json:"transfer_id"`
+	Reference         string    `json:"reference"`
+	SenderWalletID    uuid.UUID `json:"sender_wallet_id"`
+	RecipientWalletID uuid.UUID `json:"recipient_wallet_id"`
+	Amount            int64     `json:"amount"`
+	Fee               int64     `json:"fee"`
+	Currency          string    `json:"currency"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+// TransferCompletedWorker is where subscribers plug in, starting with webhooks.
+type TransferCompletedWorker struct {
+	river.WorkerDefaults[TransferCompletedArgs]
+}
+
+// Events implements transfer.Events with River.
+type Events struct {
+	client *river.Client[pgx.Tx]
+}
+
+func NewEvents(client *river.Client[pgx.Tx]) *Events {
+	return &Events{client: client}
+}
+
+func (TransferCompletedArgs) Kind() string { return "transfer.completed" }
+
+func (w *TransferCompletedWorker) Work(context.Context, *river.Job[TransferCompletedArgs]) error {
+	return nil
+}
+
+func (e *Events) TransferCompleted(ctx context.Context, tx pgx.Tx, event transfer.CompletedEvent) error {
+	_, err := e.client.InsertTx(ctx, tx, TransferCompletedArgs(event), nil)
+	if err != nil {
+		return fmt.Errorf("insert transfer.completed: %w", err)
+	}
+	return nil
+}

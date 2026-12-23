@@ -1,0 +1,5 @@
+# Trust X-Forwarded-For so one k6 machine acts as many clients.
+services:
+  wallet:
+    environment:
+      WALLET_HTTP_TRUSTED_PROXIES: 0.0.0.0/0

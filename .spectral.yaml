@@ -1,0 +1,15 @@
+extends:
+  - spectral:oas
+  - "@stoplight/spectral-owasp-ruleset"
+rules:
+  # Clients are apps and servers, not browsers, so no CORS.
+  owasp:api8:2023-define-cors-origin: off
+overrides:
+  # These operations issue tokens, so they cannot require one.
+  - files:
+      - "api/openapi.yaml#/paths/~1v1~1users/post"
+      - "api/openapi.yaml#/paths/~1v1~1sessions/post"
+      - "api/openapi.yaml#/paths/~1v1~1sessions~1refresh/post"
+    rules:
+      owasp:api2:2023-write-restricted: off
+      owasp:api8:2023-define-error-responses-401: off

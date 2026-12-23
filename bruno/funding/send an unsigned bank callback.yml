@@ -1,0 +1,27 @@
+info:
+  name: send an unsigned bank callback
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/bank/callbacks"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "deposit.received",
+        "transaction": { "id": "DP-FORGED" }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses a callback the bank did not sign", function() {
+          expect(res.status).to.equal(401);
+          expect(res.body.code).to.equal("unauthenticated");
+        });
+
+settings:
+  encodeUrl: true

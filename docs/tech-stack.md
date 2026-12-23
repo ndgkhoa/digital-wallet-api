@@ -20,6 +20,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Database driver | jackc/pgx | v5.13 | [pkg.go.dev](https://pkg.go.dev/github.com/jackc/pgx/v5) |
 | Queries | sqlc | v1.31 | [docs.sqlc.dev](https://docs.sqlc.dev/) |
 | Migrations | pressly/goose | v3.30 | [README](https://github.com/pressly/goose) |
+| Bank calls | sony/gobreaker (circuit breaker), cenkalti/backoff (retries with jitter) | v2.4, v5.0 | [gobreaker](https://github.com/sony/gobreaker), [backoff](https://github.com/cenkalti/backoff) |
 | Background jobs | riverqueue/river | v0.51 | [riverqueue.com](https://riverqueue.com/docs) |
 | Rate limits | redis/go-redis, go-redis/redis_rate | v9.24, v10 | [redis.uptrace.dev](https://redis.uptrace.dev/) |
 | Auth tokens | golang-jwt/jwt | v5.4 | [Migration guide](https://github.com/golang-jwt/jwt/blob/main/MIGRATION_GUIDE.md) |
@@ -29,9 +30,10 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Config | caarlos0/env | v11.4 | [README](https://github.com/caarlos0/env) |
 | Logs | log/slog | stdlib | |
 | Metrics | prometheus/client_golang | v1.25 | |
-| Traces | opentelemetry-go, otelgin, otelgrpc, otelpgx | v1.48, v0.14 | [opentelemetry.io](https://opentelemetry.io/docs/languages/go/) |
+| Webhook signatures | standard-webhooks Go library | v1.4 | [standardwebhooks.com](https://www.standardwebhooks.com/) |
+| Traces | opentelemetry-go, otelgin, otelgrpc, otelhttp (bank client), otelpgx, otelriver (rivercontrib) | v1.48, v0.73, v0.14, v0.12 | [opentelemetry.io](https://opentelemetry.io/docs/languages/go/) |
 | Tests | testify, testcontainers-go (postgres), rapid, goleak | v1.12, v0.45, v1.3, v1.3 | [golang.testcontainers.org](https://golang.testcontainers.org/modules/postgres/) |
-| Network faults | Shopify/toxiproxy | v2 | [README](https://github.com/Shopify/toxiproxy) |
+| Network faults | Shopify/toxiproxy, run by the testcontainers toxiproxy module | v2.13, v0.45 | [README](https://github.com/Shopify/toxiproxy) |
 | Coverage | Codecov, uploaded with GitHub OIDC (no token secret) | | [docs.codecov.com](https://docs.codecov.com/docs) |
 | Load tests | k6 | v2.4 | [grafana.com/docs/k6](https://grafana.com/docs/k6/latest/) |
 | API collection | Bruno, OpenCollection YAML, `bru` CLI | v4.4 | [docs.usebruno.com](https://docs.usebruno.com/) |
@@ -44,20 +46,26 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Go vulnerabilities | govulncheck | v1.11 |
 | SQL migrations | squawk | v2.75 |
 | Queries | `sqlc vet`, `sqlc diff` | v1.31 |
-| OpenAPI | vacuum, recommended and OWASP rules | v0.43 |
+| OpenAPI | Spectral, `spectral:oas` and OWASP rules | v6.17 |
 | OpenAPI changes | `oasdiff breaking` | v1.46 |
 | Protobuf | `buf lint`, `buf breaking` | v1.76 |
+| Alert rules | `promtool check config`, `promtool test rules` | v3.17 |
 | Dockerfile | hadolint | v2.16 |
 | Workflows | actionlint, zizmor | v1.7, v1.33 |
 | Shell | shellcheck | v0.12 |
 | Secrets | gitleaks | v8.30 |
 | Spelling | typos | v1.53 |
-| Commits | commitlint (conventionalcommit) | v0.13 |
+| Commits | commitlint with `@commitlint/config-conventional` | v21.3 |
 | Git hooks | lefthook | v2.3 |
 | Image | trivy, cosign | v0.77, v3.1 |
 | Releases | release-please-action | v5.0 |
 
-Each tool is pinned to an exact version in `Makefile`, `go.mod` `tool` lines or the workflow. No `latest`.
+Each tool is pinned to an exact version. No `latest`.
+- Go tools are `tool` lines in `tools/go.mod`, a module of their own so their dependencies never change the service's, run with `go tool -modfile=tools/go.mod <name>`. Dependabot updates them.
+- golangci-lint is the exception: its docs support only the release binary. `make setup` installs it into `bin/`; CI uses `golangci-lint-action`. The version is pinned in both `Makefile` and the workflow and changes in the same commit.
+- Node.js tools (Spectral and its OWASP ruleset, squawk, Bruno CLI, commitlint) are exact versions in `package.json` with `package-lock.json`, installed by `npm ci` and run with `npx --no`; Dependabot updates them. The Node.js version is in `.nvmrc`.
+- gitleaks is a Go tool like the others, so the hook and CI scan with the same version.
+- Docker images (oasdiff) are pinned in `Makefile`; actions and other images in the workflow.
 
 ## Usage rules taken from the docs
 
@@ -90,9 +98,10 @@ Each tool is pinned to an exact version in `Makefile`, `go.mod` `tool` lines or 
 - Compare errors with `errors.Is(err, jwt.ErrTokenExpired)`, not by message.
 
 ### gRPC
-- `buf.yaml` v2 with `lint: STANDARD` and `breaking: FILE`. CI runs `buf breaking` against `main`.
+- `buf.yaml` v2 with `lint: STANDARD` and `breaking: FILE`. `make lint-contracts` runs `buf breaking` against `BASE_REF`: the base branch of a pull request, or the previous commit on a push.
 - Remote plugins in `buf.gen.yaml` are pinned. Generated code is committed and checked for drift.
 - Trace with `otelgrpc.NewServerHandler` through `grpc.StatsHandler`; the interceptor API was removed.
+- `otelriver` with `EnableTracePropagation` stores the inserting span's context in the job's metadata; the work span links to it rather than joining its trace, as OpenTelemetry's messaging conventions advise for work done later.
 
 ### Tests
 - Postgres tests use `testcontainers-go/modules/postgres`: one container per test binary, migrated once into a template database. Each test gets its own database with `CREATE DATABASE ... TEMPLATE`, dropped when it ends, so tests can run in parallel. No test database is named `postgres`.
@@ -103,3 +112,15 @@ Each tool is pinned to an exact version in `Makefile`, `go.mod` `tool` lines or 
 
 ### Releases
 - release-please with `include-component-in-tag: false`, so tags are `v1.2.3`, and `bump-minor-pre-major: true` until 1.0.
+
+## Observability stack
+
+Started by `make up-observability` only; pinned in `deploy/compose.yaml`.
+
+| Part | Image | Version |
+|---|---|---|
+| Collector (traces in, container logs read) | otel/opentelemetry-collector-contrib | 0.167 |
+| Metrics and alert rules | prom/prometheus | v3.17 |
+| Traces | grafana/tempo, monolithic on local disk | 3.1 |
+| Logs | grafana/loki, OTLP ingestion | 3.7 |
+| Dashboards | grafana/grafana | 13.4 |

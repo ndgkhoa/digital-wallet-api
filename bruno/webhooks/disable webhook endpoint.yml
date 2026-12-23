@@ -1,0 +1,25 @@
+info:
+  name: disable webhook endpoint
+  type: grpc
+  seq: 4
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.WebhookService/DisableWebhookEndpoint
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "endpoint_id": "{{endpointId}}"
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        test("disables the endpoint", function() {
+          expect(bru.grpc.response.statusCode).to.equal(0);
+        });

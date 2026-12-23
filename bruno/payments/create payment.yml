@@ -1,0 +1,26 @@
+info:
+  name: create payment
+  type: grpc
+  seq: 1
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.PaymentService/CreatePayment
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "idempotency_key": "{{$randomUUID}}",
+          "amount": { "minor": "250000", "currency": "VND" },
+          "description": "Đơn hàng mẫu",
+          "expires_in": "3600s"
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-message-receive
+      code: |-
+        bru.setVar("paymentId", bru.grpc.response.message.data.payment.id);

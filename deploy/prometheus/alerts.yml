@@ -1,0 +1,116 @@
+# Alerts from docs/service-level-objectives.md; each links to its section of docs/runbook.md.
+# Burn rates are multi-window, as the Google SRE workbook advises: both windows must burn for the alert to fire.
+groups:
+  - name: slo-burn
+    rules:
+      - alert: MoveMoneyErrors
+        expr: |
+          (wallet:move_money_errors:ratio_rate1h > (14.4 * 0.001) and wallet:move_money_errors:ratio_rate5m > (14.4 * 0.001))
+        labels:
+          severity: page
+        annotations:
+          summary: "Moving money answers 5xx and burns its 30-day error budget 14.4 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#movemoneyerrors
+      - alert: MoveMoneyErrorsSlow
+        expr: |
+          (wallet:move_money_errors:ratio_rate6h > (6 * 0.001) and wallet:move_money_errors:ratio_rate30m > (6 * 0.001))
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Moving money answers 5xx and burns its 30-day error budget 6 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#movemoneyerrors
+      - alert: MoveMoneyLatency
+        expr: |
+          (wallet:move_money_slow:ratio_rate1h > (14.4 * 0.01) and wallet:move_money_slow:ratio_rate5m > (14.4 * 0.01))
+        labels:
+          severity: page
+        annotations:
+          summary: "Moving money is slower than 300 ms and burns its 30-day error budget 14.4 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#movemoneylatency
+      - alert: MoveMoneyLatencySlow
+        expr: |
+          (wallet:move_money_slow:ratio_rate6h > (6 * 0.01) and wallet:move_money_slow:ratio_rate30m > (6 * 0.01))
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Moving money is slower than 300 ms and burns its 30-day error budget 6 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#movemoneylatency
+      - alert: ReadErrors
+        expr: |
+          (wallet:read_errors:ratio_rate1h > (14.4 * 0.001) and wallet:read_errors:ratio_rate5m > (14.4 * 0.001))
+        labels:
+          severity: page
+        annotations:
+          summary: "Reading answers 5xx and burns its 30-day error budget 14.4 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#readerrors
+      - alert: ReadErrorsSlow
+        expr: |
+          (wallet:read_errors:ratio_rate6h > (6 * 0.001) and wallet:read_errors:ratio_rate30m > (6 * 0.001))
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Reading answers 5xx and burns its 30-day error budget 6 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#readerrors
+      - alert: ReadLatency
+        expr: |
+          (wallet:read_slow:ratio_rate1h > (14.4 * 0.01) and wallet:read_slow:ratio_rate5m > (14.4 * 0.01))
+        labels:
+          severity: page
+        annotations:
+          summary: "Reading is slower than 150 ms and burns its 30-day error budget 14.4 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#readlatency
+      - alert: ReadLatencySlow
+        expr: |
+          (wallet:read_slow:ratio_rate6h > (6 * 0.01) and wallet:read_slow:ratio_rate30m > (6 * 0.01))
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Reading is slower than 150 ms and burns its 30-day error budget 6 times too fast"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#readlatency
+  - name: money
+    rules:
+      - alert: LedgerInconsistent
+        expr: max(wallet_ledger_inconsistencies) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $value }} ledger accounts or entries disagree with their postings"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#ledgerinconsistent
+      - alert: SuspenseHeldTooLong
+        expr: max(wallet_funding_suspense_balance_minor) > 0
+        for: 1d
+        labels:
+          severity: page
+        annotations:
+          summary: "Customer money has waited in suspense for more than a day"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#suspenseheldtoolong
+      - alert: WithdrawalStuckProcessing
+        expr: max(wallet_funding_withdrawal_oldest_unsettled_seconds{status="processing"}) > 1800
+        labels:
+          severity: page
+        annotations:
+          summary: "A withdrawal has waited for the bank for more than 30 minutes"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#withdrawalstuckprocessing
+      - alert: BankCircuitOpen
+        expr: max(wallet_bank_breaker_state) == 2
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Calls to the bank have been refused by the circuit breaker for 5 minutes"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#bankcircuitopen
+      - alert: SettlementBreakOlderThanADay
+        expr: max(wallet_reconcile_break_oldest_unresolved_seconds) > 86400
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A settlement break has waited for an operator for more than a day"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#settlementbreakolderthanaday
+      - alert: TargetDown
+        expr: up{job=~"wallet|worker"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }} at {{ $labels.instance }} has not answered a scrape for 5 minutes"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#targetdown

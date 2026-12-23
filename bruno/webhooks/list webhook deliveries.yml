@@ -1,0 +1,29 @@
+info:
+  name: list webhook deliveries
+  type: grpc
+  seq: 2
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.WebhookService/ListWebhookDeliveries
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "page_size": 20
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-message-receive
+      code: |-
+        const first = (bru.grpc.response.message.data.deliveries || [])[0];
+        if (first) { bru.setVar("deliveryId", first.id); }
+    - type: grpc:after-call-end
+      code: |-
+        test("lists the deliveries", function() {
+          expect(bru.grpc.response.statusCode).to.equal(0);
+        });

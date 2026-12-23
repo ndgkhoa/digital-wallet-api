@@ -1,7 +1,10 @@
 /bin/
+/node_modules/
 coverage.out
 *.test
 *.prof
 .DS_Store
 .env
 .openapi-base.yaml
+/deploy/certs/
+/backups/

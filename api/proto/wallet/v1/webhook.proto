@@ -1,0 +1,126 @@
+syntax = "proto3";
+
+package wallet.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// WebhookService lets a merchant receive payment events at its own HTTPS endpoint. Each event is posted
+// as JSON and signed as the Standard Webhooks specification says, with the webhook-id, webhook-timestamp
+// and webhook-signature headers; webhook-id stays the same on every retry. An endpoint that does not answer
+// 2xx is tried again for about 27 hours, then the delivery is failed and can be redelivered.
+service WebhookService {
+  // CreateWebhookEndpoint adds an endpoint and returns its signing secret, which is never shown again.
+  rpc CreateWebhookEndpoint(CreateWebhookEndpointRequest) returns (CreateWebhookEndpointResponse);
+  // DisableWebhookEndpoint stops new deliveries to one of the caller's endpoints.
+  rpc DisableWebhookEndpoint(DisableWebhookEndpointRequest) returns (DisableWebhookEndpointResponse);
+  // ListWebhookDeliveries pages through the caller's deliveries, newest first.
+  rpc ListWebhookDeliveries(ListWebhookDeliveriesRequest) returns (ListWebhookDeliveriesResponse);
+  // RedeliverWebhook queues a succeeded or failed delivery again; a pending one is already queued.
+  rpc RedeliverWebhook(RedeliverWebhookRequest) returns (RedeliverWebhookResponse);
+}
+
+// WebhookEndpoint is where a merchant receives events.
+message WebhookEndpoint {
+  // id is the endpoint's UUID.
+  string id = 1;
+  // url is the https address events are posted to.
+  string url = 2;
+  // created_at is when it was added.
+  google.protobuf.Timestamp created_at = 3;
+}
+
+// WebhookDeliveryStatus is where one event stands with one endpoint.
+enum WebhookDeliveryStatus {
+  // Never sent.
+  WEBHOOK_DELIVERY_STATUS_UNSPECIFIED = 0;
+  // Waiting for its next attempt.
+  WEBHOOK_DELIVERY_STATUS_PENDING = 1;
+  // The endpoint answered 2xx.
+  WEBHOOK_DELIVERY_STATUS_SUCCEEDED = 2;
+  // Every retry failed.
+  WEBHOOK_DELIVERY_STATUS_FAILED = 3;
+}
+
+// WebhookDelivery is one event for one endpoint and what its last attempt got back.
+message WebhookDelivery {
+  // id is the delivery's UUID and the webhook-id header the endpoint receives.
+  string id = 1;
+  // endpoint_id names the endpoint.
+  string endpoint_id = 2;
+  // event_id names the event; it is the payload's id.
+  string event_id = 3;
+  // event_type is payment.authorized, payment.captured, payment.released, payment.expired or payment.refunded.
+  string event_type = 4;
+  // status says where the delivery stands.
+  WebhookDeliveryStatus status = 5;
+  // attempts counts the posts so far.
+  int32 attempts = 6;
+  // last_status_code is the HTTP status of the last attempt; zero when it got no answer.
+  int32 last_status_code = 7;
+  // last_error says why the last attempt failed; empty when it succeeded.
+  string last_error = 8;
+  // payload is the JSON body that was signed.
+  string payload = 9;
+  // created_at is when the event happened.
+  google.protobuf.Timestamp created_at = 10;
+  // delivered_at is when the endpoint accepted it; unset until then.
+  google.protobuf.Timestamp delivered_at = 11;
+}
+
+// CreateWebhookEndpointRequest names the address; it must be https.
+message CreateWebhookEndpointRequest {
+  // url is at most 2048 characters, without credentials.
+  string url = 1 [
+    (buf.validate.field).string.uri = true,
+    (buf.validate.field).string.max_len = 2048
+  ];
+}
+
+// CreateWebhookEndpointResponse carries the secret once; keep it to verify signatures.
+message CreateWebhookEndpointResponse {
+  // endpoint is the new endpoint.
+  WebhookEndpoint endpoint = 1;
+  // secret starts with whsec_, as the Standard Webhooks libraries expect.
+  string secret = 2;
+}
+
+// DisableWebhookEndpointRequest names one of the caller's endpoints.
+message DisableWebhookEndpointRequest {
+  // endpoint_id is the endpoint's UUID.
+  string endpoint_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// DisableWebhookEndpointResponse is empty.
+message DisableWebhookEndpointResponse {}
+
+// ListWebhookDeliveriesRequest asks for one page.
+message ListWebhookDeliveriesRequest {
+  // page_size is 1 to 100; zero means 20.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // page_token is the next_page_token of the previous page; empty for the first.
+  string page_token = 2 [(buf.validate.field).string.max_len = 64];
+}
+
+// ListWebhookDeliveriesResponse is one page.
+message ListWebhookDeliveriesResponse {
+  // deliveries are newest first.
+  repeated WebhookDelivery deliveries = 1;
+  // next_page_token is empty on the last page.
+  string next_page_token = 2;
+}
+
+// RedeliverWebhookRequest names one of the caller's deliveries.
+message RedeliverWebhookRequest {
+  // delivery_id is the delivery's UUID.
+  string delivery_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// RedeliverWebhookResponse is the delivery, queued again.
+message RedeliverWebhookResponse {
+  // delivery is as it is now.
+  WebhookDelivery delivery = 1;
+}

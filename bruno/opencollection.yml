@@ -4,6 +4,13 @@ info:
   name: digital-wallet-api
   version: "1"
 bundled: false
+config:
+  # The seeded merchant's certificate from `make certs`, for the gRPC requests in payments/.
+  clientCertificates:
+    - domain: localhost:9090
+      type: pem
+      certificateFilePath: ../deploy/certs/merchant.pem
+      privateKeyFilePath: ../deploy/certs/merchant-key.pem
 extensions:
   bruno:
     ignore:

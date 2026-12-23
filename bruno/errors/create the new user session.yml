@@ -1,0 +1,29 @@
+info:
+  name: create the new user session
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "{{freshPhone}}",
+        "password": "{{freshPassword}}"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("freshToken", res.body.access_token);
+    - type: tests
+      code: |-
+        test("logs in", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

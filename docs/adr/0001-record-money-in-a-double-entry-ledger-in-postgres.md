@@ -18,5 +18,5 @@ Every movement is a journal entry of postings that sum to zero per currency, sto
 
 ## Consequences
 - Corrections are reversing entries; the app role cannot update or delete journal rows.
-- Hot accounts (fee revenue, a busy merchant) need batching or sub-accounts if they become a bottleneck.
+- Hot accounts (fee revenue, a busy merchant) need batching or sub-accounts if they become a bottleneck. Fee revenue became sixteen sub-accounts once load tests showed transfers queuing on its row lock; credit-only accounts split safely, because no overdraft check needs one row.
 - `ledger.Verify` can prove at any time that the books balance.

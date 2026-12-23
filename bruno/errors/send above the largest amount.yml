@@ -1,0 +1,36 @@
+info:
+  name: send above the largest amount
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "9000000000000000000",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses the amount", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("amount_out_of_range");
+        });
+
+settings:
+  encodeUrl: true

@@ -18,13 +18,48 @@ Rules about time and money that every domain applies the same way. Values marked
 ## Fees
 - A fee policy is flat, or a percentage in basis points with a minimum and a maximum, *config* per operation type.
 - Percentage fee = `amount × bps / 10_000`, rounded half up to a whole đồng, then clamped to the minimum and maximum. Example: 33,333 đ at 50 bp is 166.665 đ, so the fee is 167 đ.
-- The fee is shown in the quote and posted in the same journal entry as the transfer, to the fee revenue account.
+- The fee is shown in the quote and posted in the same journal entry as the transfer, to one of sixteen fee revenue accounts (`fee_revenue_00` to `fee_revenue_15`), picked from the sender's account. Fee revenue is their sum. One account made every transfer wait on the same row lock; see `docs/benchmarks.md`.
+- For the same reason `bank_settlement` and `withdrawals_in_flight` are sixteen accounts each (`_00` to `_15`), picked from the wallet's account, so a withdrawal's hold and its settlement use the same one. A deposit that matches no wallet uses `_00`. Each balance is the sum of its sixteen.
+- A merchant's wallet has sixteen receipt accounts besides its own (`wallet_receipt_accounts`), opened with the wallet. A capture or a transfer to the merchant credits one of them, picked from the payment's ID, so payments from many customers do not wait on one row. The merchant's balance is its own account plus its receipt accounts. Before money leaves (a refund), the same transaction locks all seventeen with the other accounts, in ID order, and moves what the receipt accounts hold into the merchant's own account as a `receipts_swept` entry. A merchant with money in any of them cannot close.
 - When an amount is split into parts (partial refund of a fee, pro rata), the parts are rounded down and the remainder goes to the largest part, so the parts always add up to the whole.
 
 ## Limits
 - Per transaction, per business day and per business month, *config* per wallet tier. The default monthly limit is 100,000,000 VND per State Bank rules for e-wallets; confirm against the current circular before a release.
 - Limits count completed operations and pending ones (withdrawals in `processing`, active holds). A released or failed operation stops counting.
 - Limits are checked inside the transaction, after the accounts are locked.
+
+## Deposits
+- Each wallet has one deposit reference, `DEP-` plus 10 base32 characters, made the first time the customer asks for it. The customer writes it in the description of a bank transfer.
+- A bank callback is only a hint. Money moves after the bank's own record, read with a status query, shows a received deposit; the amount credited is the bank's amount, not the callback's.
+- A deposit is posted once per bank transaction ID: debit `bank_settlement`, credit the wallet. With no reference, an unknown one, or a wallet that is not active or not in the deposit's currency, the credit goes to `suspense` for operators instead.
+
+## Withdrawals
+- A withdrawal needs the PIN and an idempotency key, and counts against the same per transaction, daily and monthly limits as transfers. It moves the amount from the wallet to `withdrawals_in_flight` at once, so the balance shows what can still be spent.
+- States: `pending` (held, not sent) → `processing` (may be at the bank) → `succeeded` or `failed`; `pending` may also end directly when the bank answers the first call. The database refuses any other move.
+- A timeout, a 5xx or an open circuit breaker is no answer: the withdrawal stays `processing` and the job asks again with backoff, by reference first, then sends again under the same idempotency key, so the bank pays once.
+- `succeeded` moves the money from `withdrawals_in_flight` to `bank_settlement`; `failed` returns it to the wallet with the bank's reason, or `bank_rejected` when the bank refused the request itself.
+- A withdrawal that failed stops counting against the limits.
+
+## Holds and refunds
+- A merchant asks for an amount with `CreatePayment`; nothing moves and the merchant names no wallet. It shows the payment's ID to the customer as a QR code or a link, as wallet checkouts do.
+- The customer sees the payment, with the merchant's name, at `GET /v1/payments/{id}` and approves it with their PIN at `POST /v1/payments/{id}/approve`, within 15 minutes (`hold.ApprovalWindow`); later the expiry job marks it `expired`. Any customer with the ID may see a payment nobody approved; once approved only the payer sees it, and anyone else gets `not_found`.
+- Approval moves the amount from the payer's wallet to a `holds` account (sixteen, picked by the wallet), after the same checks as a transfer, and counts against the payer's limits until released. A payment is approved once.
+- `CapturePayment` moves part or all of what is still held to the merchant's wallet (a receipt account), and may be called again until nothing is held. `ReleasePayment`, or the expiry job after `expires_at` (seven days from approval by default and at most), returns the rest to the customer.
+- `RefundPayment` moves captured money from the merchant back to the customer, in parts if needed, never more than was captured in total.
+- Statuses: `pending` until approved, then `authorized` while anything is held, then `captured` (all of it captured), `released` or `expired` (the rest returned); `pending` may also end `expired` with nothing held. The database refuses any other move and a second payer.
+
+## Reconciliation
+- The bank sends one settlement file per business date, rows of `settled_on,bank_id,type,reference,amount,currency`. A file is imported only after its day ends, from the bank or by an operator with `wallet reconcile --date D --file F`, and is refused whole at its first bad row. The same bytes again are a no-op; other bytes for an imported date are refused.
+- Our side of a date is every deposit and every succeeded withdrawal, dated by when the ledger booked it.
+- Matching goes from strict to loose, as bank reconciliation tools do: the bank's ID and the amount; the bank's ID alone, an `amount_differs` break; then direction and amount within one day, the same day first, a `reference_differs` break. A bank ID listed again is a `duplicate`, a row no record explains is `missing_in_ledger`.
+- A record the files do not show waits as `timing` until the next day's file is in, then turns `missing_at_bank`; one that shows up there is cleared. A break belongs to the date of its bank row, or of its record when it has none.
+- The hourly job reconciles the last finished day and reruns the day before. A rerun with the same files and ledger writes nothing, keeps what operators decided, updates an open break whose type changed and clears an open one it no longer finds.
+- An operator resolves a break with a reason. If money must move, they propose a correction between `bank_settlement_00` and `suspense` (customer money still to be placed) or `reconciliation_adjustments` (no one's money, such as a bank fee); another operator approves it, which posts it, or rejects it. The database refuses an approval by the proposer.
+- `wallet_reconcile_break_oldest_unresolved_seconds` above a day, or `wallet_ledger_inconsistencies` above zero, needs an operator.
+
+## Webhooks
+- A merchant adds up to 5 HTTPS endpoints over gRPC and gets each one's secret once. Every approval, capture, release, expiry and refund of its payments is posted to each active endpoint as JSON, signed as the Standard Webhooks specification says; `webhook-id` is the delivery's ID, the same on every retry, so a merchant can drop repeats.
+- Only a 2xx answer delivers. Otherwise the post is retried for about 27 hours, then the delivery is failed; the merchant reads its delivery log and redelivers. Webhooks report changes; the money already moved.
 
 ## Identifiers and references
 - IDs are UUIDv7. A reference shown to a customer or sent to the bank is a separate short code (`TRF-` plus 10 base32 characters) that is unique and never reused.

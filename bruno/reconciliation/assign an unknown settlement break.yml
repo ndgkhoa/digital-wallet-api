@@ -1,0 +1,38 @@
+info:
+  name: assign an unknown settlement break
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/admin/settlement-breaks/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78/assign"
+  auth:
+    type: bearer
+    token: "{{operatorToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "assignee_id": "{{operatorId}}"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        await bru.sendRequest({
+          method: "GET",
+          url: bru.getEnvVar("baseUrl") + "/v1/me",
+          headers: { Authorization: "Bearer " + bru.getVar("operatorToken") },
+        }, function (err, res) {
+          if (!err) { bru.setVar("operatorId", res.data.id); }
+        });
+    - type: tests
+      code: |-
+        test("answers 404 for a break that does not exist", function() {
+          expect(res.status).to.equal(404);
+          expect(res.body.code).to.equal("not_found");
+        });
+
+settings:
+  encodeUrl: true

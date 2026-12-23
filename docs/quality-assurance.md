@@ -16,7 +16,7 @@ A change is done only when:
 - [ ] It follows [code standards](code-standards.md) and passes [the review checklist](code-review-checklist.md).
 - [ ] Tests exist at the right level (see the test strategy below) and fail without the change.
 - [ ] `make check` is green locally and every CI job is green.
-- [ ] `openapi.yaml`, protos, Bruno, README, `docs/` and `.env.example` are updated in the same pull request.
+- [ ] `openapi.yaml`, protos, Bruno, README and `docs/` (with `docs/configuration.md`) are updated in the same pull request.
 - [ ] Metrics, logs and alerts cover the new failure modes.
 - [ ] The commit history is clean: conventional, scoped, one change per commit.
 
@@ -30,9 +30,9 @@ A change is done only when:
 | Contract | HTTP and gRPC against the spec: every status code in the spec is reached | Bruno, buf, kin-openapi response validation | Every pull request |
 | End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection, Go e2e tests | Every pull request |
 | Concurrency | Many goroutines on one account; the invariant checker after | go test -race | Every pull request |
-| Fault | Kill the process during transfers, bank timeouts, duplicate callbacks, database restart | Go chaos tests, Toxiproxy | Nightly and before release |
-| Load | Throughput and latency targets, hot accounts | k6 | Before release |
-| Fuzz | Settlement file parser, request decoding | go test -fuzz | Nightly |
+| Fault | SIGKILL of the service and the worker, a Postgres restart and the bank cut off, under transfers, withdrawals and deposits; then `wallet verify --simulator` and every acknowledged transfer checked (`make chaos`) | k6, Toxiproxy, `test/chaos/run.sh`; bank timeouts and lost replies also in Go tests | Nightly, ten runs on a pull request labelled `chaos`, and before release |
+| Load | Steady transfers, a spike, one merchant paid by everyone, withdrawals beside deposits called back twice and late; thresholds are the objectives; `wallet verify` after (`make load LOAD_SCENARIO=…`) | k6 | Before release, and on a pull request labelled `load-test` |
+| Fuzz | Settlement file parser, basis-point arithmetic | go test -fuzz, ten minutes a target | Nightly |
 
 Coverage is reported to Codecov. Targets: 80% overall, 90% for `ledger`, `transfer`, `hold` and `funding`. A coverage number never replaces the invariant tests.
 
@@ -44,7 +44,7 @@ Pull requests cannot merge until all of these pass:
 |---|---|
 | `commits` | Every commit message and the PR title (commitlint) |
 | `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff |
-| `lint-contracts` | vacuum on OpenAPI, `oasdiff breaking` and `buf breaking` against `main`, `buf lint` |
+| `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against `main`, `buf lint` |
 | `lint-sql` | squawk on new migrations, `sqlc vet`, `sqlc diff` |
 | `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
 | `test` | Unit, property and integration tests with `-race`, coverage upload |
@@ -55,6 +55,19 @@ Pull requests cannot merge until all of these pass:
 Local hooks (lefthook) run formatting, the fast linters and commitlint before each commit, so CI rarely fails on style.
 
 ## QC: checking the product
+
+### Error codes in the Bruno collection
+Every endpoint has a request, and every code in [error codes](error-codes.md) has one that produces it, except those an outside client cannot cause on demand; Go tests cover these:
+
+| Code | Why not in Bruno | Covered by |
+|---|---|---|
+| `wallet_frozen` | no API freezes a wallet yet | `internal/transfer/service_test.go`, `internal/hold/service_test.go` |
+| `idempotency_key_in_progress` | needs two requests with one key at the same instant | `internal/idempotency/keys_test.go`, `internal/transfer/concurrency_test.go` |
+| `second_operator_required` | needs a settlement break, made from a bank file | `internal/reconcile/operations_test.go`, `internal/httpapi/reconcile_handlers_test.go` |
+| `capture_exceeds_hold`, `webhook_endpoint_limit` | gRPC; `bru` cannot call gRPC in CI | `internal/hold/service_test.go`, `internal/grpcapi/webhooks_test.go` |
+| `service_unavailable`, `internal_error` | need a dependency down or a bug | `internal/httpapi/error_codes_internal_test.go`, `internal/grpcapi/server_test.go` |
+
+The gRPC requests in `payments/` and `webhooks/` run in the Bruno app with the merchant's certificate.
 
 ### Money scenarios
 Run by the e2e suite on every pull request. Each row ends with the invariant checker: every entry balances, every wallet balance equals the sum of its postings, and the bank simulator's totals match our settlement accounts.
@@ -70,14 +83,14 @@ Run by the e2e suite on every pull request. Each row ends with the invariant che
 | 7 | Monthly limit reached | 422 `limit_exceeded` at the right total |
 | 8 | Deposit, bank confirms | Balance rises once |
 | 9 | Deposit, bank callback arrives twice | Balance rises once |
-| 10 | Withdrawal, bank times out | Stays `pending`; status check later settles it |
+| 10 | Withdrawal, bank times out | Stays `processing`; status check later settles it, paid once |
 | 11 | Withdrawal, bank rejects after the hold | Hold released, balance restored |
 | 12 | Hold, partial capture, release the rest | Captured amount moves; the rest returns |
 | 13 | Hold expires | Released by the worker; event sent |
 | 14 | Refund more than was captured | 422, nothing posted |
 | 15 | Process killed during a transfer | After restart: either fully posted or not at all |
 | 16 | Settlement file with a missing, an extra and a wrong amount | Three breaks, each with a reason |
-| 17 | Wrong PIN five times | PIN locked; audit record written |
+| 17 | Wrong PIN five times | PIN locked; audit record written (`TestService_AuditsWhatHappensToAnAccount`) |
 | 18 | User A reads user B's wallet | 404 |
 
 ### Release checklist
@@ -88,7 +101,7 @@ Before merging the release pull request:
 - [ ] Backup and restore: dump, restore into an empty database, the invariant checker passes.
 - [ ] trivy finds no high or critical issue in the image; govulncheck is clean.
 - [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
-- [ ] README, runbook and `.env.example` match the release.
+- [ ] README, runbook, `docs/configuration.md` and `.env.example` match the release.
 - [ ] The personal-data table in `docs/security-and-data-protection.md` matches the schema, and its check against Decree 356/2025 is recorded in an ADR.
 
 After the release workflow:

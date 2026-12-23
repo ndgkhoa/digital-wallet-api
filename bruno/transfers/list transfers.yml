@@ -1,0 +1,25 @@
+info:
+  name: list transfers
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/transfers?limit=5"
+  auth:
+    type: bearer
+    token: "{{senderToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("lists the sender's transfers newest first, rejected ones too", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.items.length).to.be.at.least(3);
+          expect(res.body.items.map(t => t.id)).to.include(bru.getVar("transferId"));
+          expect(res.body.items.map(t => t.status)).to.include("rejected");
+        });
+
+settings:
+  encodeUrl: true

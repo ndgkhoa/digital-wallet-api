@@ -4,6 +4,13 @@ formatters:
   settings:
     goimports:
       local-prefixes: [github.com/ndgkhoa/digital-wallet-api]
+  # golangci-lint fmt must leave generated code as its generator wrote it, or make generated fails.
+  exclusions:
+    generated: strict
+    paths:
+      - internal/httpapi/gen/
+      - internal/grpcapi/gen/
+      - internal/[a-z]+/store/
 linters:
   default: standard
   enable:
@@ -31,12 +38,16 @@ linters:
     - sloglint
     - sqlclosecheck
     - testifylint
+    - testpackage
     - thelper
     - unconvert
     - unparam
     - usestdlibvars
     - wastedassign
   settings:
+    testpackage:
+      # White-box tests live in *_internal_test.go, so the exception is visible in the file name.
+      skip-regexp: _internal_test\.go$
     depguard:
       rules:
         assertions:
@@ -54,6 +65,25 @@ linters:
               desc: only for tests
             - pkg: github.com/testcontainers/testcontainers-go
               desc: only for tests
+        store:
+          files: ["$all", "!**/repository.go", "!**/store/**"]
+          deny:
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/ledger/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/identity/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/idempotency/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/transfer/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/funding/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/hold/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/audit/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/reconcile/store
+              desc: generated queries stay behind the domain's repository.go
         domain:
           files:
             - "**/internal/money/**"
@@ -83,6 +113,8 @@ linters:
       forbid:
         - pattern: ^time\.Now$
           msg: take time from platform/clock so tests control it
+        - pattern: ^(require|assert)\.Error$
+          msg: assert the error with ErrorIs or ErrorAs, or ErrorContains for errors from outside code
         - pattern: ^fmt\.Print(f|ln)?$
           msg: write logs with slog; only cmd prints
         - pattern: ^log\.(Print|Fatal|Panic)(f|ln)?$
@@ -131,7 +163,7 @@ linters:
   exclusions:
     generated: strict
     rules:
-      - path: internal/platform/
+      - path: internal/platform/(clock|httpserver)/|internal/jobs/jobs\.go|internal/grpcapi/interceptors\.go
         linters: [forbidigo]
         text: time\.Now
       - path: cmd/

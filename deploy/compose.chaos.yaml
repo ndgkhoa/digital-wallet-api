@@ -1,0 +1,17 @@
+# Chaos runs: the service and the worker reach the bank through Toxiproxy, which the run cuts and heals.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.13.0
+    command: ["-host=0.0.0.0", "-config=/etc/toxiproxy.json"]
+    ports: ["127.0.0.1:8474:8474"]
+    volumes:
+      - ./toxiproxy/toxiproxy.json:/etc/toxiproxy.json:ro
+    depends_on: [banksim]
+  wallet:
+    environment:
+      WALLET_BANK_URL: http://toxiproxy:18090
+    depends_on: [toxiproxy]
+  worker:
+    environment:
+      WALLET_BANK_URL: http://toxiproxy:18090
+    depends_on: [toxiproxy]

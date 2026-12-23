@@ -1,0 +1,29 @@
+info:
+  name: create withdrawer session
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "0900000002",
+        "password": "seed-password-1"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("withdrawerToken", res.body.access_token);
+    - type: tests
+      code: |-
+        test("logs in a seeded customer with a balance", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

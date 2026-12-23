@@ -11,7 +11,7 @@ Go has no classes or inheritance. We still design with objects, the Go way:
 | Encapsulation | Domain types keep fields unexported. State changes only through methods that check the rules: `transfer.Complete()`, never `t.Status = "completed"`. |
 | Valid on creation | A constructor returns `(T, error)` and rejects invalid input: `money.New(minor, currency)`. A value that exists is valid. |
 | Composition over inheritance | Structs hold other structs as fields. Embedding only for `WorkerDefaults` and generated code, never to reuse behaviour. |
-| Polymorphism | Small interfaces (one to three methods) declared where they are used: `FeePolicy`, `BankClient`, `Clock`. |
+| Polymorphism | Small interfaces (one to three methods) declared where they are used: `FeePolicy`, `BankLookup`, `Clock`. |
 | Single responsibility | One type, one reason to change: the aggregate holds rules, the repository holds SQL, the service holds the order of steps, the handler holds HTTP. |
 | Dependency inversion | A service depends on interfaces for things outside the process (bank, clock, event publisher) and on concrete types for our own code. |
 
@@ -45,23 +45,30 @@ internal/transfer/
 
 A domain that does not need one of these files leaves it out. It never adds a different kind of file without updating this list.
 
+A domain whose use cases sit on both sides of a job queue splits its service by side, one file each. `funding` has `deposit.go` and `withdrawals.go` for requests, `payouts.go` for what workers run, `inbox.go` for partner callbacks stored before a job acts on them, and `bank_account.go` for the cipher of a sensitive field.
+
+`webhook` adds `sender.go` for the HTTP client that signs and posts, apart from the service that records deliveries.
+
+`reconcile` keeps the parts it can prove without a database in their own files: `settlement_file.go` parses the bank's file and `matching.go` pairs lines with ledger records as pure functions, so fuzz and property tests reach them directly. `settlement_break.go` is the aggregate, `service.go` imports files and runs a date, and `operations.go` holds what operators do to a break.
+
 ## Patterns we use
 
 | Pattern | Problem it solves | Where | Rule |
 |---|---|---|---|
 | **Aggregate** (DDD) | Rules spread over handlers and SQL | `Transfer`, `Withdrawal`, `Hold`, `Account` | Only the aggregate changes its state. One aggregate per transaction, except the ledger posting that goes with it. |
 | **Value object** | Amounts mixed across currencies, overflows | `money.Amount`, `PhoneNumber`, `IdempotencyKey` | Immutable; operations return new values; compared by value. |
-| **State machine** (State pattern, table form) | Illegal status jumps | Transfer, withdrawal, hold, settlement break | Transitions in one table per aggregate; `transition(to)` checks it; the database has a matching `check`. |
+| **State machine** (State pattern, table form) | Illegal status jumps | Transfer, withdrawal, hold, settlement break (`open` → `pending_approval` → `resolved`, or back to `open`) | Transitions in one table per aggregate; `transition(to)` checks it; the database has a matching `check`. |
 | **Repository** | sqlc row types leaking into the domain | `<domain>/repository.go` | Takes and returns domain types. sqlc types never leave this file. Has `WithTx(tx)` returning a repository bound to the transaction. |
 | **Unit of work** | Several writes that must commit together | `platform/postgres.InTx` | The service opens it; repositories and `ledger.Post` join it. Retries the whole function on serialization failure. |
 | **Application service** | Use case logic in handlers | `<domain>/service.go` | One exported method per use case. Takes a command struct and the actor; returns a domain result. |
 | **Command object** | Long parameter lists, validation in many places | `transfer.CreateCommand` | Plain struct per use case with a `Validate()` method. |
 | **Strategy** | Fee and limit rules that differ by product | `FeePolicy`: flat, percentage, tiered; `LimitPolicy` | Chosen by configuration at start-up, not by `if` chains in the service. |
-| **Domain events + transactional outbox** | Side effects lost or sent for rolled-back changes | `events.go`, River `InsertTx` | Events are recorded inside the transaction; workers deliver them after commit. |
-| **Ports and adapters** | Outside systems shaping our core | `funding.BankClient` interface; `banksim` and HTTP bank adapters | The domain defines the port; adapters live in `internal/funding/bankhttp`. |
+| **Domain events + transactional outbox** | Side effects lost or sent for rolled-back changes | `events.go`, River `InsertTx`; `hold.Events` → `webhook_deliveries` | Events are recorded inside the transaction; workers deliver them after commit. A payment change writes one delivery row per endpoint and its job in the payment's transaction. |
+| **Ports and adapters** | Outside systems shaping our core | `funding.BankLookup` port; `internal/bank` HTTP adapter; `internal/banksim` behind it in tests | The domain defines the port with only the calls it makes; `internal/bank` implements it and knows the bank's wire format. |
 | **Decorator / middleware chain** | Cross-cutting concerns repeated per handler | Gin, gRPC and River middleware; bank client wrapped with retry, circuit breaker and tracing | Each concern one middleware; order set in one place in `app`. |
 | **Idempotency key** | Client retries moving money twice | `platform/idempotency` | Claimed in its own short transaction before the work, so a second request with the key gets 409 while the first runs. Completed in the same transaction as the change, storing the result's ID. A domain error is stored and replayed; any other error releases the key; a claim left by a crash expires. The package stores IDs and codes, never domain types. |
-| **Retry with backoff, circuit breaker** | Bank slow or down | `funding/bankhttp` | Only for operations the bank treats as idempotent. |
+| **Retry with backoff, circuit breaker** | Bank slow or down | `internal/bank` | Retries only calls that carry our idempotency key; one breaker for every bank call. |
+| **Inbox** | Partner callbacks lost, repeated or slow to process | `funding.Inbox`, table `bank_callbacks` | Verify the signature, store the callback once and answer at once; a job confirms it with the bank before money moves. |
 | **Factory function** | Construction with checks | `NewService(deps Deps) (*Service, error)` | Required dependencies in a `Deps` struct; returns an error if one is missing. |
 | **Composition root** | Hidden wiring, globals | `internal/app` | The only place that calls constructors of several packages. No DI container, no `init()` wiring. |
 | **Test data builder** | Unreadable test setup | `internal/testkit` | `testkit.Wallet(t, db).WithBalance(500_000).Build()`; only in tests. |

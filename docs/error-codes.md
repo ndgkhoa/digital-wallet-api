@@ -24,12 +24,24 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 |---|---|---|---|---|
 | `validation_failed` | 400 | `INVALID_ARGUMENT` | no | The body, query or headers break the schema |
 | `idempotency_key_missing` | 400 | `INVALID_ARGUMENT` | no | A money-moving request has no `Idempotency-Key` |
-| `unauthenticated` | 401 | `UNAUTHENTICATED` | after login | No token, or a token that is invalid or expired |
+| `unauthenticated` | 401 | `UNAUTHENTICATED` | after login | No token, a token that is invalid or expired, or a refresh token that is unknown, used or revoked, or a token of a closed account |
 | `forbidden` | 403 | `PERMISSION_DENIED` | no | The role may not do this |
 | `not_found` | 404 | `NOT_FOUND` | no | Missing, or owned by someone else |
 | `payload_too_large` | 413 | `RESOURCE_EXHAUSTED` | no | Body above the size limit |
 | `unsupported_media_type` | 415 | `INVALID_ARGUMENT` | no | Not `application/json` |
 | `rate_limited` | 429 | `RESOURCE_EXHAUSTED` | after `Retry-After` | Too many requests |
+
+## Identity
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `invalid_credentials` | 401 | `UNAUTHENTICATED` | with the right password | Wrong phone number or password; the two cases are not told apart |
+| `phone_number_taken` | 409 | `ALREADY_EXISTS` | no | Another user registered this phone number |
+| `balance_not_zero` | 422 | `FAILED_PRECONDITION` | after emptying the wallet | An account with money in its wallet cannot be closed |
+| `password_incorrect` | 422 | `FAILED_PRECONDITION` | with the right password | A signed-in user confirmed an action with the wrong password |
+| `privacy_policy_outdated` | 422 | `FAILED_PRECONDITION` | after accepting the current policy | The client sent an old privacy policy version |
+
+Every 401 carries `WWW-Authenticate: Bearer`.
 
 ## Idempotency
 
@@ -46,16 +58,31 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 | `limit_exceeded` | 422 | `FAILED_PRECONDITION` | no | Per transaction, daily or monthly limit |
 | `currency_not_supported` | 422 | `INVALID_ARGUMENT` | no | Only VND is enabled |
 | `amount_out_of_range` | 422 | `INVALID_ARGUMENT` | no | Zero, negative or above the maximum |
+| `recipient_not_found` | 422 | `FAILED_PRECONDITION` | no | No open wallet has this phone number or wallet ID |
 | `same_wallet` | 422 | `INVALID_ARGUMENT` | no | Sender and receiver are the same wallet |
 | `wallet_frozen` | 422 | `FAILED_PRECONDITION` | no | An operator froze the wallet |
-| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold |
+| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold, approving a payment twice or too late, or changing a resolved settlement break |
+| `capture_exceeds_hold` | — | `FAILED_PRECONDITION` | no | A capture is more than what the payment still holds |
 | `refund_exceeds_capture` | 422 | `FAILED_PRECONDITION` | no | Refunds would exceed the captured amount |
+
+## Reconciliation
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `second_operator_required` | 403 | — | by another operator | The operator who proposed a correction tried to approve or reject it |
+
+## Webhooks
+
+| Code | HTTP | gRPC | Retry | Meaning |
+|---|---|---|---|---|
+| `webhook_endpoint_limit` | — | `FAILED_PRECONDITION` | after disabling one | The merchant already has 5 active webhook endpoints |
 
 ## PIN
 
 | Code | HTTP | gRPC | Retry | Meaning |
 |---|---|---|---|---|
 | `pin_required` | 400 | `INVALID_ARGUMENT` | no | The request needs the PIN header |
+| `pin_not_set` | 422 | `FAILED_PRECONDITION` | after setting a PIN | The user has no transaction PIN yet |
 | `pin_incorrect` | 422 | `FAILED_PRECONDITION` | with the right PIN | Wrong PIN; `attempts_left` is included |
 | `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After` | Too many wrong attempts |
 
@@ -66,7 +93,7 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 | `service_unavailable` | 503 | `UNAVAILABLE` | same key, with backoff | A dependency is down; nothing was changed |
 | `internal_error` | 500 | `INTERNAL` | same key, with backoff | A bug; only `request_id` is returned |
 
-A withdrawal never fails because the bank is slow: it is accepted as `processing` (202) and settles later.
+A withdrawal never fails because the bank is slow: it is accepted as `pending` (202), moves to `processing` and settles later.
 
 ## Rules
 - The mapping lives in one table in `httpapi` and one in `grpcapi`, generated from the domain errors. A test checks every `Err*` in the domain has a row and every code here appears in `openapi.yaml`.

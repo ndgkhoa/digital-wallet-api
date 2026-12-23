@@ -17,11 +17,15 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Dependency | Timeouts | Retry | Circuit breaker |
 |---|---|---|---|
 | Postgres (app role) | connect 5 s, `statement_timeout` 5 s, `lock_timeout` 2 s, `idle_in_transaction_session_timeout` 10 s | whole transaction on `40001`, `40P01`; 3 attempts, 10–100 ms jitter | no |
-| Postgres (reports, reconcile) | `statement_timeout` 60 s | no | no |
+| Postgres (reports, reconcile) | `statement_timeout` 60 s; a reconciliation run also waits up to 60 s (`lock_timeout`) for another run of its date | no | no |
 | Redis | dial 2 s, read and write 500 ms, pool wait 1 s | no | no |
 | Bank API | connect 3 s, 10 s per attempt | 3 attempts, exponential backoff 200 ms–2 s with jitter, only for calls that carry our idempotency key; never on 4xx | opens after 5 failures in a row or 50% of 20 calls in 30 s; half-open after 30 s |
-| Bank status check job | 10 s | River backoff until a definite answer; alert after 30 min in `processing` | shares the bank breaker |
-| Outgoing webhooks | 5 s, no redirects | River backoff over 24 hours, then `discarded` with manual redelivery | per merchant endpoint |
+| Withdrawal jobs (`withdrawal.requested`, `withdrawal.reported`) | 60 s: one status query and one payout with its retries | no answer: River backoff for 25 attempts; bank still processing: asked again every 30 s; a job of a killed worker runs again after 2 min | shares the bank breaker |
+| Deposit confirmation job | 30 s | River backoff for 25 attempts, about three weeks, until the bank answers; cancelled at once if the bank has no such deposit | shares the bank breaker |
+| Reconciliation job (`reconciliation.due`) | 100 s, below the 2 min rescue of a killed worker's job: the ledger check, the file download and the day's run | periodic every hour and once at start; a bank with no file yet is tried the next hour; other errors take River's backoff | shares the bank breaker |
+| Hold expiry job (`hold.expired`) | the job default | periodic every minute and once at start; a full batch of 100 runs again after a second | no |
+| Bank callback endpoint | the request timeout | none: the bank resends; a repeat is stored once | no |
+| Outgoing webhooks (`webhook.requested`) | 5 s per post, no redirects; the job 15 s | the Svix schedule after the first try: 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h, about 27 hours; then the delivery is `failed` and the merchant may redeliver it | none: each delivery backs off on its own, so a dead endpoint costs one post per step and blocks no one |
 | River job (any kind) | per kind, default 30 s | `MaxAttempts` per kind, default 10 | no |
 
 ## When something is down
@@ -35,7 +39,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Telemetry collector | Exporters drop data after their queue fills; requests are unaffected | Observability never takes the service down |
 
 ## Readiness and liveness
-- `/livez`: the process is running. No dependency checks.
+- `/livez`: the process is running. No dependency checks. The container health check uses it, so a database outage never restarts healthy containers.
 - `/readyz`: Postgres answers and the schema is at the expected migration version. Redis and the bank are not part of it, for the reasons above.
 
 ## Rules

@@ -1,0 +1,76 @@
+name: load
+
+# On demand or with the load-test label: ten minutes is too long for every push.
+# A shared runner gives 200 transfers a second only on a good day, so the check runs at 100
+# with room to spare; docs/benchmarks.md has the numbers at 200.
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Which scenario in test/load to run
+        type: choice
+        options: [transfers, spike, hot-account, funding]
+        default: transfers
+      duration:
+        description: How long it runs (the spike has its own stages)
+        default: 10m
+      rate:
+        description: Transfers a second (the spike triples it for a minute)
+        default: "100"
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  transfers:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'load-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: grafana/setup-k6-action@v1.3.0
+        with:
+          k6-version: 2.4.0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Runner hardware
+        run: |
+          nproc
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+          free -g | head -2
+      - name: Start the stack and seed 1,000 customers
+        run: make load-up LOAD_CUSTOMERS=1000
+      - name: Run the scenario
+        env:
+          SCENARIO: ${{ inputs.scenario || 'transfers' }}
+          DURATION: ${{ inputs.duration || '10m' }}
+          RATE: ${{ inputs.rate || '100' }}
+        run: |
+          set -o pipefail
+          make load LOAD_SCENARIO="$SCENARIO" LOAD_DURATION="$DURATION" LOAD_RATE="$RATE" 2>&1 | tee k6.txt
+      - name: Check the invariants after the run
+        run: |
+          sleep 30
+          docker compose -f deploy/compose.yaml -f deploy/compose.load.yaml run --rm --no-deps worker verify --simulator http://banksim:8090
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            tail -n 40 k6.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Service logs
+        if: failure()
+        run: docker compose -f deploy/compose.yaml logs --tail 200 wallet postgres
+      - name: Stop the stack
+        if: always()
+        run: make down

@@ -1,0 +1,29 @@
+info:
+  name: create payer session
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "0900000002",
+        "password": "seed-password-1"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("payerToken", res.body.access_token);
+    - type: tests
+      code: |-
+        test("logs in the seeded customer who pays", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

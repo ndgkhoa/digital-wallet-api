@@ -3,18 +3,26 @@ pre-commit:
   jobs:
     - name: go format
       glob: "*.go"
-      run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 fmt {staged_files}
+      run: bin/golangci-lint fmt {staged_files}
       stage_fixed: true
     - name: go lint
       glob: "*.go"
-      run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run --new-from-rev HEAD --fast-only
+      run: bin/golangci-lint run --new-from-rev HEAD --fast-only
     - name: go mod tidy
       glob: "go.{mod,sum}"
-      run: go mod tidy -diff
+      run: go mod tidy -diff && cd tools && go mod tidy -diff
     - name: secrets
-      run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --staged --no-banner --redact
+      run: go tool -modfile=tools/go.mod gitleaks git --staged --no-banner --redact
+    - name: test conventions
+      glob: "*_test.go"
+      run: make --silent lint-tests
+
+pre-push:
+  jobs:
+    - name: checks that run in a minute or two; CI runs the full suite
+      run: make --silent tidy generated lint lint-tests lint-sql
 
 commit-msg:
   jobs:
     - name: commit message
-      run: go run github.com/conventionalcommit/commitlint@v0.13.0 lint --config .commitlint.yaml --message {1}
+      run: make --silent commitlint < {1}

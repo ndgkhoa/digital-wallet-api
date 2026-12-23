@@ -1,0 +1,40 @@
+info:
+  name: send a body above the limit
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "1000",
+        "currency": "VND",
+        "note": "{{longNote}}"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("longNote", "x".repeat(70000));
+    - type: tests
+      code: |-
+        test("refuses the body", function() {
+          expect(res.status).to.equal(413);
+          expect(res.body.code).to.equal("payload_too_large");
+        });
+
+settings:
+  encodeUrl: true

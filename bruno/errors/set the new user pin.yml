@@ -1,0 +1,29 @@
+info:
+  name: set the new user pin
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/me/pin"
+  auth:
+    type: bearer
+    token: "{{freshToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "password": "{{freshPassword}}",
+        "pin": "147258"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("sets the pin", function() {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true

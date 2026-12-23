@@ -14,21 +14,24 @@ const (
 	problemCodeKey     = "problem_code"
 )
 
+var (
+	CodeValidationFailed     = ErrorCode{http.StatusBadRequest, "validation_failed", "Validation failed"}
+	CodeUnauthenticated      = ErrorCode{http.StatusUnauthorized, "unauthenticated", "Unauthenticated"}
+	CodeForbidden            = ErrorCode{http.StatusForbidden, "forbidden", "Forbidden"}
+	CodeNotFound             = ErrorCode{http.StatusNotFound, "not_found", "Not found"}
+	CodePayloadTooLarge      = ErrorCode{http.StatusRequestEntityTooLarge, "payload_too_large", "Payload too large"}
+	CodeUnsupportedMediaType = ErrorCode{http.StatusUnsupportedMediaType, "unsupported_media_type", "Unsupported media type"}
+	CodeRateLimited          = ErrorCode{http.StatusTooManyRequests, "rate_limited", "Rate limited"}
+	CodeServiceUnavailable   = ErrorCode{http.StatusServiceUnavailable, "service_unavailable", "Service unavailable"}
+	CodeInternalError        = ErrorCode{http.StatusInternalServerError, "internal_error", "Internal error"}
+)
+
 // ErrorCode is one row of docs/error-codes.md.
 type ErrorCode struct {
 	Status int
 	Code   string
 	Title  string
 }
-
-var (
-	CodeValidationFailed     = ErrorCode{http.StatusBadRequest, "validation_failed", "Validation failed"}
-	CodeNotFound             = ErrorCode{http.StatusNotFound, "not_found", "Not found"}
-	CodePayloadTooLarge      = ErrorCode{http.StatusRequestEntityTooLarge, "payload_too_large", "Payload too large"}
-	CodeUnsupportedMediaType = ErrorCode{http.StatusUnsupportedMediaType, "unsupported_media_type", "Unsupported media type"}
-	CodeServiceUnavailable   = ErrorCode{http.StatusServiceUnavailable, "service_unavailable", "Service unavailable"}
-	CodeInternalError        = ErrorCode{http.StatusInternalServerError, "internal_error", "Internal error"}
-)
 
 // Problem is an RFC 9457 problem details body.
 type Problem struct {
@@ -39,6 +42,8 @@ type Problem struct {
 	Detail    string       `json:"detail,omitempty"`
 	RequestID string       `json:"request_id"`
 	Errors    []FieldError `json:"errors,omitempty"`
+	// AttemptsLeft is set on pin_incorrect.
+	AttemptsLeft *int `json:"attempts_left,omitempty"`
 }
 
 type FieldError struct {
@@ -47,15 +52,24 @@ type FieldError struct {
 }
 
 func AbortWithProblem(c *gin.Context, code ErrorCode, detail string, fieldErrors ...FieldError) {
+	AbortWithProblemFunc(c, code, detail, func(p *Problem) { p.Errors = fieldErrors })
+}
+
+// AbortWithProblemFunc lets the caller add extension members, such as attempts_left.
+func AbortWithProblemFunc(c *gin.Context, code ErrorCode, detail string, extend func(*Problem)) {
 	c.Set(problemCodeKey, code.Code)
 	c.Header("Content-Type", ProblemContentType)
-	c.AbortWithStatusJSON(code.Status, Problem{
+	if code.Status == http.StatusUnauthorized {
+		c.Header("WWW-Authenticate", "Bearer")
+	}
+	problem := Problem{
 		Type:      problemTypeBase + code.Code,
 		Title:     code.Title,
 		Status:    code.Status,
 		Code:      code.Code,
 		Detail:    detail,
 		RequestID: telemetry.RequestID(c.Request.Context()),
-		Errors:    fieldErrors,
-	})
+	}
+	extend(&problem)
+	c.AbortWithStatusJSON(code.Status, problem)
 }

@@ -1,0 +1,44 @@
+info:
+  name: withdraw to a bank account
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/withdrawals"
+  headers:
+    - name: Idempotency-Key
+      value: "{{withdrawalKey}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{withdrawerToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "amount": "500000",
+        "currency": "VND",
+        "bank_account": { "account_number": "0123456789" }
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("withdrawalKey", "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9));
+    - type: after-response
+      code: |-
+        bru.setVar("withdrawalId", res.body.id);
+    - type: tests
+      code: |-
+        test("holds the money and answers before the bank does", function() {
+          expect(res.status).to.equal(202);
+          expect(res.body.status).to.equal("pending");
+          expect(res.body.reference).to.match(/^WDR-[A-Z2-7]{10}$/);
+          expect(res.body.bank_account_last4).to.equal("6789");
+        });
+
+settings:
+  encodeUrl: true

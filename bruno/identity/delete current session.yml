@@ -1,0 +1,22 @@
+info:
+  name: delete current session
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/sessions/current"
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("revokes the session", function() {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true

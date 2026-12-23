@@ -1,0 +1,37 @@
+info:
+  name: send with a wrong pin
+  type: http
+  seq: 15
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "000000"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "1000",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("says how many tries are left", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("pin_incorrect");
+          expect(res.body.attempts_left).to.be.a("number");
+        });
+
+settings:
+  encodeUrl: true

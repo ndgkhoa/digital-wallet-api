@@ -2,13 +2,13 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
@@ -16,9 +16,33 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
+const undefinedTable = "42P01"
+
 var ErrMigrationsPending = errors.New("database schema is behind the application")
 
-// Migrate holds a session lock, so instances starting together apply each migration once.
+// SchemaCheck reads goose's table directly; goose would try to create it.
+type SchemaCheck struct {
+	db     *DB
+	latest int64
+}
+
+func NewSchemaCheck(db *DB, migrations fs.FS) (*SchemaCheck, error) {
+	names, err := fs.Glob(migrations, "*.sql")
+	if err != nil {
+		return nil, fmt.Errorf("list migrations: %w", err)
+	}
+	var latest int64
+	for _, name := range names {
+		version, err := goose.NumericComponent(name)
+		if err != nil {
+			return nil, fmt.Errorf("migration %s: %w", name, err)
+		}
+		latest = max(latest, version)
+	}
+	return &SchemaCheck{db: db, latest: latest}, nil
+}
+
+// Migrate holds a session lock, so parallel instances migrate once.
 func Migrate(ctx context.Context, url string, migrations fs.FS, logger *slog.Logger) error {
 	connConfig, err := pgx.ParseConfig(url)
 	if err != nil {
@@ -46,33 +70,17 @@ func Migrate(ctx context.Context, url string, migrations fs.FS, logger *slog.Log
 	return nil
 }
 
-type SchemaCheck struct {
-	provider *goose.Provider
-	db       *sql.DB
-}
-
-func NewSchemaCheck(db *DB, migrations fs.FS) (*SchemaCheck, error) {
-	sqlDB := stdlib.OpenDBFromPool(db.pool)
-	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations)
-	if err != nil {
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("load migrations: %w", err)
-	}
-	return &SchemaCheck{provider: provider, db: sqlDB}, nil
-}
-
 func (c *SchemaCheck) Check(ctx context.Context) error {
-	current, err := c.provider.GetDBVersion(ctx)
+	var current int64
+	err := c.db.pool.QueryRow(ctx, `SELECT coalesce(max(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&current)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == undefinedTable {
+		return ErrMigrationsPending
+	}
 	if err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
-	sources := c.provider.ListSources()
-	if len(sources) > 0 && current < sources[len(sources)-1].Version {
+	if current < c.latest {
 		return ErrMigrationsPending
 	}
 	return nil
-}
-
-func (c *SchemaCheck) Close() error {
-	return c.db.Close()
 }

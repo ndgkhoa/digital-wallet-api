@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"encoding/json"
@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 )
 
@@ -40,6 +42,7 @@ paths:
 `
 
 func TestValidateRequests(t *testing.T) {
+	t.Parallel()
 	const path = "/v1/things/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77"
 	tests := []struct {
 		name        string
@@ -109,33 +112,34 @@ func TestValidateRequests(t *testing.T) {
 			wantCode:    "not_found",
 		},
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			router := contractRouter(t)
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, test.target, strings.NewReader(test.body))
-			request.Header.Set("Content-Type", test.contentType)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, tt.target, strings.NewReader(tt.body))
+			request.Header.Set("Content-Type", tt.contentType)
 			response := httptest.NewRecorder()
 
 			router.ServeHTTP(response, request)
 
-			require.Equal(t, test.wantStatus, response.Code)
-			if test.wantCode == "" {
+			require.Equal(t, tt.wantStatus, response.Code)
+			if tt.wantCode == "" {
 				return
 			}
 			var problem httpserver.Problem
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &problem))
-			require.Equal(t, test.wantCode, problem.Code)
-			require.ElementsMatch(t, test.wantFields, problem.Errors)
+			require.Equal(t, tt.wantCode, problem.Code)
+			require.ElementsMatch(t, tt.wantFields, problem.Errors)
 		})
 	}
 }
 
-func contractRouter(t *testing.T) *gin.Engine {
-	t.Helper()
+func contractRouter(tb testing.TB) *gin.Engine {
+	tb.Helper()
 	spec, err := openapi3.NewLoader().LoadFromData([]byte(contractUnderTest))
-	require.NoError(t, err)
-	validate, err := ValidateRequests(spec)
-	require.NoError(t, err)
+	require.NoError(tb, err)
+	validate, err := httpapi.ValidateRequests(spec, openapi3filter.NoopAuthenticationFunc)
+	require.NoError(tb, err)
 	router := gin.New()
 	router.Use(validate)
 	router.POST("/v1/things/:id", func(c *gin.Context) { c.Status(http.StatusNoContent) })

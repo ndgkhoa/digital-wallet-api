@@ -1,0 +1,17 @@
+info:
+  name: get payment
+  type: grpc
+  seq: 7
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.PaymentService/GetPayment
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "payment_id": "{{paymentId}}"
+        }

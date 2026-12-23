@@ -1,2 +1,2 @@
 [files]
-extend-exclude = ["go.sum", "internal/httpapi/gen/"]
+extend-exclude = ["go.sum", "package-lock.json", "tools/go.mod", "tools/go.sum", "internal/httpapi/gen/", "internal/*/store/"]

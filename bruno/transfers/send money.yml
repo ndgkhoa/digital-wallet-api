@@ -1,0 +1,46 @@
+info:
+  name: send money
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{transferKey}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{senderToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "333333",
+        "currency": "VND",
+        "note": "Tiền cơm trưa"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("transferKey", "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9));
+    - type: after-response
+      code: |-
+        bru.setVar("transferId", res.body.id);
+    - type: tests
+      code: |-
+        test("moves the amount and charges 0.5% rounded half up", function() {
+          expect(res.status).to.equal(201);
+          expect(res.body.status).to.equal("completed");
+          expect(res.body.amount).to.equal("333333");
+          expect(res.body.fee).to.equal("1667");
+          expect(res.headers["idempotent-replayed"]).to.equal(undefined);
+        });
+
+settings:
+  encodeUrl: true

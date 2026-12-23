@@ -25,8 +25,12 @@ internal/
   testkit/             test data builders and the shared Postgres container; tests only
   ledger/              accounts, journal entries, balances
   identity/            users, sessions, PIN, roles
-  transfer/            wallet to wallet, fees, limits
+  transfer/            wallet to wallet, fees
+  limits/              per transaction, daily and monthly limits shared by everything that sends money
   funding/             deposits and withdrawals through the bank
+  bank/                HTTP client of the bank: timeouts, retries, circuit breaker, callback signatures
+  banksim/             the simulated bank that cmd/banksim serves
+  jobs/                River client and workers, the adapter for background work
   hold/                authorise, capture, release, refund
   reconcile/           settlement files, matching, breaks
   audit/               who did what
@@ -64,7 +68,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Bruno | one folder per domain, requests named `<verb> <noun>` | `transfers/create transfer.yml` |
 | Make targets | verb or verb-noun, documented by `make help` | `make generate`, `make test-e2e` |
 
-The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
+The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver` and `jobs`, which only measure durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
 
 ## Go
 
@@ -72,15 +76,17 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - Names follow [Effective Go](https://go.dev/doc/effective_go#names): `MixedCaps`, initialisms upper case (`ID`, `URL`, `HTTP`), no `Get` prefix, no stutter (`ledger.Entry`, not `ledger.LedgerEntry`).
 - One concept, one word, everywhere: `account`, `entry`, `posting`, `hold`, `transfer`, `deposit`, `withdrawal`, `settlement`, `break`. Not `txn`, `trx` or `payment` for the same thing.
 - `context.Context` is the first parameter of anything that does I/O. It is never stored in a struct.
-- Constructors take required values as parameters and a config struct for the rest. No functional options unless there are many optional settings.
+- Services take their collaborators in a `Deps` struct and their settings in a `Config` struct, and fail if a required one is missing. Small helpers take plain parameters. No functional options unless there are many optional settings.
+- Enumerations are a named string type with constants and a validity check; `exhaustive` makes every `switch` on them complete.
+- Every goroutine has an owner that waits for it, usually an `errgroup`, and stops with its context. No fire-and-forget goroutines.
 - No package-level mutable state. No `init()` except generated code.
 - Time comes from `platform/clock`, so tests control it. Randomness and IDs come from `platform/ids`.
-- Functions stay at cognitive complexity 15 or below. Files stay near 200 lines; split by topic, never only by size.
+- Functions stay at cognitive complexity 15 or below. Files are split by topic, not by size: 150 to 500 lines is normal, as in the Go standard library; split a file when it holds two different jobs, and merge files that are slices of one.
 - Comments follow [comment conventions](comment-conventions.md): only where the code cannot say it, one line, in English.
 
 ## Money
 
-- An amount is `money.Amount{Minor int64, Currency string}`. VND has no minor unit, so `Minor` is đồng. Never `float64`.
+- An amount is a `money.Amount`: an immutable value of minor units and a currency, built with `money.New` or `money.Parse`. VND has no minor unit, so `Minor()` is đồng. Never `float64`.
 - Arithmetic goes through `money` functions that fail on overflow and on mixed currencies.
 - The ledger is append-only. A mistake is corrected with a reversing entry, never `UPDATE` or `DELETE`. The database role used by the app has no such grant on journal tables.
 - Every journal entry balances to zero per currency. This is checked in Go and again by a deferred constraint trigger.
@@ -100,7 +106,8 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - Paths are plural nouns under `/v1`: `/v1/transfers`, `/v1/wallets/{id}/balance`. Actions that are not CRUD are sub-resources: `POST /v1/holds/{id}/capture`.
 - JSON fields are `snake_case`. Amounts are strings of minor units (`"150000"`) with a separate `currency`, so JavaScript clients cannot lose precision.
 - Every `POST` that moves money requires `Idempotency-Key`. Same key and same body returns the first result; same key and different body returns 422.
-- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset.
+- Lists use cursor pagination: `?limit=` and `?cursor=`, response `next_cursor`. Never offset. The cursor is opaque to clients: base64url of the last row's UUIDv7, with rows ordered by `id`. A cursor that does not decode to a UUIDv7 is `validation_failed`; the last page has no `next_cursor`.
+- An optional field without a value is left out of the response, never sent as `null`. It follows `required` in `openapi.yaml`; the generated types already omit unset optional fields.
 - Times are RFC 3339 UTC. IDs are UUIDv7 strings.
 - `X-Request-ID` is accepted when it is at most 64 characters of `[A-Za-z0-9-]`, otherwise replaced by a new UUIDv7; it is returned in the response header and in every problem body. `traceparent` is propagated.
 - Bodies are at most 64 KiB, headers 8 KiB. Pages default to 20 items and allow at most 100.
@@ -110,11 +117,14 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 ## SQL
 
 - Tables plural `snake_case`, primary key `id uuid default uuidv7()`, `created_at timestamptz not null default now()`.
-- Constraints in the database for every rule it can hold: `not null`, `check`, foreign keys, unique indexes. Name them: `transfers_amount_positive`.
-- Queries live in `queries.sql` next to the domain and are named `-- name: GetAccountForUpdate :one`. No SQL strings in Go code.
+- Constraints in the database for every rule it can hold: `not null`, `check`, foreign keys, unique indexes. Name them as Postgres would: `<table>_<column>_check`, `_key` for unique, `_fkey` for foreign keys, `_idx` for indexes (`transfers_amount_check`).
+- Queries live in `queries.sql` next to the domain and are named `-- name: GetAccountForUpdate :one`. No SQL strings in domain code; `platform/postgres` holds the few infrastructure queries, such as the schema version.
+- States are `text` with a named `CHECK (status IN (...))`, never `CREATE TYPE ... AS ENUM`: an enum value cannot be removed and changing the set needs more than one migration.
+- No soft delete. Rows move between states; journal, posting and audit rows never change at all.
 - The app connects as `wallet_app`, which cannot run DDL or change journal and audit rows; migrations run as `wallet_owner`. See [database roles](security-and-data-protection.md#database-roles).
 - `SELECT ... FOR UPDATE` only inside the transaction helper. Reports and exports set `statement_timeout`.
 - Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass.
+- A migration changes only until a release tag contains it. Before that it may be edited in place, and local databases are rebuilt with `make down up`; after it, a change is a new migration.
 
 ## Generated code
 - Output of sqlc, oapi-codegen and buf is committed, so `go build` needs no generators. `make generate` recreates it; CI fails on any diff.
@@ -129,7 +139,8 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 ## Logs, metrics, traces
 
 - Logs follow [logging conventions](logging-conventions.md): one canonical line per request, job or bank call, written at the edge; domain code does not log; secrets never appear.
-- Metric names `wallet_<area>_<thing>_<unit>`; labels have a small fixed set of values. No user or account ID labels.
+- Metric names `wallet_<area>_<thing>_<unit>`; labels have a small fixed set of values. No user or account ID labels; a label fed by the client, such as the HTTP method, maps unknown values to `_OTHER`.
+- Spans are named `<domain>.<Operation>` (`ledger.Post`, `funding.Withdraw`); attributes use OpenTelemetry semantic conventions through `semconv`, and our own names from `logkey`.
 
 ## Tests
 
@@ -137,7 +148,7 @@ Tests follow [testing conventions](testing-conventions.md). In short: real Postg
 
 ## Commits and branches
 
-- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlint.yaml` when the change belongs to one area: `ledger`, `identity`, `transfer`, `funding`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
+- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `transfer`, `funding`, `bank`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
 - Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
 - One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
 - Branches: `type/short-description` from `develop`. `develop` merges to `main` for a release. Both are protected; merges need green CI.

@@ -1,0 +1,29 @@
+info:
+  name: create staff session
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "0900000004",
+        "password": "seed-password-1"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("staffToken", res.body.access_token);
+    - type: tests
+      code: |-
+        test("logs in the seeded support user", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

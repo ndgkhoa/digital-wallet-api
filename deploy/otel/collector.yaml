@@ -1,0 +1,51 @@
+# Traces from the service and worker go to Tempo; the json-file logs of the app containers go to Loki.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  file_log:
+    include: [/var/lib/docker/containers/*/*-json.log]
+    start_at: end
+    operators:
+      - type: container
+        format: docker
+        add_metadata_from_filepath: false
+      - type: json_parser
+        if: 'body matches "^\\{"'
+        parse_to: attributes
+        timestamp:
+          parse_from: attributes.time
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+        severity:
+          parse_from: attributes.level
+
+processors:
+  # Loki labels a stream by service.name; our lines say which service wrote them.
+  transform/service:
+    log_statements:
+      - context: log
+        statements:
+          - set(resource.attributes["service.name"], log.attributes["service"]) where log.attributes["service"] != nil
+          - set(resource.attributes["service.name"], "other") where resource.attributes["service.name"] == nil
+
+exporters:
+  otlp_grpc/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_grpc/tempo]
+    logs:
+      receivers: [file_log]
+      processors: [transform/service]
+      exporters: [otlp_http/loki]
