@@ -1,0 +1,8 @@
+[
+  {
+    "name": "bank",
+    "listen": "0.0.0.0:18090",
+    "upstream": "banksim:8090",
+    "enabled": true
+  }
+]

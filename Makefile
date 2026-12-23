@@ -17,7 +17,7 @@ BACKUP ?= backups/wallet-$(shell date -u +%Y%m%dT%H%M%SZ).dump
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up up-observability backup restore down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up up-observability chaos backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -125,6 +125,12 @@ load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMER
 
 load: ## Run test/load/LOAD_SCENARIO.js (transfers, spike, hot-account, funding) against the stack started by make load-up
 	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) test/load/$(LOAD_SCENARIO).js
+
+CHAOS_SECONDS ?= 600
+
+chaos: image $(CERTS) ## Kill the service, the worker and Postgres and cut the bank under load for CHAOS_SECONDS, then check every invariant
+	$(COMPOSE) -f deploy/compose.load.yaml -f deploy/compose.chaos.yaml down -v
+	test/chaos/run.sh $(CHAOS_SECONDS)
 
 up-observability: image $(CERTS) ## Start the stack with the collector, Prometheus, Tempo, Loki and Grafana on :3000
 	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 $(COMPOSE) --profile observability up -d --wait --build
