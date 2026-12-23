@@ -1,0 +1,28 @@
+info:
+  name: redeliver a webhook
+  type: grpc
+  seq: 3
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.WebhookService/RedeliverWebhook
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "delivery_id": "{{deliveryId}}"
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        // A new stack has no delivery yet until a payment changes after an endpoint exists.
+        if (bru.getVar("deliveryId")) {
+          test("queues the delivery again", function() {
+            expect(bru.grpc.response.statusCode).to.equal(0);
+          });
+        }

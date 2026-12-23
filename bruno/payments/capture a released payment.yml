@@ -1,0 +1,27 @@
+info:
+  name: capture a released payment
+  type: grpc
+  seq: 9
+  tags:
+    - grpc
+
+grpc:
+  url: grpcs://localhost:9090
+  method: /wallet.v1.PaymentService/CapturePayment
+  methodType: unary
+  message:
+    - title: message 1
+      message: |-
+        {
+          "idempotency_key": "{{$randomUUID}}",
+          "payment_id": "{{paymentId}}",
+          "amount": { "minor": "1000", "currency": "VND" }
+        }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        test("refuses: nothing is held any more", function() {
+          expect(bru.grpc.response.statusCode).to.equal(9);
+        });

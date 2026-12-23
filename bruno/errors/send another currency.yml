@@ -1,0 +1,36 @@
+info:
+  name: send another currency
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0900000002" },
+        "amount": "1000",
+        "currency": "USD"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("only VND is enabled", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("currency_not_supported");
+        });
+
+settings:
+  encodeUrl: true

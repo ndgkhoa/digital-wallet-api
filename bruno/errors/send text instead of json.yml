@@ -1,0 +1,34 @@
+info:
+  name: send text instead of json
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "147258"
+    - name: Content-Type
+      value: "text/plain"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: text
+    data: |-
+      recipient=0900000002&amount=1000
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses the media type", function() {
+          expect(res.status).to.equal(415);
+          expect(res.body.code).to.equal("unsupported_media_type");
+        });
+
+settings:
+  encodeUrl: true

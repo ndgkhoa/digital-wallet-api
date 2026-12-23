@@ -1,0 +1,36 @@
+info:
+  name: send to an unknown phone number
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "147258"
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "0399999999" },
+        "amount": "1000",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("moves nothing", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("recipient_not_found");
+        });
+
+settings:
+  encodeUrl: true
