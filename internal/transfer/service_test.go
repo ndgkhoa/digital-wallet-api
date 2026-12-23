@@ -34,6 +34,27 @@ func TestSend_MovesAmountAndFeeInOneEntry(t *testing.T) {
 	f.requireLedgerConsistent(t)
 }
 
+func TestSend_ToAMerchantPaysOneOfItsReceiptAccounts(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	alice := f.user(t, "0912345678", 1_000_000)
+	profile, err := f.identity.RegisterMerchant(t.Context(), identity.RegisterCommand{
+		PhoneNumber: "0902000001", FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+	}, "spiffe://wallet/merchant/shop")
+	require.NoError(t, err)
+	shop, err := f.identity.WalletOf(t.Context(), profile.UserID)
+	require.NoError(t, err)
+	receipts, err := f.identity.ReceiptAccounts(t.Context(), shop.AccountID)
+	require.NoError(t, err)
+
+	result, err := f.transfers.Send(t.Context(), send(t, alice, user{phone: "0902000001"}, 100_000, newKey()))
+
+	require.NoError(t, err)
+	require.Zero(t, f.balance(t, shop.AccountID))
+	require.Equal(t, int64(100_000), f.balance(t, receipts.For(shop.AccountID, result.Transfer.ID())))
+	f.requireLedgerConsistent(t)
+}
+
 func TestSend_SameKeyReplaysTheFirstResult(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
