@@ -17,7 +17,12 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
-const maxBody = 16 << 10
+const (
+	maxBody = 16 << 10
+	// callbackAttempts and callbackFirstRetry give a restarting wallet about 15 s to come back.
+	callbackAttempts   = 6
+	callbackFirstRetry = 500 * time.Millisecond
+)
 
 // Config says where callbacks go, how they are signed and how long a payout takes.
 type Config struct {
@@ -199,19 +204,41 @@ func (s *Server) callback(ctx context.Context, eventType string, t Transaction, 
 		sends = 2
 	}
 	for range sends {
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.CallbackURL, bytes.NewReader(body))
-		if err != nil {
+		s.deliver(ctx, body)
+	}
+}
+
+// deliver retries a callback until the wallet answers 2xx, as banks and payment providers do, for about 15 s.
+func (s *Server) deliver(ctx context.Context, body []byte) {
+	wait := callbackFirstRetry
+	for attempt := 1; ; attempt++ {
+		if s.post(ctx, body) || attempt == callbackAttempts {
 			return
 		}
-		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set(bank.SignatureHeader, bank.Sign(s.cfg.Secret, s.clock.Now(), body))
-		response, err := s.client.Do(request)
-		if err != nil {
-			s.logger.WarnContext(ctx, "callback failed", slog.String(logkey.Error, err.Error()))
-			continue
+		select {
+		case <-time.After(wait):
+			wait *= 2
+		case <-ctx.Done():
+			return
 		}
-		_ = response.Body.Close()
 	}
+}
+
+// post signs at send time, so a retry carries a fresh timestamp.
+func (s *Server) post(ctx context.Context, body []byte) bool {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.CallbackURL, bytes.NewReader(body))
+	if err != nil {
+		return false
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(bank.SignatureHeader, bank.Sign(s.cfg.Secret, s.clock.Now(), body))
+	response, err := s.client.Do(request)
+	if err != nil {
+		s.logger.WarnContext(ctx, "callback failed", slog.String(logkey.Error, err.Error()))
+		return false
+	}
+	_ = response.Body.Close()
+	return response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices
 }
 
 func decode(r *http.Request, v any) bool {

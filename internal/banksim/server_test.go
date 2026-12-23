@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -303,4 +304,34 @@ func TestTotals_CountDepositsAndPaidPayouts(t *testing.T) {
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&got))
 
 	require.Equal(t, banksim.Totals{Deposited: 250_000, PaidOut: 100_000}, got, "the refused payout paid nothing")
+}
+
+func TestCallback_RetriesUntilTheWalletAnswers(t *testing.T) {
+	t.Parallel()
+	clk := testkit.NewClock(time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC))
+	attempts := &atomic.Int32{}
+	delivered := make(chan struct{}, 1)
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if attempts.Add(1) < 3 {
+			http.Error(w, "restarting", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		delivered <- struct{}{}
+	}))
+	t.Cleanup(receiver.Close)
+	server := banksim.NewServer(banksim.New(clk, time.UTC), banksim.Config{CallbackURL: receiver.URL, Secret: secret}, clk, slog.New(slog.DiscardHandler))
+	api := httptest.NewServer(server.Handler())
+	t.Cleanup(func() { api.Close(); server.Close() })
+	s := simulator{url: api.URL, clock: clk}
+
+	status, _ := s.do(t, http.MethodPost, "/v1/deposits", "", "", map[string]any{"reference": "DEP-ABC", "amount": 1, "currency": "VND"})
+
+	require.Equal(t, http.StatusCreated, status)
+	select {
+	case <-delivered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the callback was not retried")
+	}
+	require.Equal(t, int32(3), attempts.Load())
 }
