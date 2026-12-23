@@ -1,6 +1,12 @@
 [extend]
 useDefault = true
 
+# oapi-codegen embeds the OpenAPI document gzipped and base64-encoded, one string per line, and
+# generic-api-key reads the join of two such lines as a key. Only that rule, that file, that shape.
 [[allowlists]]
-description = "Generated code: oapi-codegen embeds the gzipped, base64 OpenAPI document, which looks like a key"
-paths = ['''internal/[a-z]+/gen/''']
+description = "The OpenAPI document embedded by oapi-codegen"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^internal/httpapi/gen/api\.gen\.go$''']
+regexTarget = "match"
+regexes = ['''^[A-Za-z0-9+/=]*",\n\s*"[A-Za-z0-9+/=]*"$''']
