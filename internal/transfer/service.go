@@ -195,13 +195,18 @@ func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, e
 	return s.cfg.Limits.Check(ctx, tx, sender.ID, draft.amount.Minor(), draft.createdAt)
 }
 
-// entry debits amount plus fee; credits the recipient and a fee account.
+// entry debits amount plus fee; credits the recipient, or a merchant's receipt account, and a fee account.
 func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient identity.Wallet) (ledger.Entry, error) {
 	debit, err := draft.amount.Add(draft.fee)
 	if err != nil {
 		return ledger.Entry{}, err
 	}
-	postings := []ledger.Posting{ledger.Debit(sender.AccountID, debit), ledger.Credit(recipient.AccountID, draft.amount)}
+	receipts, err := s.deps.Identity.ReceiptAccounts(ctx, recipient.AccountID)
+	if err != nil {
+		return ledger.Entry{}, err
+	}
+	credit := receipts.For(recipient.AccountID, draft.id)
+	postings := []ledger.Posting{ledger.Debit(sender.AccountID, debit), ledger.Credit(credit, draft.amount)}
 	if draft.fee.IsPositive() {
 		revenue, err := s.deps.Ledger.SystemAccountID(ctx, ledger.FeeRevenue(sender.AccountID), draft.amount.Currency())
 		if err != nil {
