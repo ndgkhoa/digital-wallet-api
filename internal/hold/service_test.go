@@ -26,7 +26,7 @@ func TestAuthorize_HoldsTheMoney(t *testing.T) {
 	require.Equal(t, "Cửa hàng", h.MerchantName())
 	require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID))
 	require.Equal(t, int64(300_000), f.balance(t, f.system(t, ledger.Shard(ledger.Holds, wallet.AccountID))))
-	require.Zero(t, f.balance(t, shop.Wallet.AccountID))
+	require.Zero(t, f.merchantBalance(t, shop))
 	f.requireLedgerConsistent(t)
 }
 
@@ -127,7 +127,7 @@ func TestCapture_PartlyThenReleaseTheRest(t *testing.T) {
 	require.Equal(t, int64(120_000), released.Hold.Captured())
 	require.Equal(t, int64(180_000), released.Hold.Released())
 	require.Equal(t, int64(880_000), f.balance(t, wallet.AccountID))
-	require.Equal(t, int64(120_000), f.balance(t, shop.Wallet.AccountID))
+	require.Equal(t, int64(120_000), f.merchantBalance(t, shop))
 	f.requireHoldsEmpty(t)
 	f.requireLedgerConsistent(t)
 }
@@ -236,7 +236,7 @@ func TestRefund_ReturnsCapturedMoneyInParts(t *testing.T) {
 	require.Equal(t, hold.Captured, last.Hold.Status())
 	require.ErrorIs(t, over, hold.ErrRefundExceedsCapture)
 	require.Equal(t, int64(1_000_000), f.balance(t, wallet.AccountID))
-	require.Zero(t, f.balance(t, shop.Wallet.AccountID))
+	require.Zero(t, f.merchantBalance(t, shop))
 	f.requireLedgerConsistent(t)
 }
 
@@ -320,7 +320,7 @@ func TestCapture_ConcurrentCallsNeverTakeMoreThanHeld(t *testing.T) {
 	final, err := f.holds.Get(t.Context(), shop, h.ID())
 	require.NoError(t, err)
 	require.Equal(t, final.Amount().Minor(), final.Captured()+final.Released())
-	require.Equal(t, final.Captured(), f.balance(t, shop.Wallet.AccountID))
+	require.Equal(t, final.Captured(), f.merchantBalance(t, shop))
 	require.Equal(t, 1_000_000-final.Captured(), f.balance(t, wallet.AccountID))
 	f.requireHoldsEmpty(t)
 	f.requireLedgerConsistent(t)

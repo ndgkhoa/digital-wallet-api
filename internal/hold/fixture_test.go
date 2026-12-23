@@ -187,6 +187,19 @@ func (f fixture) balance(tb testing.TB, accountID uuid.UUID) int64 {
 	return balance.Minor()
 }
 
+// merchantBalance adds the wallet's own account to its receipt accounts, as the merchant's balance.
+func (f fixture) merchantBalance(tb testing.TB, m identity.Merchant) int64 {
+	tb.Helper()
+	receipts, err := f.wallets.ReceiptAccounts(tb.Context(), m.Wallet.AccountID)
+	require.NoError(tb, err)
+	require.Len(tb, receipts, ledger.Shards)
+	total := f.balance(tb, m.Wallet.AccountID)
+	for _, id := range receipts {
+		total += f.balance(tb, id)
+	}
+	return total
+}
+
 func (f fixture) system(tb testing.TB, code ledger.SystemAccount) uuid.UUID {
 	tb.Helper()
 	id, err := f.ledger.SystemAccountID(tb.Context(), code, money.VND)

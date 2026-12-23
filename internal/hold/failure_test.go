@@ -60,7 +60,7 @@ func TestCapture_FailedWriteIsRetriedOnce(t *testing.T) {
 	require.ErrorContains(t, failed, "injected failure")
 	require.NoError(t, err)
 	require.Equal(t, int64(100_000), captured.Hold.Captured())
-	require.Equal(t, int64(100_000), f.balance(t, shop.Wallet.AccountID), "the failed attempt posted nothing")
+	require.Equal(t, int64(100_000), f.merchantBalance(t, shop), "the failed attempt posted nothing")
 	f.requireLedgerConsistent(t)
 }
 
