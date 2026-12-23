@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
@@ -128,6 +129,52 @@ func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, erro
 	}
 	entry.createdAt = createdAt
 	return entry, nil
+}
+
+// Sweep empties From into Into, so an entry may spend what was paid into the receipt accounts.
+type Sweep struct {
+	Into uuid.UUID
+	From []uuid.UUID
+}
+
+// PostSwept sweeps, then posts entry; one ID-ordered lock takes every account of both, so it cannot deadlock.
+func (s *Service) PostSwept(ctx context.Context, tx pgx.Tx, entry Entry, sweep Sweep) (Entry, error) {
+	if len(sweep.From) == 0 {
+		return s.Post(ctx, tx, entry)
+	}
+	accounts := append(append(entry.accountIDs(), sweep.Into), sweep.From...)
+	locked, err := s.LockAccounts(ctx, tx, accounts...)
+	if err != nil {
+		return Entry{}, err
+	}
+	postings := make([]Posting, 0, len(sweep.From)+1)
+	total, err := money.Zero(locked[sweep.Into].Currency())
+	if err != nil {
+		return Entry{}, err
+	}
+	for _, id := range sweep.From {
+		balance, err := locked[id].Balance()
+		if err != nil {
+			return Entry{}, err
+		}
+		if !balance.IsPositive() {
+			continue
+		}
+		postings = append(postings, Debit(id, balance))
+		if total, err = balance.Add(total); err != nil {
+			return Entry{}, err
+		}
+	}
+	if len(postings) > 0 {
+		swept, err := NewEntry(ids.New(), "receipts_swept", entry.reference, append(postings, Credit(sweep.Into, total))...)
+		if err != nil {
+			return Entry{}, err
+		}
+		if _, err := s.Post(ctx, tx, swept); err != nil {
+			return Entry{}, err
+		}
+	}
+	return s.Post(ctx, tx, entry)
 }
 
 // Verify recomputes every balance from the postings and lists what disagrees.

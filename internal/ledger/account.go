@@ -64,7 +64,12 @@ func FeeRevenueAccounts() []SystemAccount {
 
 // Shard picks a row by the key's last byte, so a key always gets the same one.
 func Shard(base SystemAccount, key uuid.UUID) SystemAccount {
-	return SystemAccount(fmt.Sprintf("%s_%02d", base, int(key[15])%Shards))
+	return SystemAccount(fmt.Sprintf("%s_%02d", base, ShardOf(key)))
+}
+
+// ShardOf is the shard, from 0 to Shards-1, that a key always maps to.
+func ShardOf(key uuid.UUID) int {
+	return int(key[15]) % Shards
 }
 
 // ShardsOf lists every row of a sharded account; its balance is their sum.
