@@ -9,7 +9,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
@@ -74,11 +73,7 @@ func (s *Server) ResolveSettlementBreak(ctx context.Context, request gen.Resolve
 	}
 	cmd := reconcile.ResolveCommand{Actor: actor, BreakID: request.BreakId, Reason: request.Body.Reason}
 	if a := request.Body.Adjustment; a != nil {
-		currency, err := money.ParseCurrency(a.Currency)
-		if err != nil {
-			return nil, err
-		}
-		amount, err := money.Parse(a.Amount, currency)
+		amount, err := parseAmount(a.Amount, a.Currency)
 		if err != nil {
 			return nil, err
 		}

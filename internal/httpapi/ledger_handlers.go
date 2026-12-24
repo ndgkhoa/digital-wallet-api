@@ -2,11 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
 func (s *Server) GetLedgerAccount(ctx context.Context, request gen.GetLedgerAccountRequestObject) (gen.GetLedgerAccountResponseObject, error) {
@@ -71,8 +69,4 @@ func toPostingPage(lines []ledger.PostingLine, more bool) gen.PostingPage {
 		page.NextCursor = encodeCursor(lines[len(lines)-1].ID)
 	}
 	return page
-}
-
-func minorUnits(a money.Amount) string {
-	return strconv.FormatInt(a.Minor(), 10)
 }
