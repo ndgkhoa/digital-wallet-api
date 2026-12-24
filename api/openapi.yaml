@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Digital Wallet API
-  version: 0.1.0
+  version: 1.0.0 # x-release-please-version
   description: |-
     Wallets on a double-entry ledger: transfers that are safe to retry, deposits and withdrawals
     through a bank, holds and refunds.
