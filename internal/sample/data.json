@@ -6,7 +6,7 @@
   "users": [
     { "key": "customer_one", "phone": "0900000001", "name": "Khách hàng Một", "role": "customer", "balance": 10000000 },
     { "key": "customer_two", "phone": "0900000002", "name": "Khách hàng Hai", "role": "customer", "balance": 10000000 },
-    { "key": "customer_three", "phone": "0900000003", "name": "Cửa hàng Mẫu", "role": "customer", "balance": 0 },
+    { "key": "customer_three", "phone": "0900000003", "name": "Khách hàng Ba", "role": "customer", "balance": 0 },
     { "key": "support", "phone": "0900000004", "name": "Nhân viên Hỗ trợ", "role": "support", "balance": 0 },
     { "key": "operator", "phone": "0900000005", "name": "Nhân viên Vận hành", "role": "operator", "balance": 0 },
     { "key": "admin", "phone": "0900000006", "name": "Quản trị viên", "role": "admin", "balance": 0 },

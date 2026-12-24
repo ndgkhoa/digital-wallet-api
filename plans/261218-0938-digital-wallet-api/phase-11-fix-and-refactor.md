@@ -21,6 +21,9 @@ After v1.0.0 the owner decided (2026-12-24) that no new feature is added. Work i
 - Business logic review against docs and regulation: `plans/reports/business-logic-review-261224-0826-code-vs-docs-vs-regulation-report.md` (not committed).
 - PR #24: closing a wallet with money on its way refused; refund to a closed payer refused; deposit reference found in the bank's text; capture after expiry refused; transfer quote and wallet freeze, which the docs already promised; docs corrected to the code.
 - PIN cap: three lockouts in a row (15 wrong PINs) block the PIN until it is set again with the password (NIST SP 800-63B).
+- Docker and seed review (`plans/reports/docker-seed-review-261224-0930-against-common-practice-report.md`): build context allowlisted; gRPC port exposed; wallet and worker share one `x-wallet-env`; Tempo runs as its own user; `.env` loading documented.
+- Images follow major tags where the image publishes them (Postgres 18, Redis 8, Loki 3, Prometheus 3, Go 1.27), by the owner's choice on 2026-12-24 over pinning digests; images without a major tag keep their exact version.
+- Shared sample data: `internal/sample/data.json` feeds the seed, every test fixture, the Bruno environments (kept equal by a test) and k6.
 
 ## Next
 - Refactoring pass: package by package, against `docs/code-standards.md` and `docs/architecture-and-patterns.md`; list findings in a report first, then one focused pull request each.

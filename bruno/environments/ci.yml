@@ -46,7 +46,7 @@ variables:
     enabled: true
     secret: false
   - name: customerThreeName
-    value: "Cửa hàng Mẫu"
+    value: "Khách hàng Ba"
     enabled: true
     secret: false
   - name: supportPhone
