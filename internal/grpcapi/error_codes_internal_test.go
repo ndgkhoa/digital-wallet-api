@@ -26,6 +26,8 @@ var internalErrors = []string{
 	"identity.ErrMalformedPasswordHash", "identity.ErrMalformedPINHash", "identity.ErrPasswordIncorrect",
 	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple",
 	"identity.ErrMerchantNotFound", // the auth interceptor answers it as unauthenticated
+	// freezing and closing a wallet are REST calls for staff and customers, never a merchant's
+	"identity.ErrWalletFrozen", "identity.ErrWalletUnknown", "identity.ErrWalletStatus", "identity.ErrInvalidReason",
 	"ledger.ErrDuplicateEntry", "ledger.ErrInvalidAccount", "ledger.ErrInvalidEntry", "ledger.ErrUnbalancedEntry",
 	"ledger.ErrAccountNotFound", // system accounts exist from the migrations; a missing one is a bug
 	"money.ErrCurrencyMismatch",

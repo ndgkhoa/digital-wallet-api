@@ -77,7 +77,7 @@ ORDER BY id DESC
 LIMIT 1000;
 
 -- name: LockWallet :one
-SELECT id, account_id FROM wallets WHERE user_id = @user_id AND currency = 'VND' FOR UPDATE;
+SELECT id, account_id, status FROM wallets WHERE user_id = @user_id AND currency = 'VND' FOR UPDATE;
 
 -- name: CloseUser :exec
 UPDATE users
@@ -133,3 +133,10 @@ FROM wallet_receipt_accounts r
 JOIN wallets w ON w.id = r.wallet_id
 WHERE w.account_id = @account_id
 ORDER BY r.shard;
+
+-- name: LockWalletByID :one
+SELECT * FROM wallets WHERE id = @id FOR UPDATE;
+
+-- name: SetWalletStatus :one
+UPDATE wallets SET status = @status, updated_at = @updated_at WHERE id = @id
+RETURNING updated_at;

@@ -256,12 +256,28 @@ func (r *repository) Sessions(ctx context.Context, userID uuid.UUID) ([]Exported
 	return sessions, nil
 }
 
-func (r *repository) LockWallet(ctx context.Context, userID uuid.UUID) (walletID, accountID uuid.UUID, err error) {
+func (r *repository) LockWallet(ctx context.Context, userID uuid.UUID) (walletID, accountID uuid.UUID, status WalletStatus, err error) {
 	row, err := r.q.LockWallet(ctx, userID)
 	if err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("lock wallet: %w", err)
+		return uuid.Nil, uuid.Nil, "", fmt.Errorf("lock wallet: %w", err)
 	}
-	return row.ID, row.AccountID, nil
+	return row.ID, row.AccountID, WalletStatus(row.Status), nil
+}
+
+func (r *repository) LockWalletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
+	row, err := r.q.LockWalletByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Wallet{}, ErrWalletUnknown
+	}
+	return toWallet(row, err)
+}
+
+func (r *repository) SetWalletStatus(ctx context.Context, id uuid.UUID, status WalletStatus, at time.Time) (time.Time, error) {
+	updatedAt, err := r.q.SetWalletStatus(ctx, store.SetWalletStatusParams{Status: string(status), UpdatedAt: at, ID: id})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("set wallet status: %w", err)
+	}
+	return updatedAt, nil
 }
 
 func (r *repository) CloseUser(ctx context.Context, userID, walletID uuid.UUID) error {

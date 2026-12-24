@@ -88,9 +88,13 @@ func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) erro
 // closeLocked closes a wallet whose account and receipt accounts are empty, and ends every session.
 func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error {
 	repo := s.repo.WithTx(tx)
-	walletID, accountID, err := repo.LockWallet(ctx, actor.UserID)
+	walletID, accountID, status, err := repo.LockWallet(ctx, actor.UserID)
 	if err != nil {
 		return err
+	}
+	// A frozen wallet is under review; its owner cannot close it until an operator lifts the freeze.
+	if status == WalletFrozen {
+		return ErrWalletFrozen
 	}
 	receipts, err := repo.ReceiptAccounts(ctx, accountID)
 	if err != nil {
