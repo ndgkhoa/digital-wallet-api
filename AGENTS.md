@@ -46,6 +46,7 @@ The [definition of done](docs/quality-assurance.md#definition-of-done) applies t
 - Change a migration that a release tag contains.
 - Commit secrets or `.env` files.
 - Put plan, phase or review-finding references in code, file names or commit messages.
+- Pin a GitHub Action by tag: use its full commit SHA with the release in a comment.
 
 ## Commits and pull requests
 - Conventional Commits, checked by commitlint; scopes are in `.commitlintrc.yaml`. See [commits and branches](docs/code-standards.md#commits-and-branches).
