@@ -128,3 +128,54 @@ func TestVerifyPIN_ParallelRightPINsNeverLock(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// lockOnce enters five wrong PINs, then waits the lock out.
+func (f fixture) lockOnce(tb testing.TB, actor identity.Actor) error {
+	tb.Helper()
+	var err error
+	for range 5 {
+		err = f.identity.VerifyPIN(tb.Context(), actor.UserID, "000001")
+	}
+	f.clock.Advance(15*time.Minute + time.Second)
+	return err
+}
+
+func TestVerifyPIN_BlocksAfterThreeLockoutsInARowUntilSetAgain(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	actor := f.actor(t, "0912345678")
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+
+	first, second, third := f.lockOnce(t, actor), f.lockOnce(t, actor), f.lockOnce(t, actor)
+	f.clock.Advance(24 * time.Hour)
+	rightPIN := f.identity.VerifyPIN(t.Context(), actor.UserID, "482917")
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	afterReset := f.identity.VerifyPIN(t.Context(), actor.UserID, "482917")
+
+	require.ErrorAs(t, first, new(*identity.PINLockedError))
+	require.ErrorAs(t, second, new(*identity.PINLockedError))
+	require.ErrorIs(t, third, identity.ErrPINBlocked)
+	require.ErrorIs(t, rightPIN, identity.ErrPINBlocked, "time does not lift a block")
+	require.NoError(t, afterReset, "setting the PIN again with the password lifts it")
+	records, err := f.audit.Of(t.Context(), actor.UserID)
+	require.NoError(t, err)
+	actions := make([]string, 0, len(records))
+	for _, r := range records {
+		actions = append(actions, string(r.Action))
+	}
+	require.Contains(t, actions, "pin.blocked")
+}
+
+func TestVerifyPIN_ARightPINStartsTheLockoutsAgain(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	actor := f.actor(t, "0912345678")
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+
+	_, _ = f.lockOnce(t, actor), f.lockOnce(t, actor)
+	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"))
+	third, fourth := f.lockOnce(t, actor), f.lockOnce(t, actor)
+
+	require.ErrorAs(t, third, new(*identity.PINLockedError))
+	require.ErrorAs(t, fourth, new(*identity.PINLockedError), "two locks after a right PIN are not three in a row")
+}

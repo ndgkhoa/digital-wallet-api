@@ -49,10 +49,10 @@ SELECT password_hash FROM users WHERE id = @id AND status = 'active';
 INSERT INTO transaction_pins (user_id, pin_hash)
 VALUES (@user_id, @pin_hash)
 ON CONFLICT (user_id) DO UPDATE
-SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now();
+SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, lockouts = 0, updated_at = now();
 
 -- name: LockPIN :one
-SELECT p.pin_hash, p.failed_attempts, p.locked_until, u.status
+SELECT p.pin_hash, p.failed_attempts, p.locked_until, p.lockouts, u.status
 FROM transaction_pins p
 JOIN users u ON u.id = p.user_id
 WHERE p.user_id = @user_id
@@ -60,7 +60,7 @@ FOR UPDATE OF p;
 
 -- name: SavePINAttempts :exec
 UPDATE transaction_pins
-SET failed_attempts = @failed_attempts, locked_until = @locked_until, updated_at = now()
+SET failed_attempts = @failed_attempts, locked_until = @locked_until, lockouts = @lockouts, updated_at = now()
 WHERE user_id = @user_id;
 
 -- name: GetConsent :one
@@ -93,7 +93,7 @@ WHERE user_id = @user_id AND revoked_at IS NULL;
 
 -- name: ClearPIN :exec
 UPDATE transaction_pins
-SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, updated_at = now()
+SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, lockouts = 0, updated_at = now()
 WHERE user_id = @user_id;
 
 -- name: GetWalletByUser :one

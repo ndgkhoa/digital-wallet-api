@@ -1,7 +1,7 @@
 ---
 phase: 10
 title: "Documentation and release"
-status: in-progress
+status: completed
 priority: P1
 dependencies: [9]
 ---
@@ -23,8 +23,8 @@ Make the repository clear to a stranger and publish the first release. Scope sto
 - release-please workflow and configuration on `main`.
 
 ## Success criteria
-- [ ] A new developer runs `make up` and the Bruno collection passes, with only the README as guide.
-- [ ] The published image verifies with cosign and starts with Docker Compose.
+- [x] A new developer runs `make up` and the Bruno collection passes, with only the README as guide.
+- [x] The published image verifies with cosign and starts with Docker Compose.
 
 ## Progress
 - [x] README: highlights with numbers, architecture and money-flow diagrams, risks, performance, limits, release badge
@@ -33,8 +33,8 @@ Make the repository clear to a stranger and publish the first release. Scope sto
 - [x] Release workflow: release-please on main; amd64 and arm64 to GHCR with SBOM and provenance, trivy, cosign keyless sign and verify, notes with digest and checklist
 - [x] Personal data checked against Decree 356/2025 (ADR 0010), from the official text in Công báo No. 18
 - [x] Merge develop into main (PR #13, merge commit)
-- [ ] Release pull request, `v1.0.0`
-- [ ] `cosign verify` and `docker compose up` with the published image
+- [x] Release pull request #21, `v1.0.0` published (image digest `sha256:cad639f5…bb57`)
+- [x] `cosign verify` and `docker compose up` with the published image: Bruno 66/66
 
 ## Decisions
 - Release PRs need a token that starts CI (`RELEASE_PLEASE_TOKEN`), since main requires CI and a PR opened with the workflow token starts none.
