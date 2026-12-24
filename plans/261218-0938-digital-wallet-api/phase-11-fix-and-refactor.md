@@ -24,6 +24,7 @@ After v1.0.0 the owner decided (2026-12-24) that no new feature is added. Work i
 - Docker and seed review (`plans/reports/docker-seed-review-261224-0930-against-common-practice-report.md`): build context allowlisted; gRPC port exposed; wallet and worker share one `x-wallet-env`; Tempo runs as its own user; `.env` loading documented.
 - Images follow major tags where the image publishes them (Postgres 18, Redis 8, Loki 3, Prometheus 3, Go 1.27), by the owner's choice on 2026-12-24 over pinning digests; images without a major tag keep their exact version.
 - Shared sample data: `internal/sample/data.json` feeds the seed, every test fixture, the Bruno environments (kept equal by a test) and k6.
+- Test and Bruno review (`plans/reports/test-bruno-review-261224-1017-against-official-usage-report.md`): one Bruno environment; `folder.yml` per folder with its order and token, requests inherit; gRPC requests tested and on `grpcUrl`; one key style; `needs-grpc` tag. Shared test helpers in `testkit` (customer, ledger, owner SQL, failure injection); testing docs match the code; no sleep in the shutdown test; `usetesting` lint; tests run shuffled.
 
 ## Next
 - Refactoring pass: package by package, against `docs/code-standards.md` and `docs/architecture-and-patterns.md`; list findings in a report first, then one focused pull request each.

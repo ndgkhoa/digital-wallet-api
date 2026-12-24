@@ -85,6 +85,7 @@ tests := []struct {
 - Tests call `t.Parallel()` unless they change process-wide state (`t.Setenv`, Gin's mode). Each Postgres test has its own database, so they run in parallel too.
 - No `time.Sleep` to wait for something. Use the fake clock, `synctest`, `require.Eventually` with a deadline, or a channel the test closes.
 - Packages that start goroutines verify leaks with `goleak` in `TestMain`.
+- `make test` runs with `-shuffle=on`, so a test that depends on another's order fails; rerun a failure with the printed `-test.shuffle` seed.
 - A flaky test is a bug: fix it or delete it the same day; never retry it in CI.
 - `go test -short` skips container tests for a quick loop; CI never uses `-short`.
 
