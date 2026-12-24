@@ -127,3 +127,35 @@ func TestTransfers_PagesShowFailuresAndAcceptWalletIDs(t *testing.T) {
 	tooBig := a.do(t, transferCall(alice, "0987654321", "9999999999999999999", ids.New().String()))
 	requireProblem(t, tooBig, http.StatusUnprocessableEntity, "amount_out_of_range")
 }
+
+func TestTransfers_QuoteShowsTheRecipientAndWhatItCosts(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	alice := a.customer(t, "0912345678", 1_000_000)
+	bob := a.customer(t, "0987654321", 0)
+	quote := func(recipient map[string]any, amount, currency string) call {
+		return call{
+			method: http.MethodPost, path: "/v1/transfers/quote", token: alice.token,
+			body: map[string]any{"recipient": recipient, "amount": amount, "currency": currency},
+		}
+	}
+
+	byPhone := a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "333333", "VND"))
+	require.Equal(t, http.StatusOK, byPhone.Code, byPhone.Body.String())
+	body := decode[map[string]any](t, byPhone)
+	byWallet := decode[map[string]any](t, a.do(t, quote(map[string]any{"wallet_id": bob.walletID}, "333333", "VND")))
+
+	require.Equal(t, bob.walletID, body["recipient_wallet_id"])
+	require.NotEmpty(t, body["recipient_name"])
+	require.Equal(t, "333333", body["amount"])
+	require.Equal(t, "1667", body["fee"])
+	require.Equal(t, "335000", body["total"])
+	require.Equal(t, body, byWallet)
+	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0933333333"}, "1000", "VND")), http.StatusUnprocessableEntity, "recipient_not_found")
+	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0912345678"}, "1000", "VND")), http.StatusUnprocessableEntity, "same_wallet")
+	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "1000", "USD")), http.StatusUnprocessableEntity, "currency_not_supported")
+	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "20000001", "VND")), http.StatusUnprocessableEntity, "limit_exceeded")
+	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "9000000000000000000", "VND")), http.StatusUnprocessableEntity, "amount_out_of_range")
+	statement := decode[map[string]any](t, a.do(t, call{method: http.MethodGet, path: "/v1/wallets/me/statement", token: alice.token}))
+	require.Len(t, statement["items"], 1, "a quote posts nothing")
+}
