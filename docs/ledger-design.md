@@ -10,7 +10,7 @@ Every movement of money is one balanced journal entry in Postgres. This page lis
 | `journal_entries` | one row per entry: `kind`, `reference`, unique together | never |
 | `postings` | one row per account an entry touches: signed amount, `balance_after`, `account_version` | never |
 
-- Amounts are whole đồng in `bigint`; a posting is a debit (positive) or a credit (negative), and an entry's postings sum to zero per currency. A deferred trigger refuses an entry that does not balance or has fewer than two postings, at commit.
+- Amounts are whole dong in `bigint`; a posting is a debit (positive) or a credit (negative), and an entry's postings sum to zero per currency. A deferred trigger refuses an entry that does not balance or has fewer than two postings, at commit.
 - `journal_entries` and `postings` are append-only: the app's role has no `UPDATE` or `DELETE`, and a trigger refuses both. A mistake is corrected by a new entry.
 - Balance is signed in the account's normal direction: debits − credits for assets and expenses, credits − debits for liabilities and revenue. Only accounts with `allow_negative` may go below zero; a customer's wallet may not.
 - Accounts are locked in ascending ID order in one statement before an entry posts, so two entries never wait on each other in a cycle.

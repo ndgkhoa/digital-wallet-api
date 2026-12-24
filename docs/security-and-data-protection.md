@@ -1,6 +1,6 @@
 # Security and data protection
 
-What an attacker or a mistake could do to money and personal data, and what stops it. Each control has a test or a tool that proves it. Based on [STRIDE](https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats), the [OWASP API Security Top 10](https://owasp.org/API-Security/) and Vietnam's [Law on Personal Data Protection 91/2025/QH15](https://thuvienphapluat.vn/van-ban/EN/Bo-may-hanh-chinh/Law-91-2025-QH15-Personal-Data-Protection/665440/tieng-anh.aspx) with [Decree 356/2025/NĐ-CP](https://thuvienphapluat.vn/van-ban/Quyen-dan-su/Nghi-dinh-356-2025-ND-CP-huong-dan-Luat-Bao-ve-du-lieu-ca-nhan-687428.aspx), both in force since 1 January 2026.
+What an attacker or a mistake could do to money and personal data, and what stops it. Each control has a test or a tool that proves it. Based on [STRIDE](https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats), the [OWASP API Security Top 10](https://owasp.org/API-Security/) and Vietnam's [Law on Personal Data Protection 91/2025/QH15](https://thuvienphapluat.vn/van-ban/EN/Bo-may-hanh-chinh/Law-91-2025-QH15-Personal-Data-Protection/665440/tieng-anh.aspx) with [Decree 356/2025/ND-CP](https://thuvienphapluat.vn/van-ban/Quyen-dan-su/Nghi-dinh-356-2025-ND-CP-huong-dan-Luat-Bao-ve-du-lieu-ca-nhan-687428.aspx), both in force since 1 January 2026.
 
 ## Assets
 Balances and the ledger; user accounts and sessions; personal data (phone, name, bank account numbers, IP addresses); signing keys and secrets; the audit trail.

@@ -108,7 +108,7 @@ type AuthConfig struct {
 	PINActiveKeyID string            `env:"PIN_ACTIVE_KEY_ID"`
 }
 
-// MoneyConfig holds the amounts, fees and limits of business-rules.md, in whole đồng.
+// MoneyConfig holds the amounts, fees and limits of business-rules.md, in whole dong.
 type MoneyConfig struct {
 	MaxAmount        int64         `env:"MAX_AMOUNT" envDefault:"1000000000000"`
 	IdempotencyLease time.Duration `env:"IDEMPOTENCY_LEASE" envDefault:"30s"`

@@ -106,7 +106,7 @@
       "id": 3,
       "type": "stat",
       "title": "Money in suspense",
-      "description": "In đồng.",
+      "description": "In dong (VND).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -358,7 +358,7 @@
         {
           "refId": "B",
           "expr": "sum(rate(wallet_transfer_amount_minor_total[5m])) * 60",
-          "legendFormat": "đồng per minute",
+          "legendFormat": "dong per minute",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

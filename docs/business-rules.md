@@ -11,13 +11,13 @@ Rules about time and money that every domain applies the same way. Values marked
 - Tests cover 23:59:59 and 00:00:00 local time, the last day of a month, and 31 December.
 
 ## Amounts
-- Amounts are integers in the minor unit of the currency (ISO 4217 exponent). VND has exponent 0, so the minor unit is one đồng. Only VND is enabled.
+- Amounts are integers in the minor unit of the currency (ISO 4217 exponent). VND has exponent 0, so the minor unit is one dong. Only VND is enabled.
 - No value with a fraction is ever stored or returned. Rates are integers in basis points (1 bp = 0.01%).
 - Every operation that can overflow `int64` returns `money.ErrOverflow`. The largest single amount accepted is *config* `WALLET_MAX_AMOUNT`, far below the `int64` limit.
 
 ## Fees
 - Transfers carry a fee: flat, or a percentage in basis points with a minimum and a maximum, *config* `WALLET_TRANSFER_FEE_*`. Withdrawals and merchant payments carry none.
-- Percentage fee = `amount × bps / 10_000`, rounded half up to a whole đồng, then clamped to the minimum and maximum. Example: 33,333 đ at 50 bp is 166.665 đ, so the fee is 167 đ.
+- Percentage fee = `amount × bps / 10_000`, rounded half up to a whole dong, then clamped to the minimum and maximum. Example: 33,333 VND at 50 bp is 166.665 VND, so the fee is 167 VND.
 - `POST /v1/transfers/quote` shows the recipient's name, the fee and the total before the customer enters their PIN; it moves nothing and leaves the balance and the daily and monthly limits to the transfer itself. The fee is posted in the same journal entry as the transfer, to one of sixteen fee revenue accounts (`fee_revenue_00` to `fee_revenue_15`), picked from the sender's account. Fee revenue is their sum. One account made every transfer wait on the same row lock; see `docs/benchmarks.md`.
 - For the same reason `bank_settlement` and `withdrawals_in_flight` are sixteen accounts each (`_00` to `_15`), picked from the wallet's account, so a withdrawal's hold and its settlement use the same one. A deposit that matches no wallet uses `_00`. Each balance is the sum of its sixteen.
 - A merchant's wallet has sixteen receipt accounts besides its own (`wallet_receipt_accounts`), opened with the wallet. A capture or a transfer to the merchant credits one of them, picked from the payment's ID, so payments from many customers do not wait on one row. The merchant's balance is its own account plus its receipt accounts. Before money leaves (a refund), the same transaction locks all seventeen with the other accounts, in ID order, and moves what the receipt accounts hold into the merchant's own account as a `receipts_swept` entry. A merchant with money in any of them cannot close.

@@ -27,7 +27,7 @@ Before a transfer, `POST /v1/transfers/quote` with the recipient and the amount 
 - The same key while the first request still runs is `409 idempotency_key_in_progress`; retry after a moment.
 - A lost reply is safe to retry with the same key. A request without a key is refused with `idempotency_key_missing`.
 
-Amounts are strings of whole đồng (`"100000"`) with `currency: "VND"`.
+Amounts are strings of whole dong (`"100000"`) with `currency: "VND"`.
 
 ### Reading
 - `GET /v1/me`, `GET /v1/wallets/me/statement`, `GET /v1/transfers`, `GET /v1/transfers/{id}`, `GET /v1/withdrawals/{id}`, `GET /v1/wallets/me/deposit-reference`.
