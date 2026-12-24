@@ -20,7 +20,7 @@ type Deps struct {
 
 type Service struct {
 	db   *postgres.DB
-	repo *Repository
+	repo *repository
 	// systemIDs caches system account IDs, which never change.
 	systemIDs sync.Map
 }
@@ -34,7 +34,7 @@ func NewService(deps Deps) (*Service, error) {
 	if deps.DB == nil {
 		return nil, errors.New("ledger service needs a database")
 	}
-	return &Service{db: deps.DB, repo: NewRepository(deps.DB.Pool())}, nil
+	return &Service{db: deps.DB, repo: newRepository(deps.DB.Pool())}, nil
 }
 
 func (r VerifyReport) OK() bool {
