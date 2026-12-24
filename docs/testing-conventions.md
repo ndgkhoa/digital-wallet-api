@@ -14,11 +14,11 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 | HTTP and gRPC adapters | `internal/httpapi/*_test.go` | `httpapi_test`, with `httptest` |
 | Property tests | `<subject>_property_test.go` | same as the subject |
 | Fuzz tests | `<subject>_fuzz_test.go`, corpus in `testdata/fuzz/` | same as the subject |
-| End to end | `test/e2e/` | `e2e`, through the generated OpenAPI client |
+| End to end | `bruno/`, run by `make test-e2e` against the Compose stack | |
 | Load and chaos | `test/load/` (k6), `test/chaos/` | |
 
 - No `export_test.go` to reach internals. If a test needs it, the design needs another look. A retry with the same request, not a peek at internals, shows that an idempotency key was released.
-- Fixtures live in `testdata/`. Builders used by more than one package live in `internal/testkit`; helpers used by one package live in its `fixture_test.go`.
+- Fixtures live in `testdata/`. Helpers used by more than one package live in `internal/testkit`: `Postgres` and `Database` (`AsOwner`, `FailOn`, `Heal`), `NewCustomer`, `Ledger` (`Post`, `Deposit`, `Balance`, `RequireConsistent`), `VND`, `Clock`. Each package's `fixture_test.go` holds `newFixture`, which wires the real services on its own database, and the helpers only that package needs.
 - Sample users, their password and PIN come from `internal/sample/data.json`, the same data `make seed`, the Bruno environments and the k6 scenarios use; tests read them through `internal/sample` instead of writing their own. `TestSampleData_MatchesBrunoEnvironments` fails if the Bruno copies drift.
 
 ## Names
@@ -30,24 +30,20 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 ## Shape
 
 ```go
-func TestService_Create(t *testing.T) {
-	db := testkit.Postgres(t).Connect(t)
+func TestSend_SameKeyReplaysTheFirstResult(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
+	key := newKey()
 
-	t.Run("same key twice moves money once", func(t *testing.T) {
-		sender := testkit.Wallet(t, db).WithBalance(500_000).Build()
-		receiver := testkit.Wallet(t, db).Build()
-		service := testkit.TransferService(t, db)
-		cmd := testkit.TransferCommand(sender, receiver, 100_000)
+	first, err := f.transfers.Send(t.Context(), send(t, alice, bob, 100_000, key))
+	require.NoError(t, err)
+	again, err := f.transfers.Send(t.Context(), send(t, alice, bob, 100_000, key))
+	require.NoError(t, err)
 
-		first, err := service.Create(t.Context(), sender.Actor(), cmd)
-		require.NoError(t, err)
-		second, err := service.Create(t.Context(), sender.Actor(), cmd)
-		require.NoError(t, err)
-
-		require.Equal(t, first.ID(), second.ID())
-		testkit.RequireBalance(t, db, sender, 400_000)
-		testkit.RequireBalance(t, db, receiver, 100_000)
-	})
+	require.True(t, again.Replayed)
+	require.Equal(t, first.Transfer, again.Transfer)
+	require.Equal(t, int64(100_000), f.books.Balance(t, bob.wallet.AccountID))
 }
 ```
 
@@ -77,7 +73,7 @@ tests := []struct {
 - Helpers call `t.Helper()` and fail with `require`, never return errors to the test. They take `testing.TB`, or a small interface (`require.TestingT`, `Helper`, `Context`) when they must also run inside a `rapid` check, so failures shrink.
 - Inside goroutines, including `b.RunParallel`, never call `require`: `FailNow` must run on the test goroutine. Return the error or call `t.Error` and return.
 - Clean up with `t.Cleanup`, not `defer` in helpers. Contexts come from `t.Context()`.
-- Test data comes from `testkit` builders with safe defaults; a test sets only what matters to it.
+- Test data comes from fixture and `testkit` helpers with safe defaults; a test sets only what matters to it.
 - No shared mutable fixtures between tests. `testkit.Postgres(t)` gives each test its own migrated database; `testkit.EmptyPostgres(t)` gives one without migrations.
 
 ## Test doubles
@@ -87,7 +83,7 @@ tests := []struct {
 
 ## Parallelism, time and flakiness
 - Tests call `t.Parallel()` unless they change process-wide state (`t.Setenv`, Gin's mode). Each Postgres test has its own database, so they run in parallel too.
-- No `time.Sleep` to wait for something. Use the fake clock, `synctest`, or `testkit.Eventually` with a deadline.
+- No `time.Sleep` to wait for something. Use the fake clock, `synctest`, `require.Eventually` with a deadline, or a channel the test closes.
 - Packages that start goroutines verify leaks with `goleak` in `TestMain`.
 - A flaky test is a bug: fix it or delete it the same day; never retry it in CI.
 - `go test -short` skips container tests for a quick loop; CI never uses `-short`.
