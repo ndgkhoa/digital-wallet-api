@@ -4,13 +4,13 @@
   "privacy_policy_version": "2026-01",
   "merchant_identity": "spiffe://digital-wallet-api/merchant/sample-shop",
   "users": [
-    { "key": "customer_one", "phone": "0900000001", "name": "Khách hàng Một", "role": "customer", "balance": 10000000 },
-    { "key": "customer_two", "phone": "0900000002", "name": "Khách hàng Hai", "role": "customer", "balance": 10000000 },
-    { "key": "customer_three", "phone": "0900000003", "name": "Khách hàng Ba", "role": "customer", "balance": 0 },
-    { "key": "support", "phone": "0900000004", "name": "Nhân viên Hỗ trợ", "role": "support", "balance": 0 },
-    { "key": "operator", "phone": "0900000005", "name": "Nhân viên Vận hành", "role": "operator", "balance": 0 },
-    { "key": "admin", "phone": "0900000006", "name": "Quản trị viên", "role": "admin", "balance": 0 },
-    { "key": "merchant", "phone": "0900000007", "name": "Cửa hàng Thanh toán", "role": "merchant", "balance": 0 }
+    { "key": "customer_one", "phone": "0900000001", "name": "Customer One", "role": "customer", "balance": 10000000 },
+    { "key": "customer_two", "phone": "0900000002", "name": "Customer Two", "role": "customer", "balance": 10000000 },
+    { "key": "customer_three", "phone": "0900000003", "name": "Customer Three", "role": "customer", "balance": 0 },
+    { "key": "support", "phone": "0900000004", "name": "Support Agent", "role": "support", "balance": 0 },
+    { "key": "operator", "phone": "0900000005", "name": "Operations Officer", "role": "operator", "balance": 0 },
+    { "key": "admin", "phone": "0900000006", "name": "Administrator", "role": "admin", "balance": 0 },
+    { "key": "merchant", "phone": "0900000007", "name": "Sample Merchant", "role": "merchant", "balance": 0 }
   ],
   "load_customers": { "phone_prefix": "091", "balance": 1000000, "max": 10000 }
 }

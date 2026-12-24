@@ -30,7 +30,7 @@ variables:
     enabled: true
     secret: false
   - name: customerOneName
-    value: "Khách hàng Một"
+    value: "Customer One"
     enabled: true
     secret: false
   - name: customerTwoPhone
@@ -38,7 +38,7 @@ variables:
     enabled: true
     secret: false
   - name: customerTwoName
-    value: "Khách hàng Hai"
+    value: "Customer Two"
     enabled: true
     secret: false
   - name: customerThreePhone
@@ -46,7 +46,7 @@ variables:
     enabled: true
     secret: false
   - name: customerThreeName
-    value: "Khách hàng Ba"
+    value: "Customer Three"
     enabled: true
     secret: false
   - name: supportPhone
@@ -54,7 +54,7 @@ variables:
     enabled: true
     secret: false
   - name: supportName
-    value: "Nhân viên Hỗ trợ"
+    value: "Support Agent"
     enabled: true
     secret: false
   - name: operatorPhone
@@ -62,7 +62,7 @@ variables:
     enabled: true
     secret: false
   - name: operatorName
-    value: "Nhân viên Vận hành"
+    value: "Operations Officer"
     enabled: true
     secret: false
   - name: adminPhone
@@ -70,7 +70,7 @@ variables:
     enabled: true
     secret: false
   - name: adminName
-    value: "Quản trị viên"
+    value: "Administrator"
     enabled: true
     secret: false
   - name: merchantPhone
@@ -78,6 +78,6 @@ variables:
     enabled: true
     secret: false
   - name: merchantName
-    value: "Cửa hàng Thanh toán"
+    value: "Sample Merchant"
     enabled: true
     secret: false
