@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -57,7 +58,7 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM transaction_pins").Scan(&pins))
 	require.Equal(t, int64(10), pins)
 	var merchants int64
-	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM merchants WHERE client_identity = $1", SeedMerchantIdentity).Scan(&merchants))
+	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM merchants WHERE client_identity = $1", sample.Get().MerchantIdentity).Scan(&merchants))
 	require.Equal(t, int64(1), merchants, "the merchant is bound to the dev certificate once")
 	require.NotContains(t, logs.String(), "0900000001")
 }

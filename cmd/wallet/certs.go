@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/app"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/certs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 // devCertLifetime covers a working stretch; rerun the command when local certificates expire.
@@ -43,7 +43,7 @@ func newCertsCommand() *cobra.Command {
 	}
 	command.Flags().StringVar(&dir, "out", "deploy/certs", "directory to write the PEM files to")
 	command.Flags().StringVar(&hosts, "hosts", "localhost,127.0.0.1,wallet", "comma-separated names and addresses of the gRPC server")
-	command.Flags().StringVar(&merchant, "merchant", app.SeedMerchantIdentity, "URI the merchant certificate names; the seeded merchant uses the default")
+	command.Flags().StringVar(&merchant, "merchant", sample.Get().MerchantIdentity, "URI the merchant certificate names; the seeded merchant uses the default")
 	return command
 }
 
