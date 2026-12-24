@@ -28,7 +28,7 @@ A change is done only when:
 | Property | Ledger invariants under random operations | rapid | Every commit |
 | Integration | One domain against real Postgres and Redis | testcontainers | Every pull request |
 | Contract | HTTP and gRPC against the spec: every status code in the spec is reached | Bruno, buf, kin-openapi response validation | Every pull request |
-| End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection, Go e2e tests | Every pull request |
+| End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection | Every pull request |
 | Concurrency | Many goroutines on one account; the invariant checker after | go test -race | Every pull request |
 | Fault | SIGKILL of the service and the worker, a Postgres restart and the bank cut off, under transfers, withdrawals and deposits; then `wallet verify --simulator` and every acknowledged transfer checked (`make chaos`) | k6, Toxiproxy, `test/chaos/run.sh`; bank timeouts and lost replies also in Go tests | Nightly, ten runs on a pull request labelled `chaos`, and before release |
 | Load | Steady transfers, a spike, one merchant paid by everyone, withdrawals beside deposits called back twice and late; thresholds are the objectives; `wallet verify` after (`make load LOAD_SCENARIO=…`) | k6 | Before release, and on a pull request labelled `load-test` |
@@ -48,7 +48,7 @@ Pull requests cannot merge until all of these pass:
 | `lint-sql` | squawk on new migrations, `sqlc vet`, `sqlc diff` |
 | `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
 | `test` | Unit, property and integration tests with `-race`, coverage upload |
-| `e2e` | Compose stack, migrations from empty, Bruno collection, Go e2e tests |
+| `e2e` | Compose stack, migrations from empty, Bruno collection |
 | `security` | govulncheck, gitleaks, trivy filesystem scan |
 | `build` | Docker image builds for amd64 and arm64; trivy image scan, no high or critical findings |
 
@@ -70,7 +70,7 @@ Every endpoint has a request, and every code in [error codes](error-codes.md) ha
 The gRPC requests in `payments/` and `webhooks/` run in the Bruno app with the merchant's certificate.
 
 ### Money scenarios
-Run by the e2e suite on every pull request. Each row ends with the invariant checker: every entry balances, every wallet balance equals the sum of its postings, and the bank simulator's totals match our settlement accounts.
+Run on every pull request by each domain package's tests against Postgres. Each ends with the ledger's invariant check, `testkit.Ledger.RequireConsistent`: every entry balances and every wallet balance equals the sum of its postings.
 
 | # | Scenario | Expected |
 |---|---|---|

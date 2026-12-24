@@ -38,7 +38,7 @@ internal/
   httpapi/, grpcapi/   thin adapters: decode, call a domain service, encode
 migrations/            goose SQL files, embedded
 bruno/                 API collection with tests
-test/e2e, test/load, test/chaos
+test/load, test/chaos     k6 scenarios and the chaos run
 deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 ```
 

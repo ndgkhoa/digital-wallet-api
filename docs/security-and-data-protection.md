@@ -11,7 +11,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 |---|---|---|
 | Account takeover by password guessing | argon2id, rate limits per user and IP that fail closed, generic login errors | brute-force test |
 | Stolen refresh token | rotation; reuse of an old token revokes the whole session family | reuse test |
-| Stolen access token used for payments | 15-minute tokens; PIN required for every money movement | e2e test without PIN |
+| Stolen access token used for payments | 15-minute tokens; PIN required for every money movement | Bruno request without the PIN header |
 | Reading or moving another user's money (BOLA) | the service checks the actor owns the resource; other users' IDs return 404 | cross-user test on every endpoint |
 | Changing fields the client should not set | OpenAPI with `additionalProperties: false`; commands built field by field | schema test |
 | Double spending by concurrent or repeated requests | row locks in ID order, balance check after the lock, idempotency keys | concurrency and retry-storm tests |

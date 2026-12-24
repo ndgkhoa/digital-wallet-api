@@ -71,7 +71,7 @@ A domain whose use cases sit on both sides of a job queue splits its service by 
 | **Inbox** | Partner callbacks lost, repeated or slow to process | `funding.Inbox`, table `bank_callbacks` | Verify the signature, store the callback once and answer at once; a job confirms it with the bank before money moves. |
 | **Factory function** | Construction with checks | `NewService(deps Deps) (*Service, error)` | Required dependencies in a `Deps` struct; returns an error if one is missing. |
 | **Composition root** | Hidden wiring, globals | `internal/app` | The only place that calls constructors of several packages. No DI container, no `init()` wiring. |
-| **Test data builder** | Unreadable test setup | `internal/testkit` | `testkit.Wallet(t, db).WithBalance(500_000).Build()`; only in tests. |
+| **Test helpers** | Unreadable test setup | `internal/testkit` | `testkit.NewCustomer(t, identity, phone)`, `books.Deposit(t, account, 500_000)`, `database.FailOn(t, "INSERT", table)`; only in tests. |
 
 ## Patterns we do not use
 
