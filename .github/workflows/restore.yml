@@ -38,9 +38,7 @@ jobs:
           make up
           make restore BACKUP=backups/weekly.dump
       - name: The restored stack still serves the Bruno collection
-        run: |
-          npm ci --no-audit --no-fund
-          cd bruno && npx --no -- bru run --env local --exclude-tags=grpc,needs-grpc
+        run: make bruno
       - name: Service logs
         if: failure()
         run: docker compose -f deploy/compose.yaml logs --no-color

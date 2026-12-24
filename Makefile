@@ -25,7 +25,7 @@ endif
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets secrets-all check binary image up up-observability chaos backup restore down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability chaos backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -90,9 +90,14 @@ test: ## Run all tests with the race detector and coverage
 test-short: ## Run tests that need no containers
 	go test -short -race -shuffle=on ./...
 
-test-e2e: $(NODE_DEPS) seed ## Run the Bruno collection against the stack started by make up
+BRUNO_FLAGS ?= --bail
+
+test-e2e: seed ## Seed the stack started by make up and run the Bruno collection
+	@$(MAKE) --no-print-directory bruno
+
+bruno: $(NODE_DEPS) ## Run the Bruno collection against a running, seeded stack, with BRUNO_FLAGS
 	# The bru CLI cannot call gRPC, nor what needs a payment made over it; Go tests cover both.
-	cd bruno && $(BRU) run --env local --bail --exclude-tags=grpc,needs-grpc
+	cd bruno && $(BRU) run --env local --exclude-tags=grpc,needs-grpc $(BRUNO_FLAGS)
 
 vuln: ## Check dependencies for known vulnerabilities
 	$(TOOL) govulncheck ./...
