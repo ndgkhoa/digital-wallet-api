@@ -816,6 +816,54 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/transfers/quote:
+    post:
+      operationId: quoteTransfer
+      tags: [transfers]
+      summary: Show who receives a transfer and what it costs, before sending it
+      description: |-
+        Finds the recipient and prices the transfer without moving money, for the screen where the customer
+        checks the recipient's name, the fee and the total before entering their PIN. The balance and the daily and
+        monthly limits are checked when the transfer is sent, not here.
+
+        Error codes: validation_failed (400); unauthenticated (401); forbidden (403); currency_not_supported, amount_out_of_range, limit_exceeded, same_wallet, recipient_not_found (422); rate_limited; service_unavailable.
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteTransferRequest'
+      responses:
+        '200':
+          description: The recipient, the fee and the total the transfer would take from the caller's wallet.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferQuote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/transfers/{transfer_id}:
     get:
       operationId: getTransfer
@@ -2157,6 +2205,52 @@ components:
           maxLength: 140
           pattern: '^[^<>]*$'
           example: Tiền cơm trưa
+    QuoteTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [recipient, amount, currency]
+      properties:
+        recipient:
+          $ref: '#/components/schemas/Recipient'
+        amount:
+          type: string
+          description: Amount to send in minor units; the fee is charged on top.
+          pattern: '^[1-9][0-9]{0,18}$'
+          maxLength: 19
+          example: '150000'
+        currency:
+          type: string
+          description: ISO 4217 code; only VND is enabled.
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          example: VND
+    TransferQuote:
+      type: object
+      required: [recipient_wallet_id, recipient_name, amount, fee, total, currency]
+      properties:
+        recipient_wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        recipient_name:
+          type: string
+          description: The recipient's full name, for the customer to check before sending.
+          pattern: '^[^<>]*$'
+          maxLength: 100
+          example: Nguyễn Văn An
+        amount:
+          $ref: '#/components/schemas/MinorUnits'
+        fee:
+          $ref: '#/components/schemas/MinorUnits'
+        total:
+          $ref: '#/components/schemas/MinorUnits'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
     Recipient:
       type: object
       additionalProperties: false

@@ -13,6 +13,8 @@ How to call the wallet. The contract is [`api/openapi.yaml`](../api/openapi.yaml
 A customer sets a six-digit transaction PIN with `PUT /v1/me/pin`, which asks for the password, before moving money. Five wrong PINs lock it for 15 minutes; setting it again unlocks it.
 
 ### Moving money
+Before a transfer, `POST /v1/transfers/quote` with the recipient and the amount returns the recipient's name, the fee and the total, for the customer to check before entering the PIN. It needs no key or PIN and moves nothing.
+
 `POST /v1/transfers`, `POST /v1/withdrawals` and `POST /v1/payments/{id}/approve` need two headers:
 
 | Header | Value |

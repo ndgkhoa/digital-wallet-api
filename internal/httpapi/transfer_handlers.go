@@ -43,6 +43,29 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 	return response, nil
 }
 
+func (s *Server) QuoteTransfer(ctx context.Context, request gen.QuoteTransferRequestObject) (gen.QuoteTransferResponseObject, error) {
+	actor, err := actorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	currency, err := money.ParseCurrency(request.Body.Currency)
+	if err != nil {
+		return nil, err
+	}
+	amount, err := money.Parse(request.Body.Amount, currency)
+	if err != nil {
+		return nil, err
+	}
+	q, err := s.transfers.Quote(ctx, transfer.QuoteCommand{SenderID: actor.UserID, Recipient: walletRef(request.Body.Recipient), Amount: amount})
+	if err != nil {
+		return nil, err
+	}
+	return gen.QuoteTransfer200JSONResponse{Body: gen.TransferQuote{
+		RecipientWalletId: q.RecipientWalletID, RecipientName: q.RecipientName,
+		Amount: minorUnits(q.Amount), Fee: minorUnits(q.Fee), Total: minorUnits(q.Total), Currency: string(q.Amount.Currency()),
+	}}, nil
+}
+
 // walletRef reads the one recipient field the contract allows.
 func walletRef(recipient gen.Recipient) identity.WalletRef {
 	if recipient.PhoneNumber != nil {
