@@ -57,11 +57,6 @@ func (d Deposit) Status() DepositStatus     { return d.status }
 func (d Deposit) EntryID() uuid.UUID        { return d.entryID }
 func (d Deposit) CreatedAt() time.Time      { return d.createdAt }
 
-// BankLookup is the part of the bank client that confirms a callback.
-type BankLookup interface {
-	Transaction(ctx context.Context, id string) (BankTransaction, error)
-}
-
 type DepositsDeps struct {
 	DB      *postgres.DB
 	Ledger  *ledger.Service
