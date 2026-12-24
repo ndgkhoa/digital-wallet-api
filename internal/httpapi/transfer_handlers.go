@@ -29,12 +29,7 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 	if request.Body.Note != nil {
 		cmd.Note = *request.Body.Note
 	}
-	switch recipient := request.Body.Recipient; {
-	case recipient.PhoneNumber != nil:
-		cmd.Recipient = identity.WalletRef{PhoneNumber: *recipient.PhoneNumber}
-	case recipient.WalletId != nil:
-		cmd.Recipient = identity.WalletRef{ID: *recipient.WalletId}
-	}
+	cmd.Recipient = walletRef(request.Body.Recipient)
 	result, err := s.transfers.Send(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -46,6 +41,17 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 		s.business.transferred(result.Transfer.Amount())
 	}
 	return response, nil
+}
+
+// walletRef reads the one recipient field the contract allows.
+func walletRef(recipient gen.Recipient) identity.WalletRef {
+	if recipient.PhoneNumber != nil {
+		return identity.WalletRef{PhoneNumber: *recipient.PhoneNumber}
+	}
+	if recipient.WalletId != nil {
+		return identity.WalletRef{ID: *recipient.WalletId}
+	}
+	return identity.WalletRef{}
 }
 
 func (s *Server) ListTransfers(ctx context.Context, request gen.ListTransfersRequestObject) (gen.ListTransfersResponseObject, error) {
