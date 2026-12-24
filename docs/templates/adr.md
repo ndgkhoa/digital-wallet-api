@@ -1,6 +1,6 @@
 # NNNN. Title in the imperative: "Use X for Y"
 
-Copy to `docs/adr/NNNN-short-title.md`. One decision per record, written when it is made. A record is never edited after it is accepted; a new record supersedes it. Format from [Michael Nygard's ADRs](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions).
+Copy to `docs/adr/NNNN-short-title.md`. One decision per record, written when it is made. Once accepted, a record's decision never changes: a new record supersedes it. Wording, links and examples may be fixed. Format from [Michael Nygard's ADRs](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions).
 
 - Status: proposed | accepted | superseded by NNNN
 - Date: YYYY-MM-DD

@@ -14,13 +14,15 @@ Reviews use [the checklist](code-review-checklist.md); releases use [quality ass
 ## Project layout
 
 ```
-cmd/wallet/            one binary: serve, worker, migrate, reconcile, admin, seed
+cmd/wallet/            one binary: serve, worker, migrate, reconcile, verify, seed, keygen, certs, healthcheck
 cmd/banksim/           simulated bank, only for development and tests
 api/openapi.yaml       public HTTP contract, the source of truth
 api/proto/             internal gRPC contract
 internal/
   app/                 builds and starts everything; the only place that wires packages together
-  platform/            postgres, redis, telemetry, httpserver, grpcserver, clock, ids, idempotency
+  platform/            certs, clock, httpserver, ids, postgres, ratelimit, redis, sealing, telemetry
+  idempotency/         claim, finish and replay idempotency keys for every money-moving use case
+  sample/              sample users from data.json, shared by seed, tests, Bruno and k6
   money/               Amount value object and its arithmetic
   testkit/             test data builders and the shared Postgres container; tests only
   ledger/              accounts, journal entries, balances
@@ -122,7 +124,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - States are `text` with a named `CHECK (status IN (...))`, never `CREATE TYPE ... AS ENUM`: an enum value cannot be removed and changing the set needs more than one migration.
 - No soft delete. Rows move between states; journal, posting and audit rows never change at all.
 - The app connects as `wallet_app`, which cannot run DDL or change journal and audit rows; migrations run as `wallet_owner`. See [database roles](security-and-data-protection.md#database-roles).
-- `SELECT ... FOR UPDATE` only inside the transaction helper. Reports and exports set `statement_timeout`.
+- `SELECT ... FOR UPDATE` only inside the transaction helper. Batch work that needs longer than the app's 5 s (`wallet verify`, reconciliation) raises `statement_timeout` for its own transaction only.
 - Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass. A file with `-- +goose NO TRANSACTION` (for `CREATE INDEX CONCURRENTLY`) also starts with `-- squawk-disable-assume-in-transaction`, so squawk reads it as goose runs it, instead of ignoring rules one statement at a time.
 - A migration changes only until a release tag contains it. Before that it may be edited in place, and local databases are rebuilt with `make down up`; after it, a change is a new migration.
 
@@ -148,7 +150,7 @@ Tests follow [testing conventions](testing-conventions.md). In short: real Postg
 
 ## Commits and branches
 
-- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `transfer`, `funding`, `bank`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
+- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `idempotency`, `transfer`, `jobs`, `funding`, `bank`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
 - Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
 - One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
-- Branches: `type/short-description` from `develop`. `develop` merges to `main` for a release. Both are protected; merges need green CI.
+- Branches: `type/short-description` from `develop`, merged into `develop` by a pull request. `develop` merges to `main` for a release. Both are protected: green CI, linear history, rebase merges only, no force pushes. A merged branch is deleted.

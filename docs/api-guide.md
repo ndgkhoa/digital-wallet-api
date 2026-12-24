@@ -56,7 +56,10 @@ Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org
 }
 ```
 
-Branch on `code`, never on `title` or `detail`. Every code, its status and whether to retry is in [error codes](error-codes.md).
+Branch on `code`, never on `title` or `detail`.
+
+### Compatibility
+Within `/v1` the API only adds: new endpoints, optional request fields, response fields and enum values. Ignore response fields you do not know and treat an unknown enum value as "other"; see [versioning and compatibility](versioning-and-compatibility.md). Every code, its status and whether to retry is in [error codes](error-codes.md).
 
 ### Rate limits
 Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a `429 rate_limited` carries `Retry-After`. Limits are per user for signed-in calls and per client IP otherwise; a customer may send 30 transfers a minute.
@@ -70,7 +73,7 @@ Merchants call with a client certificate issued for them (mTLS, TLS 1.3); its id
 | `wallet.v1.PaymentService` | `CreatePayment`, `GetPayment`, `CapturePayment` (in parts), `ReleasePayment`, `RefundPayment` (up to what was captured) |
 | `wallet.v1.WebhookService` | `CreateWebhookEndpoint` (at most 5; the secret is shown once), `DisableWebhookEndpoint`, `ListWebhookDeliveries`, `RedeliverWebhook` |
 
-Calls that move money take an `idempotency_key` with the same rules as REST. Errors carry a gRPC status and an `ErrorInfo` with the same `code` as REST. Server reflection is on, so `grpcurl` can list and call everything.
+Calls that move money take an `idempotency_key` with the same rules as REST. Errors carry a gRPC status and an `ErrorInfo` with the same `code` as REST. Server reflection is on outside production, so `grpcurl` can list and call everything locally.
 
 ## Webhooks to merchants
 

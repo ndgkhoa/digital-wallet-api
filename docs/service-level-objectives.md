@@ -15,7 +15,9 @@ What "working well" means, in numbers. Alerts, load-test thresholds and the rele
 | Ledger correct | daily `ledger.Verify` runs that pass | 100% |
 | Reconciliation done | daily runs finished by 06:00 business time | 99% |
 
-4xx responses are not failures: they are the client's mistake. 429 counts as a failure if more than 1% of a user's requests get it, because that means the limits are wrong.
+4xx responses are not failures: they are the client's mistake.
+
+The first four objectives have SLIs in `deploy/prometheus/recording.yml` and burn-rate alerts; the ledger has its gauge. Withdrawal settled, webhook delivered and reconciliation done have no SLI yet: an alert covers each failure (a withdrawal processing for 30 minutes, a job waiting 10 minutes, a break older than a day), not the ratio.
 
 ## Alerts
 - Multi-window burn rate: page when the error budget burns 14.4× too fast over 1 hour and 5 minutes; open a ticket at 6× over 6 hours and 30 minutes.
@@ -26,8 +28,7 @@ What "working well" means, in numbers. Alerts, load-test thresholds and the rele
 - Rules live in `deploy/prometheus/alerts.yml`, the SLIs they compare in `deploy/prometheus/recording.yml`; each alert links to its section of `docs/runbook.md`. `make lint-alerts` checks both and runs `alerts_test.yml`, in CI too.
 
 ## Error budget policy
-- While the budget is spent, only reliability work and fixes are merged.
-- A single incident that uses more than 20% of the budget gets an incident report.
+Applies once the service runs in production: while the budget is spent, only reliability work and fixes are merged, and an incident that uses more than 20% of it gets a report.
 
 ## Load-test targets
-The k6 thresholds in `test/load/` use the latency objectives above, measured on the compose stack on one machine, at 200 requests per second for 10 minutes. Numbers from load tests are recorded in `docs/benchmarks.md` with the hardware.
+The k6 thresholds in `test/load/` use the latency objectives above, measured on the compose stack on one machine, at 100 requests per second for 10 minutes; `docs/benchmarks.md` explains why not 200. Numbers from load tests are recorded in `docs/benchmarks.md` with the hardware.

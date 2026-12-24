@@ -78,9 +78,8 @@ Each tool is pinned to an exact version. No `latest`.
 
 ### pgx, transactions and sqlc
 - Build the pool with `pgxpool.ParseConfig` then `NewWithConfig`. `NewWithConfig` does not connect, so start-up pings the database before reporting ready.
-- Use `PrepareConn`, not the deprecated `BeforeAcquire`.
-- A transaction is `BeginTx`, `defer tx.Rollback(ctx)`, work through `queries.WithTx(tx)`, then `Commit`. One helper in `internal/platform/postgres` does this and retries the whole function on `40001` (serialization failure) and `40P01` (deadlock). Never retry part of a transaction.
-- sqlc: `sql_package: pgx/v5`, `emit_pointers_for_null_types: true`, `emit_empty_slices: true`, `query_parameter_limit: 2`, `uuid` mapped to `github.com/google/uuid`. Each domain owns its queries and its generated package. CI runs `sqlc diff` and `sqlc vet`.
+- A transaction goes through `postgres.InTx`, or `InTxValue` when it returns a value: `pgx.BeginFunc` commits when the function returns nil and rolls back otherwise, and the helper retries the whole function on `40001` (serialization failure) and `40P01` (deadlock). Repositories join it with `WithTx(tx)`. Never retry part of a transaction.
+- sqlc: `sql_package: pgx/v5`, `emit_pointers_for_null_types: true`, `emit_empty_slices: true`, `query_parameter_limit: 2`, `uuid` mapped to `github.com/google/uuid`. Each domain owns its queries and its generated package. CI runs `sqlc diff`, and every query runs against Postgres in the tests.
 - Money columns are `bigint` minor units. Never `float`, never `numeric` in Go code paths.
 
 ### goose and squawk
@@ -111,7 +110,7 @@ Each tool is pinned to an exact version. No `latest`.
 - CI runs `bru run --env local --reporter-junit`, the environment developers use, against the stack started by Docker Compose. Secrets go through `--env-var`, never into the collection.
 
 ### Releases
-- release-please with `include-component-in-tag: false`, so tags are `v1.2.3`, and `bump-minor-pre-major: true` until 1.0.
+- release-please with `include-component-in-tag: false`, so tags are `v1.2.3`.
 
 ## Observability stack
 
