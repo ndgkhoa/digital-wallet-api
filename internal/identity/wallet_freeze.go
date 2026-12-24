@@ -48,7 +48,7 @@ func (s *Service) changeStatus(ctx context.Context, actor Actor, cmd FreezeComma
 	var state WalletState
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
-		wallet, err := repo.LockWalletByID(ctx, cmd.WalletID)
+		wallet, err := repo.lockWalletByID(ctx, cmd.WalletID)
 		if err != nil {
 			return err
 		}
@@ -58,7 +58,7 @@ func (s *Service) changeStatus(ctx context.Context, actor Actor, cmd FreezeComma
 		if _, err := s.deps.Ledger.LockAccounts(ctx, tx, wallet.AccountID); err != nil {
 			return err
 		}
-		updatedAt, err := repo.SetWalletStatus(ctx, wallet.ID, to, s.deps.Clock.Now())
+		updatedAt, err := repo.setWalletStatus(ctx, wallet.ID, to, s.deps.Clock.Now())
 		if err != nil {
 			return err
 		}

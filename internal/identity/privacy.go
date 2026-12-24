@@ -47,16 +47,16 @@ func (s *Service) Export(ctx context.Context, actor Actor) (Export, error) {
 	err := s.deps.DB.InSnapshot(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
 		var err error
-		if export.Profile, err = repo.Profile(ctx, actor.UserID); err != nil {
+		if export.Profile, err = repo.profile(ctx, actor.UserID); err != nil {
 			return err
 		}
-		if export.PrivacyPolicyVersion, export.ConsentedAt, err = repo.Consent(ctx, actor.UserID); err != nil {
+		if export.PrivacyPolicyVersion, export.ConsentedAt, err = repo.consent(ctx, actor.UserID); err != nil {
 			return err
 		}
-		if export.Wallet, err = repo.Wallet(ctx, actor.UserID); err != nil {
+		if export.Wallet, err = repo.wallet(ctx, actor.UserID); err != nil {
 			return err
 		}
-		export.Sessions, err = repo.Sessions(ctx, actor.UserID)
+		export.Sessions, err = repo.sessions(ctx, actor.UserID)
 		return err
 	})
 	if err != nil {
@@ -67,7 +67,7 @@ func (s *Service) Export(ctx context.Context, actor Actor) (Export, error) {
 
 // Close pseudonymises the user and ends sessions; the ledger keeps only IDs.
 func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) error {
-	hash, err := s.repo.PasswordHash(ctx, actor.UserID)
+	hash, err := s.repo.passwordHash(ctx, actor.UserID)
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) erro
 // closeLocked closes a wallet whose account and receipt accounts are empty, and ends every session.
 func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error {
 	repo := s.repo.WithTx(tx)
-	walletID, accountID, status, err := repo.LockWallet(ctx, actor.UserID)
+	walletID, accountID, status, err := repo.lockWallet(ctx, actor.UserID)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error
 	if status == WalletFrozen {
 		return ErrWalletFrozen
 	}
-	receipts, err := repo.ReceiptAccounts(ctx, accountID)
+	receipts, err := repo.receiptAccounts(ctx, accountID)
 	if err != nil {
 		return err
 	}
@@ -113,10 +113,10 @@ func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error
 			return ErrBalanceNotZero
 		}
 	}
-	if err := repo.CloseUser(ctx, actor.UserID, walletID); err != nil {
+	if err := repo.closeUser(ctx, actor.UserID, walletID); err != nil {
 		return err
 	}
-	if err := repo.RevokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now()); err != nil {
+	if err := repo.revokeUserSessions(ctx, actor.UserID, s.deps.Clock.Now()); err != nil {
 		return err
 	}
 	return s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: actor.UserID, Action: "user.closed", SubjectID: actor.UserID})
