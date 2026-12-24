@@ -60,6 +60,29 @@ func (d Database) Connect(tb testing.TB) *postgres.DB {
 	return db
 }
 
+// AsOwner runs sql as the schema owner, for what the application role may not do.
+func (d Database) AsOwner(tb testing.TB, sql string, args ...any) {
+	tb.Helper()
+	conn, err := pgx.Connect(tb.Context(), d.OwnerURL)
+	require.NoError(tb, err)
+	defer func() { _ = conn.Close(context.Background()) }()
+	_, err = conn.Exec(tb.Context(), sql, args...)
+	require.NoError(tb, err)
+}
+
+// FailOn makes every kind of statement (INSERT, UPDATE, DELETE) on table fail, as a broken disk would.
+func (d Database) FailOn(tb testing.TB, kind, table string) {
+	tb.Helper()
+	d.AsOwner(tb, `CREATE OR REPLACE FUNCTION fail_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
+	d.AsOwner(tb, "CREATE TRIGGER fail_statement BEFORE "+kind+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_statement()")
+}
+
+// Heal undoes FailOn.
+func (d Database) Heal(tb testing.TB, table string) {
+	tb.Helper()
+	d.AsOwner(tb, "DROP TRIGGER fail_statement ON "+table)
+}
+
 func Postgres(tb testing.TB) Database {
 	tb.Helper()
 	return cloneDatabase(tb, migratedTemplate)

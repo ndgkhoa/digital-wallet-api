@@ -14,6 +14,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 func TestAuthorize_HoldsTheMoney(t *testing.T) {
@@ -26,10 +27,10 @@ func TestAuthorize_HoldsTheMoney(t *testing.T) {
 	require.Regexp(t, `^PAY-[A-Z2-7]{10}$`, h.Reference())
 	require.Equal(t, start.Add(hold.DefaultTTL), h.ExpiresAt(), "the hold's time starts at approval")
 	require.Equal(t, sample.Get().TestData.MerchantName, h.MerchantName())
-	require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID))
-	require.Equal(t, int64(300_000), f.balance(t, f.system(t, ledger.Shard(ledger.Holds, wallet.AccountID))))
+	require.Equal(t, int64(700_000), f.books.Balance(t, wallet.AccountID))
+	require.Equal(t, int64(300_000), f.books.Balance(t, f.books.SystemAccountID(t, ledger.Shard(ledger.Holds, wallet.AccountID))))
 	require.Zero(t, f.merchantBalance(t, shop))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestAuthorize_SameKeyReplaysTheFirstResult(t *testing.T) {
@@ -43,13 +44,13 @@ func TestAuthorize_SameKeyReplaysTheFirstResult(t *testing.T) {
 	require.NoError(t, err)
 	again, err := f.authorize(t, cmd)
 	require.NoError(t, err)
-	cmd.Create.Amount = vnd(t, 200_000)
+	cmd.Create.Amount = testkit.VND(t, 200_000)
 	_, reused := f.authorize(t, cmd)
 
 	require.True(t, again.Replayed)
 	require.Equal(t, first.Hold.ID(), again.Hold.ID())
 	require.ErrorIs(t, reused, idempotency.ErrReused)
-	require.Equal(t, int64(900_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(900_000), f.books.Balance(t, wallet.AccountID))
 }
 
 func TestAuthorize_Rejects(t *testing.T) {
@@ -71,7 +72,7 @@ func TestAuthorize_Rejects(t *testing.T) {
 			f := newFixture(t)
 			wallet := f.customer(t, "0901000001", 1_000_000)
 			shop := f.merchant(t, "0902000001", "spiffe://wallet/merchant/shop")
-			f.asOwner(t, "UPDATE wallets SET status = coalesce(nullif($1, ''), status) WHERE id = $2", tt.status, wallet.ID)
+			f.database.AsOwner(t, "UPDATE wallets SET status = coalesce(nullif($1, ''), status) WHERE id = $2", tt.status, wallet.ID)
 			cmd := authorize(t, shop, wallet, tt.amount)
 
 			_, err := f.authorize(t, cmd)
@@ -95,7 +96,7 @@ func TestCreate_RefusesBadInput(t *testing.T) {
 		wantErr error
 	}{
 		{name: "short key", change: func(c *hold.CreateCommand) { c.IdempotencyKey = "short" }, wantErr: hold.ErrIdempotencyKey},
-		{name: "zero amount", change: func(c *hold.CreateCommand) { c.Amount = vnd(t, 0) }, wantErr: hold.ErrAmountOutOfRange},
+		{name: "zero amount", change: func(c *hold.CreateCommand) { c.Amount = testkit.VND(t, 0) }, wantErr: hold.ErrAmountOutOfRange},
 		{name: "long description", change: func(c *hold.CreateCommand) { c.Description = string(make([]rune, 141)) }, wantErr: hold.ErrInvalidDescription},
 		{name: "markup in the description", change: func(c *hold.CreateCommand) { c.Description = "<script>" }, wantErr: hold.ErrInvalidDescription},
 		{name: "expiry too short", change: func(c *hold.CreateCommand) { c.ExpiresIn = time.Second }, wantErr: hold.ErrExpiryOutOfRange},
@@ -128,10 +129,10 @@ func TestCapture_PartlyThenReleaseTheRest(t *testing.T) {
 	require.Equal(t, hold.Released, released.Hold.Status())
 	require.Equal(t, int64(120_000), released.Hold.Captured())
 	require.Equal(t, int64(180_000), released.Hold.Released())
-	require.Equal(t, int64(880_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(880_000), f.books.Balance(t, wallet.AccountID))
 	require.Equal(t, int64(120_000), f.merchantBalance(t, shop))
 	f.requireHoldsEmpty(t)
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 // The phase's success criteria: each of these fails and posts nothing.
@@ -216,7 +217,7 @@ func TestHold_RefusesWhatTheStateDoesNotAllow(t *testing.T) {
 
 			require.ErrorIs(t, err, tt.wantErr)
 			require.Equal(t, entries, f.entries(t), "nothing was posted")
-			f.requireLedgerConsistent(t)
+			f.books.RequireConsistent(t)
 		})
 	}
 }
@@ -237,9 +238,9 @@ func TestRefund_ReturnsCapturedMoneyInParts(t *testing.T) {
 	require.Equal(t, int64(300_000), last.Hold.Refunded())
 	require.Equal(t, hold.Captured, last.Hold.Status())
 	require.ErrorIs(t, over, hold.ErrRefundExceedsCapture)
-	require.Equal(t, int64(1_000_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(1_000_000), f.books.Balance(t, wallet.AccountID))
 	require.Zero(t, f.merchantBalance(t, shop))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 // QC 13: the job releases what an expired hold still has, once.
@@ -272,8 +273,8 @@ func TestReleaseExpired_ReturnsTheRestOnce(t *testing.T) {
 	require.Zero(t, again)
 	require.Equal(t, hold.Expired, expired.Status())
 	require.Equal(t, int64(200_000), expired.Released())
-	require.Equal(t, int64(850_000), f.balance(t, wallet.AccountID), "100,000 captured and 50,000 still held")
-	f.requireLedgerConsistent(t)
+	require.Equal(t, int64(850_000), f.books.Balance(t, wallet.AccountID), "100,000 captured and 50,000 still held")
+	f.books.RequireConsistent(t)
 }
 
 func TestGet_OnlyTheMerchantSeesItsPayment(t *testing.T) {
@@ -323,9 +324,9 @@ func TestCapture_ConcurrentCallsNeverTakeMoreThanHeld(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, final.Amount().Minor(), final.Captured()+final.Released())
 	require.Equal(t, final.Captured(), f.merchantBalance(t, shop))
-	require.Equal(t, 1_000_000-final.Captured(), f.balance(t, wallet.AccountID))
+	require.Equal(t, 1_000_000-final.Captured(), f.books.Balance(t, wallet.AccountID))
 	f.requireHoldsEmpty(t)
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestAuthorize_CountsAgainstTheDailyLimitUntilReleased(t *testing.T) {
@@ -355,7 +356,7 @@ func TestClose_RefusedWhileAPaymentIsHeld(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet, _, _ := f.authorized(t, 1_000_000)
-	require.Zero(t, f.balance(t, wallet.AccountID), "the wallet shows nothing left")
+	require.Zero(t, f.books.Balance(t, wallet.AccountID), "the wallet shows nothing left")
 	actor := identity.Actor{UserID: wallet.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}
 
 	err := f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password})
@@ -377,8 +378,8 @@ func TestRefund_RefusedOnceThePayerClosed(t *testing.T) {
 	require.ErrorIs(t, err, hold.ErrPayerClosed)
 	require.ErrorIs(t, err, hold.ErrInvalidState)
 	require.Equal(t, int64(1_000_000), f.merchantBalance(t, shop))
-	require.Zero(t, f.balance(t, wallet.AccountID))
-	f.requireLedgerConsistent(t)
+	require.Zero(t, f.books.Balance(t, wallet.AccountID))
+	f.books.RequireConsistent(t)
 }
 
 func TestCapture_RefusedOnceTheHoldHasExpired(t *testing.T) {
@@ -390,6 +391,6 @@ func TestCapture_RefusedOnceTheHoldHasExpired(t *testing.T) {
 	_, err := f.holds.Capture(t.Context(), change(t, shop, h, 100_000))
 
 	require.ErrorIs(t, err, hold.ErrInvalidState, "an expired authorization captures nothing, before the job releases it")
-	require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(700_000), f.books.Balance(t, wallet.AccountID))
 	require.Zero(t, f.merchantBalance(t, shop))
 }

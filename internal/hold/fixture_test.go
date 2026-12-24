@@ -2,14 +2,11 @@ package hold_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
@@ -18,7 +15,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -39,7 +35,8 @@ var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
 var lightArgon2 = identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 
 type fixture struct {
-	ownerURL  string
+	database  testkit.Database
+	books     testkit.Ledger
 	webhooks  *webhook.Service
 	db        *postgres.DB
 	clock     *testkit.Clock
@@ -91,7 +88,7 @@ func newFixture(tb testing.TB) fixture {
 	approvals, err := hold.NewApprovals(holds, identityService)
 	require.NoError(tb, err)
 	return fixture{
-		ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, identity: identityService, wallets: wallets,
+		database: database, books: testkit.NewLedger(db, ledgerService), db: db, clock: clk, ledger: ledgerService, identity: identityService, wallets: wallets,
 		holds: holds, approvals: approvals, webhooks: webhooks,
 	}
 }
@@ -99,25 +96,11 @@ func newFixture(tb testing.TB) fixture {
 // customer registers a customer with a PIN and puts balance in their wallet.
 func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.Wallet {
 	tb.Helper()
-	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
-	})
-	require.NoError(tb, err)
-	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
-	require.NoError(tb, err)
-	require.NoError(tb, f.identity.SetPIN(tb.Context(), identity.Actor{UserID: profile.UserID, Role: identity.RoleCustomer},
-		identity.SetPINCommand{Password: password, PIN: pin}))
+	c := testkit.NewCustomer(tb, f.identity, phone)
 	if balance > 0 {
-		entry, err := ledger.NewEntry(ids.New(), "deposit", ids.New().String(),
-			ledger.Debit(f.system(tb, ledger.Shard(ledger.BankSettlement, wallet.AccountID)), vnd(tb, balance)),
-			ledger.Credit(wallet.AccountID, vnd(tb, balance)))
-		require.NoError(tb, err)
-		require.NoError(tb, f.db.InTx(tb.Context(), func(tx pgx.Tx) error {
-			_, err := f.ledger.Post(tb.Context(), tx, entry)
-			return err
-		}))
+		f.books.Deposit(tb, c.Wallet.AccountID, balance)
 	}
-	return wallet
+	return c.Wallet
 }
 
 // merchant registers a merchant that calls with clientIdentity.
@@ -152,7 +135,7 @@ type authorization struct {
 func authorize(tb testing.TB, m identity.Merchant, w identity.Wallet, amount int64) authorization {
 	tb.Helper()
 	return authorization{
-		Create: hold.CreateCommand{Merchant: m, IdempotencyKey: ids.New().String(), Amount: vnd(tb, amount), Description: sample.Get().TestData.PaymentDescription},
+		Create: hold.CreateCommand{Merchant: m, IdempotencyKey: ids.New().String(), Amount: testkit.VND(tb, amount), Description: sample.Get().TestData.PaymentDescription},
 		Payer:  w, ApproveKey: ids.New().String(),
 	}
 }
@@ -175,18 +158,9 @@ func change(tb testing.TB, m identity.Merchant, h hold.Hold, amount int64) hold.
 	tb.Helper()
 	cmd := hold.ChangeCommand{Merchant: m, IdempotencyKey: ids.New().String(), HoldID: h.ID()}
 	if amount > 0 {
-		cmd.Amount = vnd(tb, amount)
+		cmd.Amount = testkit.VND(tb, amount)
 	}
 	return cmd
-}
-
-func (f fixture) balance(tb testing.TB, accountID uuid.UUID) int64 {
-	tb.Helper()
-	account, err := f.ledger.Account(tb.Context(), accountID)
-	require.NoError(tb, err)
-	balance, err := account.Balance()
-	require.NoError(tb, err)
-	return balance.Minor()
 }
 
 // merchantBalance adds the wallet's own account to its receipt accounts, as the merchant's balance.
@@ -195,33 +169,19 @@ func (f fixture) merchantBalance(tb testing.TB, m identity.Merchant) int64 {
 	receipts, err := f.wallets.ReceiptAccounts(tb.Context(), m.Wallet.AccountID)
 	require.NoError(tb, err)
 	require.Len(tb, receipts, ledger.Shards)
-	total := f.balance(tb, m.Wallet.AccountID)
+	total := f.books.Balance(tb, m.Wallet.AccountID)
 	for _, id := range receipts {
-		total += f.balance(tb, id)
+		total += f.books.Balance(tb, id)
 	}
 	return total
-}
-
-func (f fixture) system(tb testing.TB, code ledger.SystemAccount) uuid.UUID {
-	tb.Helper()
-	id, err := f.ledger.SystemAccountID(tb.Context(), code, money.VND)
-	require.NoError(tb, err)
-	return id
 }
 
 // requireHoldsEmpty checks each holds row, so mismatched shards cannot cancel out.
 func (f fixture) requireHoldsEmpty(tb testing.TB) {
 	tb.Helper()
 	for _, code := range ledger.ShardsOf(ledger.Holds) {
-		require.Zero(tb, f.balance(tb, f.system(tb, code)), string(code))
+		require.Zero(tb, f.books.Balance(tb, f.books.SystemAccountID(tb, code)), string(code))
 	}
-}
-
-func (f fixture) requireLedgerConsistent(tb testing.TB) {
-	tb.Helper()
-	report, err := f.ledger.Verify(tb.Context())
-	require.NoError(tb, err)
-	require.True(tb, report.OK(), "%+v", report)
 }
 
 func (f fixture) entries(tb testing.TB) int {
@@ -229,33 +189,4 @@ func (f fixture) entries(tb testing.TB) int {
 	var n int
 	require.NoError(tb, f.db.Pool().QueryRow(tb.Context(), "SELECT count(*) FROM journal_entries WHERE kind LIKE 'hold_%'").Scan(&n))
 	return n
-}
-
-// asOwner runs SQL as the schema owner, for changes the app role may not make.
-func (f fixture) asOwner(tb testing.TB, sql string, args ...any) {
-	tb.Helper()
-	conn, err := pgx.Connect(tb.Context(), f.ownerURL)
-	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
-	_, err = conn.Exec(tb.Context(), sql, args...)
-	require.NoError(tb, err)
-}
-
-func vnd(tb testing.TB, minor int64) money.Amount {
-	tb.Helper()
-	a, err := money.New(minor, money.VND)
-	require.NoError(tb, err)
-	return a
-}
-
-// failOn makes every statement of kind on table fail, like a crash at that step.
-func (f fixture) failOn(tb testing.TB, kind, table string) {
-	tb.Helper()
-	f.asOwner(tb, `CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
-	f.asOwner(tb, "CREATE TRIGGER fail_insert BEFORE "+kind+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_insert()")
-}
-
-func (f fixture) heal(tb testing.TB, table string) {
-	tb.Helper()
-	f.asOwner(tb, "DROP TRIGGER fail_insert ON "+table)
 }

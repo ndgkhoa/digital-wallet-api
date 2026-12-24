@@ -2,7 +2,6 @@ package funding_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"log/slog"
 	"net/http"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
@@ -24,7 +22,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -49,7 +46,8 @@ var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
 var lightArgon2 = identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 
 type fixture struct {
-	ownerURL    string
+	database    testkit.Database
+	books       testkit.Ledger
 	db          *postgres.DB
 	clock       *testkit.Clock
 	ledger      *ledger.Service
@@ -78,7 +76,7 @@ func newFixture(tb testing.TB) fixture {
 	clk := testkit.NewClock(start)
 	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
 	require.NoError(tb, err)
-	f := fixture{ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, faults: &atomic.Value{}, bankCalls: &atomic.Int64{}}
+	f := fixture{database: database, books: testkit.NewLedger(db, ledgerService), db: db, clock: clk, ledger: ledgerService, faults: &atomic.Value{}, bankCalls: &atomic.Int64{}}
 	f.identity = newIdentity(tb, db, ledgerService, clk)
 	f.faults.Store("")
 
@@ -180,24 +178,11 @@ func (f fixture) wallet(tb testing.TB, phone string) identity.Wallet {
 // customer registers a user with a PIN and puts balance in their wallet.
 func (f fixture) customer(tb testing.TB, phone string, balance int64) customer {
 	tb.Helper()
-	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
-	})
-	require.NoError(tb, err)
-	actor := identity.Actor{UserID: profile.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}
-	require.NoError(tb, f.identity.SetPIN(tb.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
-	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
-	require.NoError(tb, err)
+	c := testkit.NewCustomer(tb, f.identity, phone)
 	if balance > 0 {
-		entry, err := ledger.NewEntry(ids.New(), "deposit", ids.New().String(),
-			ledger.Debit(f.system(tb, ledger.Shard(ledger.BankSettlement, wallet.AccountID)), vnd(tb, balance)), ledger.Credit(wallet.AccountID, vnd(tb, balance)))
-		require.NoError(tb, err)
-		require.NoError(tb, f.db.InTx(tb.Context(), func(tx pgx.Tx) error {
-			_, err := f.ledger.Post(tb.Context(), tx, entry)
-			return err
-		}))
+		f.books.Deposit(tb, c.Wallet.AccountID, balance)
 	}
-	return customer{id: profile.UserID, wallet: wallet}
+	return customer{id: c.ID, wallet: c.Wallet}
 }
 
 func (f fixture) reference(tb testing.TB, wallet identity.Wallet) string {
@@ -207,28 +192,12 @@ func (f fixture) reference(tb testing.TB, wallet identity.Wallet) string {
 	return reference
 }
 
-func (f fixture) balance(tb testing.TB, accountID uuid.UUID) int64 {
-	tb.Helper()
-	account, err := f.ledger.Account(tb.Context(), accountID)
-	require.NoError(tb, err)
-	balance, err := account.Balance()
-	require.NoError(tb, err)
-	return balance.Minor()
-}
-
-func (f fixture) system(tb testing.TB, code ledger.SystemAccount) uuid.UUID {
-	tb.Helper()
-	id, err := f.ledger.SystemAccountID(tb.Context(), code, money.VND)
-	require.NoError(tb, err)
-	return id
-}
-
 // total is the balance of a sharded account: the sum of its rows.
 func (f fixture) total(tb testing.TB, base ledger.SystemAccount) int64 {
 	tb.Helper()
 	var sum int64
 	for _, code := range ledger.ShardsOf(base) {
-		sum += f.balance(tb, f.system(tb, code))
+		sum += f.books.Balance(tb, f.books.SystemAccountID(tb, code))
 	}
 	return sum
 }
@@ -237,15 +206,8 @@ func (f fixture) total(tb testing.TB, base ledger.SystemAccount) int64 {
 func (f fixture) requireShardsEmpty(tb testing.TB, base ledger.SystemAccount) {
 	tb.Helper()
 	for _, code := range ledger.ShardsOf(base) {
-		require.Zero(tb, f.balance(tb, f.system(tb, code)), string(code))
+		require.Zero(tb, f.books.Balance(tb, f.books.SystemAccountID(tb, code)), string(code))
 	}
-}
-
-func (f fixture) requireLedgerConsistent(tb testing.TB) {
-	tb.Helper()
-	report, err := f.ledger.Verify(tb.Context())
-	require.NoError(tb, err)
-	require.True(tb, report.OK(), "%+v", report)
 }
 
 func (f fixture) count(tb testing.TB, sql string, args ...any) int {
@@ -253,41 +215,6 @@ func (f fixture) count(tb testing.TB, sql string, args ...any) int {
 	var n int
 	require.NoError(tb, f.db.Pool().QueryRow(tb.Context(), sql, args...).Scan(&n))
 	return n
-}
-
-// asOwner runs SQL as the schema owner, for changes the app role may not make.
-func (f fixture) asOwner(tb testing.TB, sql string, args ...any) {
-	tb.Helper()
-	conn, err := pgx.Connect(tb.Context(), f.ownerURL)
-	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
-	_, err = conn.Exec(tb.Context(), sql, args...)
-	require.NoError(tb, err)
-}
-
-// failInserts makes every insert into table fail, as a broken disk or a full table would.
-func (f fixture) failInserts(tb testing.TB, table string) {
-	tb.Helper()
-	f.failOn(tb, "INSERT", table)
-}
-
-func (f fixture) healInserts(tb testing.TB, table string) {
-	tb.Helper()
-	f.asOwner(tb, "DROP TRIGGER fail_insert ON "+table)
-}
-
-// failOn makes every kind of statement on table fail, like a crash there.
-func (f fixture) failOn(tb testing.TB, kind, table string) {
-	tb.Helper()
-	f.asOwner(tb, `CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
-	f.asOwner(tb, "CREATE TRIGGER fail_insert BEFORE "+kind+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_insert()")
-}
-
-func vnd(tb testing.TB, minor int64) money.Amount {
-	tb.Helper()
-	a, err := money.New(minor, money.VND)
-	require.NoError(tb, err)
-	return a
 }
 
 // settle makes the bank pay a sent payout, or refuse it as account_closed.
@@ -318,7 +245,7 @@ func (f fixture) transferOut(tb testing.TB, c customer, amount int64) {
 	require.NoError(tb, err)
 	_, err = transfers.Send(tb.Context(), transfer.SendCommand{
 		SenderID: c.id, IdempotencyKey: ids.New().String(), PIN: pin,
-		Recipient: identity.WalletRef{ID: recipient.wallet.ID}, Amount: vnd(tb, amount),
+		Recipient: identity.WalletRef{ID: recipient.wallet.ID}, Amount: testkit.VND(tb, amount),
 	})
 	require.NoError(tb, err)
 }

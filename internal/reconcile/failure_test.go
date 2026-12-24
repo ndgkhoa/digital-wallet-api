@@ -11,6 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 func TestFetch_BankDownImportsNothing(t *testing.T) {
@@ -61,13 +62,13 @@ func TestFailure_LeavesNothingHalfWritten(t *testing.T) {
 				_, err := f.service.Fetch(t.Context(), day)
 				require.NoError(t, err)
 			}
-			f.failOn(t, tt.kind, tt.table)
+			f.database.FailOn(t, tt.kind, tt.table)
 
 			err := f.do(t, tt.stage)
 
 			require.ErrorContains(t, err, "injected failure")
 			require.Zero(t, f.count(t, tt.count))
-			f.heal(t, tt.table)
+			f.database.Heal(t, tt.table)
 			require.NoError(t, f.do(t, tt.stage), "the same step works once the table does")
 		})
 	}
@@ -96,19 +97,19 @@ func TestOperations_RollBackWhenTheAuditRecordCannotBeWritten(t *testing.T) {
 	f := newFixture(t)
 	b := f.openBreak(t)
 	maker, checker := f.staff(t, identity.RoleOperator), f.staff(t, identity.RoleOperator)
-	f.proposed(t, b, maker, reconcile.Adjustment{Amount: vnd(t, 100_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
-	f.failOn(t, "INSERT", "audit_records")
+	f.proposed(t, b, maker, reconcile.Adjustment{Amount: testkit.VND(t, 100_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
+	f.database.FailOn(t, "INSERT", "audit_records")
 	key := ids.New().String()
 
 	_, err := f.service.Approve(t.Context(), reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: key})
 	require.ErrorContains(t, err, "injected failure")
-	f.heal(t, "audit_records")
+	f.database.Heal(t, "audit_records")
 	approval, retried := f.service.Approve(t.Context(), reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: key})
 
 	require.NoError(t, retried, "the failed attempt released its key")
 	require.False(t, approval.Replayed)
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'settlement_adjustment'"))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestNewService_Rejects(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -28,7 +29,7 @@ func TestFeePolicy_Fee(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := tt.policy.Fee(vnd(t, tt.amount))
+			got, err := tt.policy.Fee(testkit.VND(t, tt.amount))
 
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got.Minor())

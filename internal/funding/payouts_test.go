@@ -50,11 +50,11 @@ func TestAdvance_SettlesOnceTheBankPays(t *testing.T) {
 	require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 	require.Equal(t, funding.Succeeded, settled.Status())
 	require.Equal(t, funding.Succeeded, again.Status())
-	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID))
 	f.requireShardsEmpty(t, ledger.WithdrawalsInFlight)
 	require.Equal(t, int64(700_000), f.total(t, ledger.BankSettlement), "1,000,000 deposited, 300,000 paid out")
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestAdvance_ReleasesTheMoneyWhenTheBankRefuses(t *testing.T) {
@@ -73,9 +73,9 @@ func TestAdvance_ReleasesTheMoneyWhenTheBankRefuses(t *testing.T) {
 	reread, err := f.withdrawals.Get(t.Context(), c.id, w.ID())
 	require.NoError(t, err)
 	require.Equal(t, "account_closed", reread.FailureReason())
-	require.Equal(t, int64(1_000_000), f.balance(t, c.wallet.AccountID), "the hold is released")
+	require.Equal(t, int64(1_000_000), f.books.Balance(t, c.wallet.AccountID), "the hold is released")
 	f.requireShardsEmpty(t, ledger.WithdrawalsInFlight)
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 	count, err := f.payouts.Failed(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, int64(1), count)
@@ -95,7 +95,7 @@ func TestAdvance_ReleasesWhenTheBankRefusesTheRequest(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, funding.Failed, failed.Status())
 	require.Equal(t, "bank_rejected", failed.FailureReason())
-	require.Equal(t, int64(1_000_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(1_000_000), f.books.Balance(t, c.wallet.AccountID))
 }
 
 // A timeout or 5xx is no answer: it stays processing and pays once later.
@@ -127,7 +127,7 @@ func TestAdvance_UnknownOutcomeKeepsProcessingAndPaysOnce(t *testing.T) {
 			require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 			require.NoError(t, err)
 			require.Equal(t, funding.Succeeded, settled.Status())
-			require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
+			require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID))
 			require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"))
 		})
 	}
@@ -137,11 +137,11 @@ func TestAdvance_FailureMarkingItSentSendsNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	c, w := f.requested(t)
-	f.failOn(t, "UPDATE", "withdrawals")
+	f.database.FailOn(t, "UPDATE", "withdrawals")
 
 	_, failed := f.payouts.Advance(t.Context(), w.ID())
 	_, lookup := f.bank.ByReference(w.Reference())
-	f.asOwner(t, "DROP TRIGGER fail_insert ON withdrawals")
+	f.database.Heal(t, "withdrawals")
 	_, sent := f.payouts.Advance(t.Context(), w.ID())
 	f.settle(t, w, false)
 	settled, err := f.payouts.Advance(t.Context(), w.ID())
@@ -151,7 +151,7 @@ func TestAdvance_FailureMarkingItSentSendsNothing(t *testing.T) {
 	require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 	require.NoError(t, err)
 	require.Equal(t, funding.Succeeded, settled.Status())
-	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID))
 }
 
 func TestAdvance_FailurePostingTheOutcomeIsRetried(t *testing.T) {
@@ -161,19 +161,19 @@ func TestAdvance_FailurePostingTheOutcomeIsRetried(t *testing.T) {
 	_, sent := f.payouts.Advance(t.Context(), w.ID())
 	require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 	f.settle(t, w, false)
-	f.failOn(t, "INSERT", "postings")
+	f.database.FailOn(t, "INSERT", "postings")
 
 	_, failed := f.payouts.Advance(t.Context(), w.ID())
 	f.requireStatus(t, w, funding.Processing)
-	f.asOwner(t, "DROP TRIGGER fail_insert ON postings")
+	f.database.Heal(t, "postings")
 	settled, err := f.payouts.Advance(t.Context(), w.ID())
 
 	require.ErrorContains(t, failed, "injected failure")
 	require.NoError(t, err)
 	require.Equal(t, funding.Succeeded, settled.Status())
-	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID))
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestAdvance_ConcurrentCallsSettleOnce(t *testing.T) {
@@ -200,7 +200,7 @@ func TestAdvance_ConcurrentCallsSettleOnce(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestAdvance_HoldsNoTransactionWhileTheBankIsSlow(t *testing.T) {
@@ -275,7 +275,7 @@ func TestAdvance_RefusedStatusQueryKeepsTheMoneyHeld(t *testing.T) {
 	require.ErrorIs(t, err, bank.ErrUnavailable)
 	require.NotErrorIs(t, err, bank.ErrRejected)
 	f.requireStatus(t, w, funding.Processing)
-	require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID), "the bank may have paid, so nothing is released")
+	require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID), "the bank may have paid, so nothing is released")
 }
 
 func TestPayoutsUnsettled_CountsWhatWaitsOnTheBank(t *testing.T) {

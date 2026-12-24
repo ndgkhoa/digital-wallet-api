@@ -45,9 +45,9 @@ func TestDepositsConfirm_CreditsTheWalletOnce(t *testing.T) {
 	require.Equal(t, start, first.CreatedAt())
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE id = $1 AND kind = 'deposit' AND reference = $2", first.EntryID(), received.ID))
 	require.Equal(t, first.ID(), again.ID())
-	require.Equal(t, int64(500_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(500_000), f.books.Balance(t, wallet.AccountID))
 	require.Equal(t, int64(500_000), f.total(t, ledger.BankSettlement))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestDepositsConfirm_CreditsTheBankAmountNotTheCallback(t *testing.T) {
@@ -60,7 +60,7 @@ func TestDepositsConfirm_CreditsTheBankAmountNotTheCallback(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, int64(500_001), deposit.Amount().Minor(), "the bank's record is the truth")
-	require.Equal(t, int64(500_001), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(500_001), f.books.Balance(t, wallet.AccountID))
 }
 
 func TestDepositsConfirm_HoldsUnmatchedMoneyInSuspense(t *testing.T) {
@@ -90,8 +90,8 @@ func TestDepositsConfirm_HoldsUnmatchedMoneyInSuspense(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Equal(t, funding.Suspense, deposit.Status())
-			require.Equal(t, int64(300_000), f.balance(t, f.system(t, ledger.Suspense)))
-			f.requireLedgerConsistent(t)
+			require.Equal(t, int64(300_000), f.books.Balance(t, f.books.SystemAccountID(t, ledger.Suspense)))
+			f.books.RequireConsistent(t)
 		})
 	}
 }
@@ -161,9 +161,9 @@ func TestDepositsConfirm_ConcurrentConfirmationsCreditOnce(t *testing.T) {
 	for err := range errs {
 		require.NoError(t, err)
 	}
-	require.Equal(t, int64(200_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(200_000), f.books.Balance(t, wallet.AccountID))
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM deposits"))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 // walletWithStatus returns the deposit reference of a wallet moved to status.
@@ -171,7 +171,7 @@ func (f fixture) walletWithStatus(tb testing.TB, status string) string {
 	tb.Helper()
 	wallet := f.wallet(tb, "0901000009")
 	reference := f.reference(tb, wallet)
-	f.asOwner(tb, "UPDATE wallets SET status = $1 WHERE id = $2", status, wallet.ID)
+	f.database.AsOwner(tb, "UPDATE wallets SET status = $1 WHERE id = $2", status, wallet.ID)
 	return reference
 }
 
@@ -180,17 +180,17 @@ func TestDepositsConfirm_FailedWriteLeavesNoPostingAndCanBeRetried(t *testing.T)
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
 	received := f.bank.Deposit(f.reference(t, wallet), 100_000, "VND", banksim.Faults{})
-	f.failInserts(t, "deposits")
+	f.database.FailOn(t, "INSERT", "deposits")
 
 	_, failed := f.deposits.Confirm(t.Context(), received.ID)
-	f.healInserts(t, "deposits")
+	f.database.Heal(t, "deposits")
 	retried, err := f.deposits.Confirm(t.Context(), received.ID)
 
 	require.ErrorContains(t, failed, "injected failure")
 	require.NoError(t, err)
 	require.Equal(t, funding.Credited, retried.Status())
-	require.Equal(t, int64(100_000), f.balance(t, wallet.AccountID), "the failed attempt posted nothing")
-	f.requireLedgerConsistent(t)
+	require.Equal(t, int64(100_000), f.books.Balance(t, wallet.AccountID), "the failed attempt posted nothing")
+	f.books.RequireConsistent(t)
 }
 
 func TestDepositsConfirm_CreditsAReferenceWrittenAsBanksPassItOn(t *testing.T) {
@@ -206,6 +206,6 @@ func TestDepositsConfirm_CreditsAReferenceWrittenAsBanksPassItOn(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, funding.Credited, deposit.Status())
 	require.Equal(t, reference, deposit.Reference())
-	require.Equal(t, int64(500_000), f.balance(t, wallet.AccountID))
-	f.requireLedgerConsistent(t)
+	require.Equal(t, int64(500_000), f.books.Balance(t, wallet.AccountID))
+	f.books.RequireConsistent(t)
 }
