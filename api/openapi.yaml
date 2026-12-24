@@ -2352,6 +2352,7 @@ components:
           example: Customer reported a stolen phone
     WalletState:
       type: object
+      additionalProperties: false
       required: [wallet_id, status, updated_at]
       properties:
         wallet_id:
@@ -2388,6 +2389,7 @@ components:
           example: VND
     TransferQuote:
       type: object
+      additionalProperties: false
       required: [recipient_wallet_id, recipient_name, amount, fee, total, currency]
       properties:
         recipient_wallet_id:
