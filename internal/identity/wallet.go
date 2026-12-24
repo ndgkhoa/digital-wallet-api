@@ -67,6 +67,15 @@ func (s *Service) FindWallet(ctx context.Context, ref WalletRef) (Wallet, error)
 	return wallet, nil
 }
 
+// FullName is the name a sender sees to check they picked the right recipient.
+func (s *Service) FullName(ctx context.Context, userID uuid.UUID) (string, error) {
+	profile, err := s.repo.Profile(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	return profile.FullName, nil
+}
+
 // WalletStatuses reads in the caller's transaction, after its ledger locks.
 func (s *Service) WalletStatuses(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
 	return s.repo.WithTx(tx).WalletStatuses(ctx, ids)
