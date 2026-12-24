@@ -26,6 +26,15 @@ type DB struct {
 	pool *pgxpool.Pool
 }
 
+// poolCollector shows the pool running out before requests time out.
+type poolCollector struct {
+	db          *DB
+	connections *prometheus.Desc
+	max         *prometheus.Desc
+	waits       *prometheus.Desc
+	waited      *prometheus.Desc
+}
+
 // Connect pings because the pool connects lazily.
 func Connect(ctx context.Context, cfg Config) (*DB, error) {
 	poolConfig, err := pgxpool.ParseConfig(cfg.URL)
@@ -67,15 +76,6 @@ func (db *DB) Close() {
 
 func milliseconds(d time.Duration) string {
 	return strconv.FormatInt(d.Milliseconds(), 10)
-}
-
-// poolCollector shows the pool running out before requests time out.
-type poolCollector struct {
-	db          *DB
-	connections *prometheus.Desc
-	max         *prometheus.Desc
-	waits       *prometheus.Desc
-	waited      *prometheus.Desc
 }
 
 // PoolCollector reads pgxpool's statistics on each scrape.

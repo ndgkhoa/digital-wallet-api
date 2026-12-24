@@ -30,6 +30,12 @@ type VerifyReport struct {
 	UnbalancedEntries  []uuid.UUID
 }
 
+// Sweep empties From into Into, so an entry may spend receipt accounts.
+type Sweep struct {
+	Into uuid.UUID
+	From []uuid.UUID
+}
+
 func NewService(deps Deps) (*Service, error) {
 	if deps.DB == nil {
 		return nil, errors.New("ledger service needs a database")
@@ -129,12 +135,6 @@ func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, erro
 	}
 	entry.createdAt = createdAt
 	return entry, nil
-}
-
-// Sweep empties From into Into, so an entry may spend receipt accounts.
-type Sweep struct {
-	Into uuid.UUID
-	From []uuid.UUID
 }
 
 // PostSwept takes every account in one ID-ordered lock, so it cannot deadlock.

@@ -56,7 +56,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Thing | Convention | Example |
 |---|---|---|
 | Go files | lowercase `snake_case`, named after the main type or topic | `transfer.go`, `fee_policy.go`, `bank_client.go` |
-| Order inside a file | constants, errors, types, constructor, exported methods, unexported helpers | |
+| Order inside a file | declarations first (constants, errors, types; a type's constants right after it), then the constructor, exported methods, unexported helpers; nothing is declared below a function | `type Status string` then its `const` block |
 | Receivers | one or two letters of the type, the same in every method; pointer receivers for types with state | `func (s *Service)`, `func (t *Transfer)` |
 | Constructors | `New` or `NewX`; required dependencies in a `Deps` struct; return an error if one is missing | `transfer.NewService(transfer.Deps{...})` |
 | Use case input | `<Verb>Command` struct with `Validate()` | `CreateCommand`, `CaptureCommand` |
@@ -70,7 +70,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Bruno | one folder per domain, requests named `<verb> <noun>` | `transfers/create transfer.yml` |
 | Make targets | verb or verb-noun, documented by `make help` | `make generate`, `make test-e2e` |
 
-The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver` and `jobs`, which only measure durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
+The linters enforce what they can: `make lint-declarations` fails on a type, constant or variable below a function; `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver` and `jobs`, which only measure durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
 
 ## Go
 

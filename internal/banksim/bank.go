@@ -48,6 +48,12 @@ type Bank struct {
 	faults      map[string]Faults
 }
 
+// Totals is every deposit received and payout paid, in minor units.
+type Totals struct {
+	Deposited int64 `json:"deposited"`
+	PaidOut   int64 `json:"paid_out"`
+}
+
 func New(clk clock.Clock, location *time.Location) *Bank {
 	return &Bank{
 		clock: clk, location: location,
@@ -121,12 +127,6 @@ func (b *Bank) ByReference(reference string) (Transaction, error) {
 		return *t, nil
 	}
 	return Transaction{}, fmt.Errorf("payout %s: %w", reference, ErrNotFound)
-}
-
-// Totals is every deposit received and payout paid, in minor units.
-type Totals struct {
-	Deposited int64 `json:"deposited"`
-	PaidOut   int64 `json:"paid_out"`
 }
 
 // Totals sums the bank's records, for the invariant checker.

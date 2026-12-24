@@ -27,6 +27,14 @@ type repository struct {
 	q *store.Queries
 }
 
+// operationRow is one money movement of a hold, as hold_operations stores it.
+type operationRow struct {
+	id, holdID, entryID uuid.UUID
+	kind                operation
+	amount              int64
+	at                  time.Time
+}
+
 func newRepository(db store.DBTX) *repository {
 	return &repository{q: store.New(db)}
 }
@@ -45,14 +53,6 @@ func (r *repository) insert(ctx context.Context, h Hold) error {
 		return fmt.Errorf("insert hold: %w", err)
 	}
 	return nil
-}
-
-// operationRow is one money movement of a hold, as hold_operations stores it.
-type operationRow struct {
-	id, holdID, entryID uuid.UUID
-	kind                operation
-	amount              int64
-	at                  time.Time
 }
 
 func (r *repository) insertOperation(ctx context.Context, row operationRow) error {

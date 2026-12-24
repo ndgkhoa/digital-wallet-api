@@ -28,6 +28,11 @@ type actorKey struct{}
 
 type Role string
 
+// Staff looks up roles for services that run without the rest of identity.
+type Staff struct {
+	repo *repository
+}
+
 func WithActor(ctx context.Context, a Actor) context.Context {
 	return context.WithValue(ctx, actorKey{}, a)
 }
@@ -43,11 +48,6 @@ func (r Role) Valid() bool {
 		return true
 	}
 	return false
-}
-
-// Staff looks up roles for services that run without the rest of identity.
-type Staff struct {
-	repo *repository
 }
 
 func NewStaff(db *postgres.DB) (*Staff, error) {

@@ -37,6 +37,11 @@ type WebhookRequestedWorker struct {
 	delay    prometheus.Histogram
 }
 
+// LateEvents is built before the River client and attached once it exists.
+type LateEvents struct {
+	events *Events
+}
+
 func (WebhookRequestedArgs) Kind() string { return "webhook.requested" }
 
 func (WebhookRequestedArgs) InsertOpts() river.InsertOpts {
@@ -77,11 +82,6 @@ func (e *Events) WebhookRequested(ctx context.Context, tx pgx.Tx, deliveryID uui
 		return fmt.Errorf("insert webhook.requested: %w", err)
 	}
 	return nil
-}
-
-// LateEvents is built before the River client and attached once it exists.
-type LateEvents struct {
-	events *Events
 }
 
 func (l *LateEvents) Attach(client *river.Client[pgx.Tx]) {

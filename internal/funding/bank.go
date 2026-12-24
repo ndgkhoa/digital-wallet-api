@@ -58,11 +58,6 @@ type BankTotals struct {
 	Unsettled int64
 }
 
-// TotalsOf sums our side of the bank, for the invariant checker.
-func TotalsOf(ctx context.Context, db *postgres.DB) (BankTotals, error) {
-	return newRepository(db.Pool()).bankTotals(ctx)
-}
-
 // SettledRecord is a deposit, or a paid withdrawal, by our books.
 type SettledRecord struct {
 	ID                uuid.UUID
@@ -71,6 +66,11 @@ type SettledRecord struct {
 	Reference         string
 	Amount            money.Amount
 	PostedAt          time.Time
+}
+
+// TotalsOf sums our side of the bank, for the invariant checker.
+func TotalsOf(ctx context.Context, db *postgres.DB) (BankTotals, error) {
+	return newRepository(db.Pool()).bankTotals(ctx)
 }
 
 // Settled lists deposits and paid withdrawals in [start, end) within tx.

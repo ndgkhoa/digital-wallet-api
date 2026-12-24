@@ -59,6 +59,16 @@ type Result struct {
 	Replayed bool
 }
 
+// holdChange is one operation on a hold and the accounts it may use.
+type holdChange struct {
+	id       uuid.UUID
+	op       operation
+	amount   int64
+	held     uuid.UUID
+	receipts identity.ReceiptAccounts
+	lease    *idempotency.Lease
+}
+
 func NewService(cfg Config, deps Deps) (*Service, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Wallets == nil || deps.Keys == nil || deps.Events == nil || deps.Clock == nil {
 		return nil, errors.New("hold service needs a database, the ledger, wallets, idempotency keys, events and a clock")
@@ -212,16 +222,6 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 		return Hold{}, fmt.Errorf("%s payment: %w", op, err)
 	}
 	return done, nil
-}
-
-// holdChange is one operation on a hold and the accounts it may use.
-type holdChange struct {
-	id       uuid.UUID
-	op       operation
-	amount   int64
-	held     uuid.UUID
-	receipts identity.ReceiptAccounts
-	lease    *idempotency.Lease
 }
 
 // applyLocked runs the change under the hold's lock.

@@ -23,6 +23,9 @@ type Merchant struct {
 // ReceiptAccounts spread a merchant's income over shards, so payments never queue.
 type ReceiptAccounts []uuid.UUID
 
+// maxClientIdentity is the column's limit; a SPIFFE ID fits well within it.
+const maxClientIdentity = 255
+
 // For picks the account a payment with this key credits.
 func (r ReceiptAccounts) For(walletAccount, key uuid.UUID) uuid.UUID {
 	if len(r) == 0 {
@@ -83,9 +86,6 @@ func (s *Service) openReceiptAccounts(ctx context.Context, tx pgx.Tx, walletID u
 	}
 	return nil
 }
-
-// maxClientIdentity is the column's limit; a SPIFFE ID fits well within it.
-const maxClientIdentity = 255
 
 func validClientIdentity(id string) error {
 	if id == "" || len(id) > maxClientIdentity {

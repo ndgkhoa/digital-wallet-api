@@ -96,6 +96,16 @@ type ChangeCommand struct {
 	Amount         money.Amount
 }
 
+// movement is what one operation posts, from debit to credit; zero posts nothing.
+type movement struct {
+	amount int64
+	debit  uuid.UUID
+	credit uuid.UUID
+	kind   string
+	// sweep lists accounts emptied into debit before the money moves.
+	sweep []uuid.UUID
+}
+
 func (h Hold) ID() uuid.UUID             { return h.id }
 func (h Hold) Reference() string         { return h.reference }
 func (h Hold) MerchantID() uuid.UUID     { return h.merchantID }
@@ -212,16 +222,6 @@ func (c ApproveCommand) fingerprint() [sha256.Size]byte {
 
 func (c ChangeCommand) fingerprint() [sha256.Size]byte {
 	return sha256.Sum256([]byte(strings.Join([]string{c.HoldID.String(), c.Amount.String()}, "\x00")))
-}
-
-// movement is what one operation posts, from debit to credit; zero posts nothing.
-type movement struct {
-	amount int64
-	debit  uuid.UUID
-	credit uuid.UUID
-	kind   string
-	// sweep lists accounts emptied into debit before the money moves.
-	sweep []uuid.UUID
 }
 
 // operate applies op and says which accounts money moves between.

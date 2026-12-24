@@ -86,6 +86,13 @@ type Service struct {
 	repo *repository
 }
 
+// runPlan is what a run writes: new breaks and changed or cleared ones.
+type runPlan struct {
+	opened  []Break
+	updated []Break
+	summary Summary
+}
+
 func NewService(deps Deps) (*Service, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Bank == nil || deps.Staff == nil || deps.Audit == nil || deps.Keys == nil ||
 		deps.Calendar.Location() == nil || deps.Clock == nil {
@@ -258,13 +265,6 @@ func (s *Service) runLocked(ctx context.Context, tx pgx.Tx, date time.Time) (Sum
 	}
 	plan.summary.NextFile = files[last]
 	return plan.summary, nil
-}
-
-// runPlan is what a run writes: new breaks and changed or cleared ones.
-type runPlan struct {
-	opened  []Break
-	updated []Break
-	summary Summary
 }
 
 func (s *Service) plan(date time.Time, outcome Outcome, existing []Break) runPlan {

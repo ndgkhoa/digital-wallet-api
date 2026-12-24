@@ -86,6 +86,13 @@ type Client struct {
 
 type definite struct{ err error }
 
+// apiCall is one call to the bank; key is empty for lookups.
+type apiCall struct {
+	operation, method, path, key string
+	body                         []byte
+	limit                        int64
+}
+
 func (d definite) Error() string { return d.err.Error() }
 func (d definite) Unwrap() error { return d.err }
 
@@ -204,13 +211,6 @@ func (c *Client) lookup(ctx context.Context, operation, path string) (funding.Ba
 		return funding.BankTransaction{}, err
 	}
 	return decode(raw)
-}
-
-// apiCall is one call to the bank; key is empty for lookups.
-type apiCall struct {
-	operation, method, path, key string
-	body                         []byte
-	limit                        int64
 }
 
 // call is one attempt through the breaker: success, refusal or no answer.

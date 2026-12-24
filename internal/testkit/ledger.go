@@ -19,18 +19,18 @@ type Helper interface {
 	Helper()
 }
 
+// Ledger posts entries and reads balances through the real ledger service.
+type Ledger struct {
+	db      *postgres.DB
+	service *ledger.Service
+}
+
 // VND is an amount of minor units in VND.
 func VND(tb Helper, minor int64) money.Amount {
 	tb.Helper()
 	a, err := money.New(minor, money.VND)
 	require.NoError(tb, err)
 	return a
-}
-
-// Ledger posts entries and reads balances through the real ledger service.
-type Ledger struct {
-	db      *postgres.DB
-	service *ledger.Service
 }
 
 func NewLedger(db *postgres.DB, service *ledger.Service) Ledger {
