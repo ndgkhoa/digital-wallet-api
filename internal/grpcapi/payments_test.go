@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	walletv1 "github.com/ndgkhoa/digital-wallet-api/internal/grpcapi/gen/wallet/v1"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestPaymentService_CreateCaptureRefund(t *testing.T) {
@@ -20,7 +21,7 @@ func TestPaymentService_CreateCaptureRefund(t *testing.T) {
 	shop := f.merchant(t, "0902000001", shopID)
 	client := f.client(t, shopID)
 	request := &walletv1.CreatePaymentRequest{
-		IdempotencyKey: key(), Amount: vnd(300_000), Description: "Đơn hàng 42", ExpiresIn: durationpb.New(time.Hour),
+		IdempotencyKey: key(), Amount: vnd(300_000), Description: sample.Get().TestData.PaymentDescription, ExpiresIn: durationpb.New(time.Hour),
 	}
 
 	created, err := client.CreatePayment(t.Context(), request)

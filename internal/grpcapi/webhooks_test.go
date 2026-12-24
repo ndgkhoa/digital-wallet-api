@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	walletv1 "github.com/ndgkhoa/digital-wallet-api/internal/grpcapi/gen/wallet/v1"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 const otherShop = "spiffe://wallet/merchant/other"
@@ -24,7 +25,7 @@ func (f fixture) webhookClient(tb testing.TB, id string) walletv1.WebhookService
 func (f fixture) paid(tb testing.TB) string {
 	tb.Helper()
 	customer := f.customer(tb, "0901000001", 1_000_000)
-	created, err := f.client(tb, shopID).CreatePayment(tb.Context(), &walletv1.CreatePaymentRequest{IdempotencyKey: key(), Amount: vnd(300_000), Description: "Đơn hàng 42"})
+	created, err := f.client(tb, shopID).CreatePayment(tb.Context(), &walletv1.CreatePaymentRequest{IdempotencyKey: key(), Amount: vnd(300_000), Description: sample.Get().TestData.PaymentDescription})
 	require.NoError(tb, err)
 	f.approve(tb, customer, created.GetPayment().GetId())
 	_, err = f.client(tb, shopID).CapturePayment(tb.Context(), &walletv1.CapturePaymentRequest{

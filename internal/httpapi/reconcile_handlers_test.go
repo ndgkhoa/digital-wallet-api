@@ -13,6 +13,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 const breaksPath = "/v1/admin/settlement-breaks"
@@ -27,7 +28,7 @@ func (a api) staff(tb testing.TB, role identity.Role, phone string) staff {
 	tb.Helper()
 	id := ids.New()
 	_, err := a.db.Pool().Exec(tb.Context(), `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-		VALUES ($1, $2, 'Nhân viên', 'x', $3, '2026-01', now())`, id, phone, string(role))
+		VALUES ($1, $2, $4, 'x', $3, $5, now())`, id, phone, string(role), sample.Get().TestData.StaffName, sample.Get().PrivacyPolicyVersion)
 	require.NoError(tb, err)
 	token, err := a.tokens.Issue(identity.Actor{UserID: id, SessionID: ids.New(), Role: role})
 	require.NoError(tb, err)

@@ -58,7 +58,7 @@ func newFixture(tb testing.TB) fixture {
 func (f fixture) register(tb testing.TB, phone string) identity.Profile {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Nguyễn Văn An", Password: password, PrivacyPolicyVersion: policyVersion,
+		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: policyVersion,
 	})
 	require.NoError(tb, err)
 	return profile

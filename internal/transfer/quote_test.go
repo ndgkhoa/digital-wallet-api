@@ -7,6 +7,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -21,7 +22,7 @@ func TestQuote_ShowsTheRecipientFeeAndTotalAndMovesNothing(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, bob.wallet.ID, q.RecipientWalletID)
-	require.Equal(t, "Khách hàng", q.RecipientName)
+	require.Equal(t, sample.Get().TestData.CustomerName, q.RecipientName)
 	require.Equal(t, int64(333_333), q.Amount.Minor())
 	require.Equal(t, int64(1_667), q.Fee.Minor())
 	require.Equal(t, int64(335_000), q.Total.Minor())

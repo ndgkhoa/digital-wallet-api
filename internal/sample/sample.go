@@ -29,6 +29,15 @@ type LoadCustomers struct {
 	Max         int    `json:"max"`
 }
 
+// TestData is what tests write into the users and records they make themselves.
+type TestData struct {
+	CustomerName       string `json:"customer_name"`
+	MerchantName       string `json:"merchant_name"`
+	StaffName          string `json:"staff_name"`
+	TransferNote       string `json:"transfer_note"`
+	PaymentDescription string `json:"payment_description"`
+}
+
 // Data is the whole of data.json.
 type Data struct {
 	Password             string        `json:"password"`
@@ -37,6 +46,7 @@ type Data struct {
 	MerchantIdentity     string        `json:"merchant_identity"`
 	Users                []User        `json:"users"`
 	LoadCustomers        LoadCustomers `json:"load_customers"`
+	TestData             TestData      `json:"test_data"`
 }
 
 var (
@@ -97,6 +107,9 @@ func parse(b []byte) (Data, error) {
 			return Data{}, fmt.Errorf("sample: user %q in data.json is invalid or repeated", u.Key)
 		}
 		keys[u.Key], phones[u.Phone] = true, true
+	}
+	if t := d.TestData; t.CustomerName == "" || t.MerchantName == "" || t.StaffName == "" || t.TransferNote == "" || t.PaymentDescription == "" {
+		return Data{}, errors.New("sample: test_data in data.json needs every name, the transfer note and the payment description")
 	}
 	if !prefixPattern.MatchString(d.LoadCustomers.PhonePrefix) || d.LoadCustomers.Max <= 0 {
 		return Data{}, errors.New("sample: load_customers in data.json needs a three-digit mobile prefix and a maximum")

@@ -78,7 +78,7 @@ func newFixture(tb testing.TB) fixture {
 	}, clk)
 	require.NoError(tb, err)
 	identityService, err := identity.NewService(tb.Context(),
-		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
+		identity.Config{PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion, SessionTTL: 24 * time.Hour},
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
@@ -102,7 +102,7 @@ func newFixture(tb testing.TB) fixture {
 func (f fixture) user(tb testing.TB, phone string, balance int64) user {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Khách hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	})
 	require.NoError(tb, err)
 	actor := identity.Actor{UserID: profile.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}

@@ -21,7 +21,7 @@ http:
         "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "333333",
         "currency": "VND",
-        "note": "Tiền cơm trưa"
+        "note": "{{testTransferNote}}"
       }
 
 runtime:

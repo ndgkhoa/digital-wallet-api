@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "phone_number": "{{freshPhone}}",
-        "full_name": "Trần Thị Bình",
+        "full_name": "{{testCustomerName}}",
         "password": "{{freshPassword}}",
         "privacy_policy_version": "{{samplePrivacyPolicyVersion}}"
       }

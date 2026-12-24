@@ -13,6 +13,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestAuthorize_HoldsTheMoney(t *testing.T) {
@@ -24,7 +25,7 @@ func TestAuthorize_HoldsTheMoney(t *testing.T) {
 	require.Equal(t, hold.Authorized, h.Status())
 	require.Regexp(t, `^PAY-[A-Z2-7]{10}$`, h.Reference())
 	require.Equal(t, start.Add(hold.DefaultTTL), h.ExpiresAt(), "the hold's time starts at approval")
-	require.Equal(t, "Cửa hàng", h.MerchantName())
+	require.Equal(t, sample.Get().TestData.MerchantName, h.MerchantName())
 	require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID))
 	require.Equal(t, int64(300_000), f.balance(t, f.system(t, ledger.Shard(ledger.Holds, wallet.AccountID))))
 	require.Zero(t, f.merchantBalance(t, shop))

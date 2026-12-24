@@ -177,7 +177,7 @@ func decode[T any](tb testing.TB, response *httptest.ResponseRecorder) T {
 func (a api) register(tb testing.TB, phone string) {
 	tb.Helper()
 	response := a.do(tb, call{method: http.MethodPost, path: "/v1/users", body: map[string]string{
-		"phone_number": phone, "full_name": "Trần Thị Bình", "password": testPassword, "privacy_policy_version": testPolicy,
+		"phone_number": phone, "full_name": sample.Get().TestData.CustomerName, "password": testPassword, "privacy_policy_version": testPolicy,
 	}})
 	require.Equal(tb, http.StatusCreated, response.Code, response.Body.String())
 }
@@ -320,7 +320,7 @@ func transferCall(from customer, toPhone, amount, key string) call {
 	return call{
 		method: http.MethodPost, path: "/v1/transfers", token: from.token,
 		headers: map[string]string{"Idempotency-Key": key, "Transaction-PIN": testPIN},
-		body:    map[string]any{"recipient": map[string]string{"phone_number": toPhone}, "amount": amount, "currency": "VND", "note": "Tiền cơm"},
+		body:    map[string]any{"recipient": map[string]string{"phone_number": toPhone}, "amount": amount, "currency": "VND", "note": sample.Get().TestData.TransferNote},
 	}
 }
 

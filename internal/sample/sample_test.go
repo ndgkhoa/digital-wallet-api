@@ -21,6 +21,11 @@ func TestSampleData_MatchesBrunoEnvironments(t *testing.T) {
 		"samplePassword":             d.Password,
 		"samplePin":                  d.PIN,
 		"samplePrivacyPolicyVersion": d.PrivacyPolicyVersion,
+		"testCustomerName":           d.TestData.CustomerName,
+		"testMerchantName":           d.TestData.MerchantName,
+		"testStaffName":              d.TestData.StaffName,
+		"testTransferNote":           d.TestData.TransferNote,
+		"testPaymentDescription":     d.TestData.PaymentDescription,
 	}
 	for _, u := range d.Users {
 		want[camel(u.Key)+"Phone"] = u.Phone

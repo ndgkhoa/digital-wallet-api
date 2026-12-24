@@ -9,6 +9,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -39,7 +40,7 @@ func TestSend_ToAMerchantPaysOneOfItsReceiptAccounts(t *testing.T) {
 	f := newFixture(t)
 	alice := f.user(t, "0912345678", 1_000_000)
 	profile, err := f.identity.RegisterMerchant(t.Context(), identity.RegisterCommand{
-		PhoneNumber: "0902000001", FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: "0902000001", FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	}, "spiffe://wallet/merchant/shop")
 	require.NoError(t, err)
 	shop, err := f.identity.WalletOf(t.Context(), profile.UserID)

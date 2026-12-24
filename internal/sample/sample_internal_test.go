@@ -9,7 +9,8 @@ import (
 
 const validData = `{"password":"p","pin":"147258","privacy_policy_version":"v","merchant_identity":"m",
 "users":[{"key":"a","phone":"0900000001","name":"A","role":"customer","balance":1}],
-"load_customers":{"phone_prefix":"091","balance":1,"max":1}}`
+"load_customers":{"phone_prefix":"091","balance":1,"max":1},
+"test_data":{"customer_name":"C","merchant_name":"M","staff_name":"S","transfer_note":"N","payment_description":"D"}}`
 
 func TestParse_RefusesDataThatCallersCannotRelyOn(t *testing.T) {
 	t.Parallel()
@@ -23,6 +24,7 @@ func TestParse_RefusesDataThatCallersCannotRelyOn(t *testing.T) {
 		{name: "negative balance", from: `"balance":1}]`, to: `"balance":-1}]`},
 		{name: "repeated user", from: `"balance":1}]`, to: `"balance":1},{"key":"a","phone":"0900000002","name":"B","role":"customer","balance":0}]`},
 		{name: "bad prefix", from: `"phone_prefix":"091"`, to: `"phone_prefix":"91"`},
+		{name: "no test customer name", from: `"customer_name":"C"`, to: `"customer_name":""`},
 	}
 	_, err := parse([]byte(validData))
 	require.NoError(t, err)

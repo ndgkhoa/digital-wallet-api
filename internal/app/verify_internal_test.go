@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -24,12 +25,12 @@ func simulatorTotals(t *testing.T, body string) string {
 	return server.URL
 }
 
-func asOwner(t *testing.T, database testkit.Database, sql string) {
+func asOwner(t *testing.T, database testkit.Database, sql string, args ...any) {
 	t.Helper()
 	owner, err := pgx.Connect(t.Context(), database.OwnerURL)
 	require.NoError(t, err)
 	defer func() { _ = owner.Close(context.Background()) }()
-	_, err = owner.Exec(t.Context(), sql)
+	_, err = owner.Exec(t.Context(), sql, args...)
 	require.NoError(t, err)
 }
 
@@ -48,7 +49,8 @@ func TestVerify_ChecksTheInvariants(t *testing.T) {
 	require.ErrorIs(t, bankAhead, ErrLedgerInconsistent, "a deposit the bank took and the wallet never booked")
 
 	asOwner(t, database, `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-		VALUES ('01a29e00-0000-7000-8000-000000000001', '+84900000099', 'Khách', 'x', 'customer', '2026-01', now())`)
+		VALUES ('01a29e00-0000-7000-8000-000000000001', '+84900000099', $1, 'x', 'customer', $2, now())`,
+		sample.Get().TestData.CustomerName, sample.Get().PrivacyPolicyVersion)
 	asOwner(t, database, `INSERT INTO idempotency_keys (user_id, key, operation, request_hash, result_id, created_at, updated_at)
 		VALUES ('01a29e00-0000-7000-8000-000000000001', 'key-0000000000000001', 'transfer', decode(repeat('00', 32), 'hex'),
 		'01a29e00-0000-7000-8000-0000000000ff', now(), now())`)
