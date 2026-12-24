@@ -21,6 +21,9 @@ FROM settlement_lines l
 JOIN settlement_files f ON f.id = l.file_id
 WHERE f.business_date BETWEEN @first AND @last;
 
+-- name: SettlementFileImports :many
+SELECT business_date, imported_at FROM settlement_files ORDER BY business_date;
+
 -- name: SettlementFileDates :many
 SELECT business_date FROM settlement_files WHERE business_date BETWEEN @first AND @last;
 

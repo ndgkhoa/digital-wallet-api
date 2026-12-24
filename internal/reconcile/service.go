@@ -156,6 +156,43 @@ func (s *Service) Daily(ctx context.Context) ([]Summary, error) {
 	return summaries, nil
 }
 
+// Deadline is how long after its day ends a business date must be reconciled.
+const Deadline = 6 * time.Hour
+
+// Timeliness counts dates past their deadline or already in, and those in on time.
+type Timeliness struct {
+	Days   int64
+	OnTime int64
+}
+
+// Timeliness counts from the first file on; a date with no file is late once due.
+func (s *Service) Timeliness(ctx context.Context) (Timeliness, error) {
+	imports, err := s.repo.fileImports(ctx)
+	if err != nil || len(imports) == 0 {
+		return Timeliness{}, err
+	}
+	now := s.deps.Clock.Now()
+	in := make(map[time.Time]time.Time, len(imports))
+	for _, f := range imports {
+		in[f.date] = f.importedAt
+	}
+	var t Timeliness
+	for date := imports[0].date; ; date = date.AddDate(0, 0, 1) {
+		due := s.deps.Calendar.DayOn(date).End.Add(Deadline)
+		importedAt, ok := in[date]
+		if !ok && now.Before(due) {
+			if date.After(imports[len(imports)-1].date) {
+				return t, nil
+			}
+			continue
+		}
+		t.Days++
+		if ok && !importedAt.After(due) {
+			t.OnTime++
+		}
+	}
+}
+
 // Unresolved is what operators watch: an old break is unexplained money.
 func (s *Service) Unresolved(ctx context.Context) ([]Unresolved, error) {
 	return s.repo.unresolved(ctx)

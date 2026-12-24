@@ -314,6 +314,35 @@ func (q *Queries) SettlementFileDates(ctx context.Context, first time.Time, last
 	return items, nil
 }
 
+const settlementFileImports = `-- name: SettlementFileImports :many
+SELECT business_date, imported_at FROM settlement_files ORDER BY business_date
+`
+
+type SettlementFileImportsRow struct {
+	BusinessDate time.Time
+	ImportedAt   time.Time
+}
+
+func (q *Queries) SettlementFileImports(ctx context.Context) ([]SettlementFileImportsRow, error) {
+	rows, err := q.db.Query(ctx, settlementFileImports)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SettlementFileImportsRow{}
+	for rows.Next() {
+		var i SettlementFileImportsRow
+		if err := rows.Scan(&i.BusinessDate, &i.ImportedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const settlementLinesBetween = `-- name: SettlementLinesBetween :many
 SELECT l.id, l.file_id, l.line_number, l.raw, l.bank_transaction_id, l.direction, l.reference, l.amount, l.currency, f.business_date
 FROM settlement_lines l

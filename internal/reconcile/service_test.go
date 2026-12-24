@@ -236,3 +236,31 @@ func breaksOfType(tb testing.TB, breaks []reconcile.Break, t reconcile.BreakType
 	require.FailNow(tb, "no break of type "+string(t))
 	return reconcile.Break{}
 }
+
+func TestTimeliness_CountsDatesReconciledBy0600TheNextDay(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	importAt := func(date time.Time) {
+		t.Helper()
+		_, err := f.service.Import(t.Context(), date, reconcile.Upload, file())
+		require.NoError(t, err)
+	}
+
+	none, err := f.service.Timeliness(t.Context())
+	require.NoError(t, err)
+	f.clock.Advance(15 * time.Hour)
+	importAt(day)
+	f.clock.Advance(30 * time.Hour)
+	importAt(day.AddDate(0, 0, 1))
+	f.clock.Advance(46 * time.Hour)
+	got, err := f.service.Timeliness(t.Context())
+	require.NoError(t, err)
+	importAt(day.AddDate(0, 0, 3))
+	early, err := f.service.Timeliness(t.Context())
+	require.NoError(t, err)
+
+	require.Equal(t, reconcile.Timeliness{}, none, "nothing counts before the first file")
+	require.Equal(t, reconcile.Timeliness{Days: 3, OnTime: 1}, got,
+		"the 21st at 01:00 is on time, the 22nd at 07:00 late, the 23rd never came")
+	require.Equal(t, reconcile.Timeliness{Days: 4, OnTime: 2}, early, "the 24th is in before its deadline")
+}
