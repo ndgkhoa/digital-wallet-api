@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -168,6 +170,21 @@ func TestApplicationRole_OnlyReadsViews(t *testing.T) {
 	require.NoError(t, rows.Err())
 
 	require.Empty(t, writable, "views the application role may write to")
+}
+
+func TestDB_PoolCollectorReportsTheConfiguredPool(t *testing.T) {
+	t.Parallel()
+	db := testkit.Postgres(t).Connect(t)
+	require.NoError(t, db.Ping(t.Context()))
+
+	collector := db.PoolCollector()
+
+	require.Equal(t, 6, testutil.CollectAndCount(collector))
+	require.NoError(t, testutil.CollectAndCompare(collector, strings.NewReader(`
+# HELP wallet_db_pool_max_connections Most connections the pool may open.
+# TYPE wallet_db_pool_max_connections gauge
+wallet_db_pool_max_connections 4
+`), "wallet_db_pool_max_connections"))
 }
 
 func schemaCheck(tb testing.TB, database testkit.Database) *postgres.SchemaCheck {

@@ -78,6 +78,9 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 
 	registry := telemetry.NewRegistry()
+	if err := registry.Register(db.PoolCollector()); err != nil {
+		return fmt.Errorf("register pool metrics: %w", err)
+	}
 	deps, err := newDomain(ctx, cfg, db, registry, logger)
 	if err != nil {
 		return err
