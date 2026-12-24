@@ -51,22 +51,22 @@ func TestSetPIN_NeedsThePassword(t *testing.T) {
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
 
-	err := f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: "wrong password", PIN: "482917"})
+	err := f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: "wrong password", PIN: pin})
 	require.ErrorIs(t, err, identity.ErrPasswordIncorrect)
-	require.ErrorIs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"), identity.ErrPINNotSet)
+	require.ErrorIs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin), identity.ErrPINNotSet)
 
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
-	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
+	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin))
 }
 
 func TestVerifyPIN_LocksAfterFiveWrongAttempts(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 
 	require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"), new(*identity.PINIncorrectError))
-	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"), "a right PIN resets the count")
+	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin), "a right PIN resets the count")
 	for left := 4; left >= 1; left-- {
 		var incorrect *identity.PINIncorrectError
 		require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"), &incorrect)
@@ -76,16 +76,16 @@ func TestVerifyPIN_LocksAfterFiveWrongAttempts(t *testing.T) {
 	require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"), &locked)
 	require.Equal(t, tokenStart.Add(15*time.Minute), locked.Until)
 
-	require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"), &locked, "even the right PIN waits")
+	require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin), &locked, "even the right PIN waits")
 	f.clock.Advance(15 * time.Minute)
-	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"))
+	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin))
 }
 
 func TestVerifyPIN_ParallelGuessesStopAtTheLimit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 
 	const guesses = 12
 	errs := make([]error, guesses)
@@ -114,14 +114,14 @@ func TestVerifyPIN_ParallelRightPINsNeverLock(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 	var incorrect *identity.PINIncorrectError
 	require.ErrorAs(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "000001"), &incorrect)
 
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			if err := f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"); err != nil {
+			if err := f.identity.VerifyPIN(t.Context(), actor.UserID, pin); err != nil {
 				t.Errorf("right PIN refused: %v", err)
 			}
 		})
@@ -144,13 +144,13 @@ func TestVerifyPIN_BlocksAfterThreeLockoutsInARowUntilSetAgain(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 
 	first, second, third := f.lockOnce(t, actor), f.lockOnce(t, actor), f.lockOnce(t, actor)
 	f.clock.Advance(24 * time.Hour)
-	rightPIN := f.identity.VerifyPIN(t.Context(), actor.UserID, "482917")
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
-	afterReset := f.identity.VerifyPIN(t.Context(), actor.UserID, "482917")
+	rightPIN := f.identity.VerifyPIN(t.Context(), actor.UserID, pin)
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
+	afterReset := f.identity.VerifyPIN(t.Context(), actor.UserID, pin)
 
 	require.ErrorAs(t, first, new(*identity.PINLockedError))
 	require.ErrorAs(t, second, new(*identity.PINLockedError))
@@ -170,10 +170,10 @@ func TestVerifyPIN_ARightPINStartsTheLockoutsAgain(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	actor := f.actor(t, "0912345678")
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 
 	_, _ = f.lockOnce(t, actor), f.lockOnce(t, actor)
-	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"))
+	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin))
 	third, fourth := f.lockOnce(t, actor), f.lockOnce(t, actor)
 
 	require.ErrorAs(t, third, new(*identity.PINLockedError))

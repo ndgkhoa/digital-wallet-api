@@ -19,6 +19,7 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 
 - No `export_test.go` to reach internals. If a test needs it, the design needs another look. A retry with the same request, not a peek at internals, shows that an idempotency key was released.
 - Fixtures live in `testdata/`. Builders used by more than one package live in `internal/testkit`; helpers used by one package live in its `fixture_test.go`.
+- Sample users, their password and PIN come from `internal/sample/data.json`, the same data `make seed`, the Bruno environments and the k6 scenarios use; tests read them through `internal/sample` instead of writing their own. `TestSampleData_MatchesBrunoEnvironments` fails if the Bruno copies drift.
 
 ## Names
 - Top-level: `Test<Subject>_<Behaviour>` with one underscore, or `Test<Subject>` alone; the subject is the type, method, function or flow under test. Examples: `TestSend_SameKeyReplaysTheFirstResult`, `TestAmount_MulBasisPoints`, `TestWithdrawalSurvivesBankTimeout`.

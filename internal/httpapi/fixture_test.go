@@ -38,15 +38,21 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ratelimit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 const (
-	testPolicy     = "2026-01"
-	testPassword   = "correct horse battery"
 	testBankSecret = "bank-callback-secret-0123456789ab"
+)
+
+// testPolicy, testPassword and testPIN are every test user's, from the shared sample data.
+var (
+	testPolicy   = sample.Get().PrivacyPolicyVersion
+	testPassword = sample.Password()
+	testPIN      = sample.PIN()
 )
 
 type api struct {
@@ -196,8 +202,6 @@ func testPINHasher(tb testing.TB) *identity.PINHasher {
 	require.NoError(tb, err)
 	return hasher
 }
-
-const testPIN = "482917"
 
 // newFundingForTest points the bank nowhere: handlers never call it.
 func newFundingForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, identityService *identity.Service, clk *testkit.Clock) (*funding.Deposits, *funding.Withdrawals, *funding.Inbox) {

@@ -10,7 +10,7 @@ http:
     - name: Idempotency-Key
       value: "{{$randomUUID}}"
     - name: Transaction-PIN
-      value: "147258"
+      value: "{{samplePin}}"
     - name: Content-Type
       value: "text/plain"
   auth:
@@ -19,7 +19,7 @@ http:
   body:
     type: text
     data: |-
-      recipient=0900000002&amount=1000
+      recipient={{customerTwoPhone}}&amount=1000
 
 runtime:
   scripts:

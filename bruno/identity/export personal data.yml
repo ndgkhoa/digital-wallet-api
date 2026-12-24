@@ -16,7 +16,7 @@ runtime:
       code: |-
         test("returns profile, consent, wallet and sessions", function() {
           expect(res.status).to.equal(200);
-          expect(res.body.consent.privacy_policy_version).to.equal("2026-01");
+          expect(res.body.consent.privacy_policy_version).to.equal(bru.getEnvVar("samplePrivacyPolicyVersion"));
           expect(res.body.wallet.status).to.equal("active");
           expect(res.body.sessions).to.have.lengthOf(1);
         });

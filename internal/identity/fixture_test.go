@@ -6,19 +6,24 @@ import (
 	"time"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
-
-	"github.com/stretchr/testify/require"
-
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
+
+	"github.com/stretchr/testify/require"
 )
 
 const (
-	policyVersion = "2026-01"
-	sessionTTL    = 30 * 24 * time.Hour
-	password      = "correct horse battery"
+	sessionTTL = 30 * 24 * time.Hour
+)
+
+// password, pin and policyVersion are every test user's, from the shared sample data.
+var (
+	password      = sample.Password()
+	pin           = sample.PIN()
+	policyVersion = sample.Get().PrivacyPolicyVersion
 )
 
 type fixture struct {

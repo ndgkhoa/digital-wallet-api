@@ -29,7 +29,7 @@ func TestService_FailsWhatItCannotAudit(t *testing.T) {
 	refresh := f.login(t, "0912345678").RefreshToken
 	_, err := f.identity.Refresh(t.Context(), refresh)
 	require.NoError(t, err)
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 	for range 4 {
 		_ = f.identity.VerifyPIN(t.Context(), actor.UserID, "000001")
 	}
@@ -37,14 +37,14 @@ func TestService_FailsWhatItCannotAudit(t *testing.T) {
 
 	_, login := f.identity.Login(t.Context(), identity.LoginCommand{PhoneNumber: "0912345678", Password: password})
 	_, refused := f.identity.Login(t.Context(), identity.LoginCommand{PhoneNumber: "0912345678", Password: "wrong password!"})
-	pin := f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "582917"})
+	setPIN := f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "582917"})
 	lock := f.identity.VerifyPIN(t.Context(), actor.UserID, "000001")
 	logout := f.identity.Logout(t.Context(), actor)
 	closed := f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password})
 	_, reused := f.identity.Refresh(t.Context(), refresh)
 
 	require.ErrorContains(t, login, "injected failure")
-	require.ErrorContains(t, pin, "injected failure")
+	require.ErrorContains(t, setPIN, "injected failure")
 	require.ErrorContains(t, lock, "injected failure")
 	require.ErrorContains(t, logout, "injected failure")
 	require.ErrorContains(t, closed, "injected failure")
@@ -53,5 +53,5 @@ func TestService_FailsWhatItCannotAudit(t *testing.T) {
 	require.ErrorContains(t, refused, "injected failure")
 	_, err = f.identity.Profile(t.Context(), actor)
 	require.NoError(t, err, "the account is still open: closing rolled back")
-	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, "482917"), "the old PIN still works and the lock rolled back")
+	require.NoError(t, f.identity.VerifyPIN(t.Context(), actor.UserID, pin), "the old PIN still works and the lock rolled back")
 }

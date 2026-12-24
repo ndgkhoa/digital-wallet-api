@@ -14,7 +14,7 @@ cd digital-wallet-api
 make setup    # golangci-lint binary and Git hooks; run it once, the hooks are what keep commits clean
 make check    # tidy, generated code, Go and test-convention linters, SQL lint, all tests with -race, govulncheck, gitleaks
 make up       # Postgres, Redis, migrations and the service in Docker
-make seed     # sample users 0900000001 to 0900000006, password seed-password-1
+make seed     # the sample users in internal/sample/data.json (0900000001 to 0900000007, one password and PIN)
 make test-e2e # seeds, then runs the Bruno collection against that stack
 ```
 

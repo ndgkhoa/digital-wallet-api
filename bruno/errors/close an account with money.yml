@@ -13,7 +13,7 @@ http:
     type: json
     data: |-
       {
-        "password": "seed-password-1"
+        "password": "{{samplePassword}}"
       }
 
 runtime:

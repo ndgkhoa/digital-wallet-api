@@ -13,7 +13,7 @@ http:
         "phone_number": "{{phoneNumber}}",
         "full_name": "Nguyễn Văn An",
         "password": "{{password}}",
-        "privacy_policy_version": "2026-01"
+        "privacy_policy_version": "{{samplePrivacyPolicyVersion}}"
       }
 
 runtime:

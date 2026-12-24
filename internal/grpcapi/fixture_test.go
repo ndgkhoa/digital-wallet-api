@@ -19,7 +19,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/grpcapi"
+	walletv1 "github.com/ndgkhoa/digital-wallet-api/internal/grpcapi/gen/wallet/v1"
+	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
+	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
+	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/certs"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 
 	"github.com/google/uuid"
@@ -30,27 +45,16 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
-
-	"github.com/ndgkhoa/digital-wallet-api/internal/grpcapi"
-	walletv1 "github.com/ndgkhoa/digital-wallet-api/internal/grpcapi/gen/wallet/v1"
-	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
-	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
-	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
-	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/certs"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
-	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 const (
-	password = "correct horse battery"
-	pin      = "258046"
-	shopID   = "spiffe://wallet/merchant/shop"
+	shopID = "spiffe://wallet/merchant/shop"
+)
+
+// password and pin are every test user's, from the shared sample data.
+var (
+	password = sample.Password()
+	pin      = sample.PIN()
 )
 
 var (

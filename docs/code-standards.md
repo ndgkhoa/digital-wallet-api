@@ -132,7 +132,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - `.gitattributes` marks it `linguist-generated=true`, so GitHub folds it in pull requests.
 
 ## Local data
-- `wallet seed` (`make seed`) fills a local database: customers with and without balance, a merchant, and one user per staff role. It refuses to run unless `WALLET_ENV` is `local` or `test`.
+- `wallet seed` (`make seed`) fills a local database with the users in `internal/sample/data.json`: customers with and without balance, a merchant, and one user per staff role. It refuses to run unless `WALLET_ENV` is `local` or `test`.
 - IDs are fixed, so Bruno's `local` environment can use them. Running it twice changes nothing.
 - Balances are created through deposits posted by `ledger.Post`, never by inserting rows, so the invariants hold from the start.
 

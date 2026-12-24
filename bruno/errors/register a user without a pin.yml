@@ -13,7 +13,7 @@ http:
         "phone_number": "{{freshPhone}}",
         "full_name": "Trần Thị Bình",
         "password": "{{freshPassword}}",
-        "privacy_policy_version": "2026-01"
+        "privacy_policy_version": "{{samplePrivacyPolicyVersion}}"
       }
 
 runtime:

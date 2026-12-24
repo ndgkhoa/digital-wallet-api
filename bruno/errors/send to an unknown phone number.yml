@@ -10,7 +10,7 @@ http:
     - name: Idempotency-Key
       value: "{{$randomUUID}}"
     - name: Transaction-PIN
-      value: "147258"
+      value: "{{samplePin}}"
   auth:
     type: bearer
     token: "{{errorsToken}}"

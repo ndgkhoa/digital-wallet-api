@@ -13,7 +13,7 @@ http:
         "phone_number": "{{freezePhone}}",
         "full_name": "Lê Thị Cúc",
         "password": "{{freezePassword}}",
-        "privacy_policy_version": "2026-01"
+        "privacy_policy_version": "{{samplePrivacyPolicyVersion}}"
       }
 
 runtime:
