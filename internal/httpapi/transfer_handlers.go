@@ -6,7 +6,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -15,11 +14,7 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 	if err != nil {
 		return nil, err
 	}
-	currency, err := money.ParseCurrency(request.Body.Currency)
-	if err != nil {
-		return nil, err
-	}
-	amount, err := money.Parse(request.Body.Amount, currency)
+	amount, err := parseAmount(request.Body.Amount, request.Body.Currency)
 	if err != nil {
 		return nil, err
 	}
@@ -48,11 +43,7 @@ func (s *Server) QuoteTransfer(ctx context.Context, request gen.QuoteTransferReq
 	if err != nil {
 		return nil, err
 	}
-	currency, err := money.ParseCurrency(request.Body.Currency)
-	if err != nil {
-		return nil, err
-	}
-	amount, err := money.Parse(request.Body.Amount, currency)
+	amount, err := parseAmount(request.Body.Amount, request.Body.Currency)
 	if err != nil {
 		return nil, err
 	}
