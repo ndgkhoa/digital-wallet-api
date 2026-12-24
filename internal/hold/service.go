@@ -243,6 +243,12 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op o
 			return Hold{}, err
 		}
 	}
+	// Read after the posting has locked the payer's account, so a closure cannot slip in between.
+	if op == opRefund {
+		if err := s.refundable(ctx, tx, h.walletID); err != nil {
+			return Hold{}, err
+		}
+	}
 	if err := repo.update(ctx, h); err != nil {
 		return Hold{}, err
 	}
@@ -279,6 +285,18 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, h Hold, op operation, m m
 		return err
 	}
 	return s.repo.WithTx(tx).insertOperation(ctx, opID, h.id, op, m.amount, posted.ID(), at)
+}
+
+// refundable refuses a refund to a closed wallet; a frozen one still gets its money back.
+func (s *Service) refundable(ctx context.Context, tx pgx.Tx, walletID uuid.UUID) error {
+	statuses, err := s.deps.Wallets.Statuses(ctx, tx, walletID)
+	if err != nil {
+		return err
+	}
+	if statuses[walletID] == identity.WalletClosed {
+		return ErrPayerClosed
+	}
+	return nil
 }
 
 // checkWallet reads the status after the ledger lock, so a freeze cannot slip in between.

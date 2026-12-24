@@ -40,12 +40,14 @@ var (
 	ErrInvalidState         = errors.New("payment cannot do that in its current status")
 	ErrCaptureExceedsHold   = errors.New("capture is more than what is still held")
 	ErrRefundExceedsCapture = errors.New("refund is more than what was captured and not refunded")
-	ErrAmountOutOfRange     = errors.New("amount is zero, negative or above the maximum")
-	ErrIdempotencyKey       = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
-	ErrInvalidDescription   = errors.New("description must be at most 140 characters, without < or >")
-	ErrExpiryOutOfRange     = errors.New("expiry must be between one minute and seven days")
-	ErrWalletFrozen         = errors.New("wallet is frozen")
-	idempotencyKeyPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+	// ErrPayerClosed refuses a refund that would credit a wallet nobody can use any more.
+	ErrPayerClosed        = fmt.Errorf("%w: the payer closed their wallet", ErrInvalidState)
+	ErrAmountOutOfRange   = errors.New("amount is zero, negative or above the maximum")
+	ErrIdempotencyKey     = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
+	ErrInvalidDescription = errors.New("description must be at most 140 characters, without < or >")
+	ErrExpiryOutOfRange   = errors.New("expiry must be between one minute and seven days")
+	ErrWalletFrozen       = errors.New("wallet is frozen")
+	idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 )
 
 type Status string
