@@ -74,18 +74,18 @@
 
 ## Money flow
 
-```
-  deposit       D bank_settlement            C customer wallet  (or suspense)
-  transfer      D sender wallet              C recipient wallet + fee_revenue
-  withdrawal    D customer wallet            C withdrawals_in_flight
-     settled    D withdrawals_in_flight      C bank_settlement
-     refused    D withdrawals_in_flight      C customer wallet
-  payment       D customer wallet            C holds
-     captured   D holds                      C merchant receipt account
-     refunded   D merchant wallet            C customer wallet
-```
+| Flow | Debit | Credit |
+|---|---|---|
+| Deposit | `bank_settlement` | customer wallet, or `suspense` |
+| Transfer | sender wallet | recipient wallet, and `fee_revenue` |
+| Withdrawal | customer wallet | `withdrawals_in_flight` |
+| Withdrawal settled | `withdrawals_in_flight` | `bank_settlement` |
+| Withdrawal refused | `withdrawals_in_flight` | customer wallet |
+| Payment approved | customer wallet | `holds` |
+| Payment captured | `holds` | merchant receipt account |
+| Payment refunded | merchant wallet | customer wallet |
 
-Every line is one balanced, append-only journal entry. The chart of accounts and every flow are in the [ledger design](docs/ledger-design.md).
+Every row is one balanced, append-only journal entry. The chart of accounts and every flow are in the [ledger design](docs/ledger-design.md).
 
 ## Getting started
 
