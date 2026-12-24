@@ -137,7 +137,7 @@ linters:
     godot:
       scope: toplevel
     gosec:
-      excludes: [G104, G115, G404]
+      excludes: [G104, G115]
     sloglint:
       no-mixed-args: true
       attr-only: true
