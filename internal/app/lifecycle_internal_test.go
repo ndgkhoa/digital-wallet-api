@@ -50,7 +50,7 @@ func lifecycleConfig(tb testing.TB) Config {
 	return cfg
 }
 
-// runUntilReady starts a process, reads its metrics once ready, stops it, returns its error.
+// runUntilReady starts a process, reads its metrics once ready, then stops it.
 func runUntilReady(tb testing.TB, cfg Config, run func(context.Context, Config, Info) error) (logs, metrics string, err error) {
 	tb.Helper()
 	out := &testkit.SyncBuffer{}

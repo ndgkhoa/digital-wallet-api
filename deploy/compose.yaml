@@ -71,7 +71,7 @@ services:
 
   wallet:
     logging: &json-logs
-      # Docker Desktop defaults to its binary local driver; the collector reads json-file.
+      # Docker Desktop logs with its local driver; the collector reads json-file.
       driver: json-file
     image: ${WALLET_IMAGE:-digital-wallet-api:local}
     command: ["serve"]
