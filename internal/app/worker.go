@@ -26,11 +26,8 @@ type WorkerConfig struct {
 
 // Work runs River jobs and the admin port until ctx ends, then drains running jobs.
 func Work(ctx context.Context, cfg Config, info Info) (err error) {
-	if cfg.DB.URL == "" || cfg.Bank.URL == "" {
-		return errors.New("WALLET_DB_URL and WALLET_BANK_URL are required")
-	}
-	if cfg.Worker.Concurrency <= 0 || cfg.Worker.SoftStopTimeout <= 0 {
-		return errors.New("WALLET_WORKER_CONCURRENCY and WALLET_WORKER_SOFT_STOP_TIMEOUT must be positive")
+	if err := cfg.requireWorkSettings(); err != nil {
+		return err
 	}
 	p, err := startProcess(ctx, cfg, info, workerServiceName)
 	if err != nil {

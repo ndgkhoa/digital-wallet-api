@@ -284,6 +284,29 @@ func (a AuthConfig) signingKeys() (map[string]ed25519.PrivateKey, error) {
 	return keys, nil
 }
 
+// requireWorkSettings checks what the worker needs: the database, the bank and its worker pool.
+func (c Config) requireWorkSettings() error {
+	err := c.requireDBAndBank()
+	if c.Worker.Concurrency <= 0 || c.Worker.SoftStopTimeout <= 0 {
+		err = errors.Join(err, errors.New("WALLET_WORKER_CONCURRENCY and WALLET_WORKER_SOFT_STOP_TIMEOUT must be positive"))
+	}
+	return err
+}
+
+func (c Config) requireDBAndBank() error {
+	if c.DB.URL == "" || c.Bank.URL == "" {
+		return errors.New("WALLET_DB_URL and WALLET_BANK_URL are required")
+	}
+	return nil
+}
+
+func (c Config) requireDB() error {
+	if c.DB.URL == "" {
+		return errors.New("WALLET_DB_URL is required")
+	}
+	return nil
+}
+
 func (c Config) requireMigrateURL() error {
 	if c.DB.MigrateURL == "" {
 		return errors.New("WALLET_DB_MIGRATE_URL is required")

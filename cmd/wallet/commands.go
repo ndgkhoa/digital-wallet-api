@@ -30,18 +30,23 @@ func newRootCommand() *cobra.Command {
 	return root
 }
 
+// withConfig loads the configuration before a command that needs it runs.
+func withConfig(run func(ctx context.Context, cfg app.Config, info app.Info) error) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, _ []string) error {
+		cfg, err := app.LoadConfig()
+		if err != nil {
+			return err
+		}
+		return run(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
+	}
+}
+
 func newWorkerCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "worker",
 		Short: "Run background jobs and the admin port",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := app.LoadConfig()
-			if err != nil {
-				return err
-			}
-			return app.Work(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
-		},
+		RunE:  withConfig(app.Work),
 	}
 }
 
@@ -51,13 +56,9 @@ func newVerifyCommand() *cobra.Command {
 		Use:   "verify",
 		Short: "Check the ledger, the idempotency keys and, with --simulator, the bank's totals; exit 1 on any mismatch",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := app.LoadConfig()
-			if err != nil {
-				return err
-			}
-			return app.Verify(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout}, opts)
-		},
+		RunE: withConfig(func(ctx context.Context, cfg app.Config, info app.Info) error {
+			return app.Verify(ctx, cfg, info, opts)
+		}),
 	}
 	command.Flags().StringVar(&opts.SimulatorURL, "simulator", "", "bank simulator URL whose totals must match the wallet's, once nothing waits for the bank")
 	return command
@@ -70,7 +71,7 @@ func newReconcileCommand() *cobra.Command {
 		Use:   "reconcile",
 		Short: "Match a finished business date's settlement file against the ledger",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: withConfig(func(ctx context.Context, cfg app.Config, info app.Info) error {
 			if path != "" {
 				data, err := os.ReadFile(path) //nolint:gosec // the operator running the command names the file
 				if err != nil {
@@ -78,12 +79,8 @@ func newReconcileCommand() *cobra.Command {
 				}
 				opts.File = data
 			}
-			cfg, err := app.LoadConfig()
-			if err != nil {
-				return err
-			}
-			return app.Reconcile(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout}, opts)
-		},
+			return app.Reconcile(ctx, cfg, info, opts)
+		}),
 	}
 	command.Flags().StringVar(&opts.Date, "date", "", "business date to reconcile, YYYY-MM-DD")
 	command.Flags().StringVar(&path, "file", "", "settlement file an operator brings; without it the bank's file is downloaded")
@@ -96,13 +93,7 @@ func newServeCommand() *cobra.Command {
 		Use:   "serve",
 		Short: "Run the public API and the admin port",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := app.LoadConfig()
-			if err != nil {
-				return err
-			}
-			return app.Serve(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
-		},
+		RunE:  withConfig(app.Serve),
 	}
 }
 
@@ -111,13 +102,7 @@ func newMigrateCommand() *cobra.Command {
 		Use:   "migrate",
 		Short: "Apply pending database migrations as the schema owner",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := app.LoadConfig()
-			if err != nil {
-				return err
-			}
-			return app.Migrate(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout})
-		},
+		RunE:  withConfig(app.Migrate),
 	}
 }
 
@@ -127,13 +112,9 @@ func newSeedCommand() *cobra.Command {
 		Use:   "seed",
 		Short: "Create sample customers and one user per staff role, in local and test only",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := app.LoadConfig()
-			if err != nil {
-				return err
-			}
-			return app.Seed(cmd.Context(), cfg, app.Info{Version: version, Stdout: os.Stdout}, opts)
-		},
+		RunE: withConfig(func(ctx context.Context, cfg app.Config, info app.Info) error {
+			return app.Seed(ctx, cfg, info, opts)
+		}),
 	}
 	command.Flags().IntVar(&opts.Customers, "customers", 0, "also create this many load-test customers, 0910000000 and up, with 1,000,000 VND each")
 	return command
