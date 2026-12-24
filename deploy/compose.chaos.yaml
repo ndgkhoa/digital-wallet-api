@@ -1,4 +1,4 @@
-# Chaos runs: the service and the worker reach the bank through Toxiproxy, which the run cuts and heals.
+# Chaos runs reach the bank through Toxiproxy, which the run cuts and heals.
 services:
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:2.13.0

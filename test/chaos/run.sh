@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# One chaos run: transfers, withdrawals and deposits under load while the service and the worker are killed,
-# Postgres restarts and the bank is cut off. Then the jobs drain, and the run passes only if every invariant
-# holds and every transfer the API acknowledged exists, completed, exactly once.
+# One chaos run: load while services die and the bank is cut, then checks
+# that every invariant holds and each acknowledged transfer exists once.
 #
 # Usage: test/chaos/run.sh [duration in seconds]   (make chaos CHAOS_SECONDS=600)
 set -euo pipefail
@@ -28,7 +27,7 @@ k6 run --quiet --no-thresholds -e CUSTOMERS="$customers" -e WITHDRAWAL_RATE=10 -
   test/load/funding.js >"$out/funding.log" 2>&1 &
 funding=$!
 
-# Faults start once k6 has logged everyone in and sends transfers, and stop a minute before the load does.
+# Faults start once k6 sends transfers and stop a minute before it does.
 start=$SECONDS
 until grep -q '^.*ack ' "$out/transfers.log" 2>/dev/null; do
   ((SECONDS - start < 300)) || { log "FAIL: k6 never started sending transfers"; exit 1; }
@@ -69,8 +68,8 @@ log "load done; heal everything and let the jobs drain"
 curl -fsS -X POST -d '{"enabled":true}' http://127.0.0.1:8474/proxies/bank >/dev/null
 "${compose[@]}" up -d --wait
 
-# Drained means no withdrawal waits for the bank and no deposit or withdrawal job is left to run.
-# A job that failed four times during the faults waits about ten minutes for its fifth attempt.
+# Drained: no withdrawal waits for the bank and no funding job is left.
+# A job failed four times waits about ten minutes for its fifth attempt.
 for _ in $(seq 1 180); do
   waiting=$(psql_wallet -c "SELECT (SELECT count(*) FROM withdrawals WHERE status IN ('pending', 'processing'))
     + (SELECT count(*) FROM river_job WHERE state IN ('available', 'running', 'retryable', 'scheduled')

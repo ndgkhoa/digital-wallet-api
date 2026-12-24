@@ -1,5 +1,5 @@
-# Alerts from docs/service-level-objectives.md; each links to its section of docs/runbook.md.
-# Burn rates are multi-window, as the Google SRE workbook advises: both windows must burn for the alert to fire.
+# Alerts of docs/service-level-objectives.md; each links to the runbook.
+# Multi-window burn rates, as the Google SRE workbook advises.
 groups:
   - name: slo-burn
     rules:

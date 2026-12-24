@@ -1,7 +1,6 @@
 name: nightly
 
-# Faults and fuzzing take too long for every push: they run each night, on demand,
-# and ten chaos runs at once on a pull request labelled chaos.
+# Too long for every push: nightly, on demand, or ten chaos runs on label.
 on:
   schedule:
     - cron: "0 19 * * *"
@@ -63,8 +62,7 @@ jobs:
           path: chaos-out/
           retention-days: 14
 
-  # CI scans only the new commits of a change; this scans every commit on every branch, so a secret in
-  # rewritten history or on a branch without a pull request is still found.
+  # CI scans a change's new commits; this finds secrets in rewritten history.
   secrets:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
