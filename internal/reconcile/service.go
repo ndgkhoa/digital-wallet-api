@@ -242,7 +242,7 @@ func (s *Service) runLocked(ctx context.Context, tx pgx.Tx, date time.Time) (Sum
 		return Summary{}, err
 	}
 	period := clock.Period{Start: s.deps.Calendar.DayOn(first).Start, End: s.deps.Calendar.DayOn(last).End}
-	records, err := s.records(ctx, period)
+	records, err := s.records(ctx, tx, period)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -309,8 +309,8 @@ func (s *Service) finished(date time.Time) error {
 }
 
 // records are funding's settled money in period, dated by the calendar.
-func (s *Service) records(ctx context.Context, period clock.Period) ([]Record, error) {
-	settled, err := funding.Settled(ctx, s.deps.DB, period.Start, period.End)
+func (s *Service) records(ctx context.Context, tx pgx.Tx, period clock.Period) ([]Record, error) {
+	settled, err := funding.Settled(ctx, tx, period.Start, period.End)
 	if err != nil {
 		return nil, err
 	}

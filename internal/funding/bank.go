@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -72,7 +73,7 @@ type SettledRecord struct {
 	PostedAt          time.Time
 }
 
-// Settled lists deposits and paid withdrawals in [start, end), for reconcile.
-func Settled(ctx context.Context, db *postgres.DB, start, end time.Time) ([]SettledRecord, error) {
-	return newRepository(db.Pool()).settled(ctx, start, end)
+// Settled lists deposits and paid withdrawals in [start, end) within tx.
+func Settled(ctx context.Context, tx pgx.Tx, start, end time.Time) ([]SettledRecord, error) {
+	return newRepository(tx).settled(ctx, start, end)
 }

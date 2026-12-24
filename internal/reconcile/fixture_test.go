@@ -58,6 +58,7 @@ type fixture struct {
 	payouts     *funding.Payouts
 	audit       *audit.Log
 	service     *reconcile.Service
+	deps        reconcile.Deps
 	staffCount  *atomic.Int64
 }
 
@@ -100,9 +101,10 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	staff, err := identity.NewStaff(db)
 	require.NoError(tb, err)
-	f.service, err = reconcile.NewService(reconcile.Deps{
+	f.deps = reconcile.Deps{
 		DB: db, Ledger: ledgerService, Bank: client, Staff: staff, Audit: f.audit, Keys: keys, Calendar: calendar, Clock: clk,
-	})
+	}
+	f.service, err = reconcile.NewService(f.deps)
 	require.NoError(tb, err)
 	return f
 }
