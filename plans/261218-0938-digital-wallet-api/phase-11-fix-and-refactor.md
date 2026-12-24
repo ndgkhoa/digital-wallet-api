@@ -35,6 +35,7 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - SLIs for the three objectives that had none: the worker measures a reported withdrawal's wait from callback to final state and a first-try webhook's wait from queue to 2xx, and counts each business date reconciled by 06:00 (a date without a file is late, once due); 30-day ratios in `recording.yml`, tested in `recording_test.yml`. The breaker log line the docs review asked for already existed in `bank.Client.call`; that finding was wrong.
 
 - Tests that failed only on an overloaded machine (load above 20 on 10 CPUs) are steady: test connections wait 10 s for a lock and 15 s for a statement instead of the app's 2 s and 5 s, and the shared test Redis allows 5 s instead of 500 ms. They test correctness under contention, not the machine's speed; no test relies on those timeouts, and the one that tests a Redis it cannot reach keeps the service's. `make check` passed twice at full parallelism at load 27.
+- Money flows are debit and credit tables, one row per posting, as accounting guides for developers show them (Modern Treasury). Mermaid was tried for the diagrams and dropped by the owner's choice: it drew them too tall, so the hand-drawn diagrams stay.
 ## Next
 - An upgrade test (previous release beside the new one on the new schema) and a smoke run of the published image in the release workflow.
 - Release v1.0.1 with the fixes since v1.0.0.
