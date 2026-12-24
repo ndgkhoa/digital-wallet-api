@@ -6,9 +6,7 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/v1/payments/0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a92"
-  auth:
-    type: bearer
-    token: "{{payerToken}}"
+  auth: inherit
 
 runtime:
   scripts:

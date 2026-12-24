@@ -13,9 +13,7 @@ http:
       value: "{{samplePin}}"
     - name: Content-Type
       value: "text/plain"
-  auth:
-    type: bearer
-    token: "{{errorsToken}}"
+  auth: inherit
   body:
     type: text
     data: |-

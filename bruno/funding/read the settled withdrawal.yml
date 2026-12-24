@@ -6,9 +6,7 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/v1/withdrawals/{{withdrawalId}}"
-  auth:
-    type: bearer
-    token: "{{withdrawerToken}}"
+  auth: inherit
 
 runtime:
   scripts:

@@ -6,9 +6,7 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/v1/transfers/{{transferId}}"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+  auth: inherit
 
 runtime:
   scripts:

@@ -1,0 +1,8 @@
+info:
+  name: errors
+  seq: 1
+
+request:
+  auth:
+    type: bearer
+    token: "{{errorsToken}}"

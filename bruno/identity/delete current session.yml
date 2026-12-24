@@ -6,9 +6,7 @@ info:
 http:
   method: DELETE
   url: "{{baseUrl}}/v1/sessions/current"
-  auth:
-    type: bearer
-    token: "{{accessToken}}"
+  auth: inherit
 
 runtime:
   scripts:

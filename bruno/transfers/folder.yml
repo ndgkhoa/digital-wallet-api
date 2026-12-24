@@ -1,0 +1,8 @@
+info:
+  name: transfers
+  seq: 9
+
+request:
+  auth:
+    type: bearer
+    token: "{{senderToken}}"

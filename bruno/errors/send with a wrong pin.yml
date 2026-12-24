@@ -11,9 +11,7 @@ http:
       value: "{{$randomUUID}}"
     - name: Transaction-PIN
       value: "000000"
-  auth:
-    type: bearer
-    token: "{{errorsToken}}"
+  auth: inherit
   body:
     type: json
     data: |-

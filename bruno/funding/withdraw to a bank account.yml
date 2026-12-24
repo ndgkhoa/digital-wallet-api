@@ -11,9 +11,7 @@ http:
       value: "{{withdrawalKey}}"
     - name: Transaction-PIN
       value: "{{samplePin}}"
-  auth:
-    type: bearer
-    token: "{{withdrawerToken}}"
+  auth: inherit
   body:
     type: json
     data: |-

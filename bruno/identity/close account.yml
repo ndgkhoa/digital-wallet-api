@@ -6,9 +6,7 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/v1/me/closure"
-  auth:
-    type: bearer
-    token: "{{accessToken}}"
+  auth: inherit
   body:
     type: json
     data: |-
