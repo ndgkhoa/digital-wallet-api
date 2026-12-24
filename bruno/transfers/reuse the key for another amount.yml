@@ -1,7 +1,7 @@
 info:
   name: reuse the key for another amount
   type: http
-  seq: 4
+  seq: 5
 
 http:
   method: POST
