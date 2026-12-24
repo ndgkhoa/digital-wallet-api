@@ -41,7 +41,7 @@ Amounts are strings of whole đồng (`"100000"`) with `currency: "VND"`.
 A merchant creates a payment over gRPC and shows its ID to the customer, as a QR code or a link. The customer reads it with `GET /v1/payments/{id}` and approves it with `POST /v1/payments/{id}/approve` and their PIN, which holds the amount until the merchant captures or releases it.
 
 ### Staff
-`/v1/admin/...` needs the `support`, `operator` or `admin` role, shown per operation in the contract: ledger accounts and their postings, and settlement breaks. Approving a correction needs a second operator and an `Idempotency-Key`.
+`/v1/admin/...` needs the `support`, `operator` or `admin` role, shown per operation in the contract: ledger accounts and their postings, settlement breaks, and freezing a wallet or lifting its freeze with a reason. Approving a correction needs a second operator and an `Idempotency-Key`.
 
 ### Errors
 Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a stable `code`, a `request_id` and, for invalid input, the broken fields:

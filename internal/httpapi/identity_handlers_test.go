@@ -169,3 +169,28 @@ func TestSetTransactionPin_IsForCustomersOnly(t *testing.T) {
 
 	requireProblem(t, response, http.StatusForbidden, "forbidden")
 }
+
+func TestWallets_OperatorFreezesAndLifts(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	alice := a.customer(t, "0912345678", 100_000)
+	a.customer(t, "0987654321", 0)
+	operator := a.staff(t, identity.RoleOperator, "+84900000101").token
+	change := func(token, action, walletID, reason string) call {
+		return call{method: http.MethodPost, path: "/v1/admin/wallets/" + walletID + "/" + action, token: token, body: map[string]string{"reason": reason}}
+	}
+
+	requireProblem(t, a.do(t, change(alice.token, "freeze", alice.walletID, "mine")), http.StatusForbidden, "forbidden")
+	frozen := a.do(t, change(operator, "freeze", alice.walletID, "Customer reported a stolen phone"))
+	require.Equal(t, http.StatusOK, frozen.Code, frozen.Body.String())
+	require.Equal(t, "frozen", decode[map[string]any](t, frozen)["status"])
+	requireProblem(t, a.do(t, change(operator, "freeze", alice.walletID, "again")), http.StatusConflict, "invalid_state")
+	requireProblem(t, a.do(t, transferCall(alice, "0987654321", "1000", ids.New().String())), http.StatusUnprocessableEntity, "wallet_frozen")
+	requireProblem(t, a.do(t, change(operator, "freeze", ids.New().String(), "fraud")), http.StatusNotFound, "not_found")
+	requireProblem(t, a.do(t, change(operator, "unfreeze", alice.walletID, "")), http.StatusBadRequest, "validation_failed")
+
+	lifted := a.do(t, change(operator, "unfreeze", alice.walletID, "Phone recovered"))
+	require.Equal(t, http.StatusOK, lifted.Code, lifted.Body.String())
+	require.Equal(t, "active", decode[map[string]any](t, lifted)["status"])
+	require.Equal(t, http.StatusCreated, a.do(t, transferCall(alice, "0987654321", "1000", ids.New().String())).Code)
+}

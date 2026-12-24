@@ -28,6 +28,11 @@ Rules about time and money that every domain applies the same way. Values marked
 - Limits count completed operations and pending ones (withdrawals in `processing`, active holds). A released or failed operation stops counting.
 - Limits are checked inside the transaction, after the accounts are locked.
 
+## Frozen wallets
+- An operator or admin freezes an active wallet with a reason, for fraud, a dispute or an authority's request, and lifts the freeze the same way; both are audited. A closed wallet can be neither.
+- A frozen wallet sends and receives no transfer, makes no withdrawal and approves no payment (`wallet_frozen`); a deposit for it goes to `suspense`. A refund still reaches it. Its owner cannot close it until the freeze is lifted.
+- The status is read after the ledger accounts are locked, so an operation either finished before the freeze or sees it.
+
 ## Deposits
 - Each wallet has one deposit reference, `DEP-` plus 10 base32 characters, made the first time the customer asks for it. The customer writes it in the description of a bank transfer. Banks pass that text on changed, so the reference is found in it in any case, with the dash kept, dropped or turned into a space, among other words. Text with no reference, or with two different ones, sends the money to `suspense`; the deposit keeps the first 64 characters of what the payer wrote.
 - A bank callback is only a hint. Money moves after the bank's own record, read with a status query, shows a received deposit; the amount credited is the bank's amount, not the callback's.
