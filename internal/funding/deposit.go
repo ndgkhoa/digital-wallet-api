@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +28,8 @@ const (
 	depositEntryKind = "deposit"
 	bankDepositType  = "deposit"
 	bankReceived     = "received"
+	// maxKeptReference is what deposits.reference holds of the text a payer wrote.
+	maxKeptReference = 64
 )
 
 // ErrNotADeposit is final: the bank denies it, so nothing is credited.
@@ -136,10 +140,14 @@ func (d *Deposits) draft(ctx context.Context, bankTransactionID string) (Deposit
 	if err != nil || !amount.IsPositive() {
 		return Deposit{}, identity.Wallet{}, fmt.Errorf("%w: amount %d", ErrNotADeposit, t.Amount)
 	}
+	reference, found := depositReferenceIn(t.Reference)
 	draft := Deposit{
-		id: ids.New(), bankTransactionID: t.ID, reference: t.Reference, amount: amount, status: Suspense, createdAt: d.deps.Clock.Now(),
+		id: ids.New(), bankTransactionID: t.ID, reference: reference, amount: amount, status: Suspense, createdAt: d.deps.Clock.Now(),
 	}
-	wallet, err := d.wallet(ctx, t.Reference)
+	if !found {
+		return draft, identity.Wallet{}, nil
+	}
+	wallet, err := d.wallet(ctx, reference)
 	if err != nil {
 		return Deposit{}, identity.Wallet{}, err
 	}
@@ -211,4 +219,30 @@ func (d *Deposits) post(ctx context.Context, tx pgx.Tx, deposit Deposit, wallet 
 	}
 	deposit.entryID = posted.ID()
 	return deposit, d.repo.WithTx(tx).insertDeposit(ctx, deposit)
+}
+
+// depositReferencePattern finds a deposit reference as banks pass on what the payer wrote: in any case, with the
+// dash kept, dropped or turned into a space, among other words.
+var depositReferencePattern = regexp.MustCompile(`(?i)\bDEP[- ]?([A-Z2-7]{10})\b`)
+
+// depositReferenceIn returns the one reference in text, written as DEP-XXXXXXXXXX. With none, or two different
+// ones, it returns what the payer wrote, cut to what a deposit keeps, and false: the money goes to suspense.
+func depositReferenceIn(text string) (string, bool) {
+	found := ""
+	for _, m := range depositReferencePattern.FindAllStringSubmatch(text, -1) {
+		reference := "DEP-" + strings.ToUpper(m[1])
+		if found != "" && reference != found {
+			return keptText(text), false
+		}
+		found = reference
+	}
+	if found == "" {
+		return keptText(text), false
+	}
+	return found, true
+}
+
+func keptText(text string) string {
+	runes := []rune(strings.TrimSpace(text))
+	return string(runes[:min(len(runes), maxKeptReference)])
 }
