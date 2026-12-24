@@ -41,13 +41,13 @@
 
 ## Stack
 
-- **Runtime:** Go 1.27 · Gin · oapi-codegen · one static binary
-- **Data:** PostgreSQL 18 · pgx · goose
+- **Runtime:** Go 1.27 · Gin · oapi-codegen · gRPC · protovalidate · one static binary
+- **Data:** PostgreSQL 18 · pgx · sqlc · goose
 - **Jobs and cache:** River (Postgres job queue) · Redis (rate limits)
 - **Observability:** slog · OpenTelemetry · Prometheus
 - **Testing:** testify · Testcontainers · goleak · Bruno · k6
-- **Ops:** Docker (distroless) · Docker Compose · GitHub Actions · Dependabot
-- **Dev tooling:** golangci-lint · govulncheck · Spectral · oasdiff · squawk · hadolint · actionlint · zizmor · gitleaks · Trivy · commitlint · lefthook
+- **Ops:** Docker (distroless) · Docker Compose · GitHub Actions · Dependabot · release-please · cosign
+- **Dev tooling:** golangci-lint · govulncheck · buf · Spectral · oasdiff · squawk · hadolint · actionlint · zizmor · gitleaks · Trivy · commitlint · lefthook
 
 ## Architecture
 
@@ -65,7 +65,7 @@
                  │ jobs                                     │ payouts, lookups
                  ▼                                          │ with our key
   ┌─ wallet worker ─────────────────────────────────────────┴───────────────┐
-  │ deposits · payouts · hold expiry · reconciliation · merchant webhooks  │
+  │ deposits · payouts · hold expiry · reconciliation · merchant webhooks   │
   └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -98,27 +98,33 @@ make test-e2e   # Bruno collection against the stack
 make down
 ```
 
-- **Public API** `:8080` · **Health, readiness, metrics and log level** `:8081` · **Payments and webhooks gRPC, mTLS** `:9090` · **Simulated bank** `:8090`
-- `make up-observability` instead of `make up` adds **Grafana** `:3000` (Wallet overview dashboard, no login locally) and **Prometheus** `:9091`.
-- The `payments/` requests in Bruno call gRPC with the seeded merchant's certificate from `make certs`; add `deploy/certs/ca.pem` as a custom CA in Bruno's preferences first. The `bru` CLI cannot call gRPC, so `make test-e2e` leaves them out with `--exclude-tags=grpc` (the approval step goes with them, as it needs a payment) and Go tests cover the gRPC API end to end.
+| Port | Serves |
+|---|---|
+| `:8080` | Public REST API |
+| `:8081` | Health, readiness, metrics and log level |
+| `:9090` | Payments and webhooks gRPC, mTLS |
+| `:8090` | Simulated bank |
+| `:3000` | Grafana, with the Wallet overview dashboard and no login locally (`make up-observability`) |
+| `:9091` | Prometheus (`make up-observability`) |
+
+- `make up-observability` instead of `make up` also starts the collector, Prometheus, Tempo, Loki and Grafana.
+- The `payments/` requests in Bruno call gRPC with the seeded merchant's certificate from `make certs`; add `deploy/certs/ca.pem` as a custom CA in Bruno's preferences first. The `bru` CLI cannot call gRPC, so `make test-e2e` leaves them out with `--exclude-tags=grpc,needs-grpc` (the approval step needs a payment, so it goes with them) and Go tests cover the gRPC API end to end.
 - Configuration is read from `WALLET_*` environment variables: every one is in [configuration](docs/configuration.md), and [.env.example](.env.example) has what a local run needs.
 
 ## Project structure
 
 ```
-api/            openapi.yaml, the public contract · proto/, the internal gRPC contract
-cmd/wallet/     command line — serve · worker · migrate · reconcile · verify · seed · keygen · certs · healthcheck
-cmd/banksim/    simulated bank for local runs and tests
-internal/       domains: ledger · identity · transfer · funding · hold · reconcile · webhook · audit · limits · idempotency · money
-                adapters: httpapi · grpcapi · jobs (River) · bank (bank client) · banksim · app (wiring)
-                platform: postgres · httpserver · telemetry · ratelimit · redis · clock · ids · sealing · testkit
-migrations/     SQL migrations, embedded in the binary
-bruno/          API collection with tests
-deploy/         Dockerfile · Compose files (stack, observability, load test, chaos) · Postgres roles · Prometheus rules · Grafana
-test/load/      k6 scenarios: steady, spike, hot account, deposits and withdrawals
-test/chaos/     chaos run: kills, a Postgres restart and a lost bank under load, then every invariant
-docs/           standards, conventions and decisions
+api/          the public OpenAPI contract and the internal gRPC protos
+cmd/          the wallet binary and the simulated bank
+internal/     domains, adapters and platform packages
+migrations/   SQL migrations, embedded in the binary
+bruno/        API collection with tests
+deploy/       Dockerfile, Compose files, Postgres roles, Prometheus rules, Grafana
+test/         k6 load scenarios and the chaos run
+docs/         standards, conventions and decisions
 ```
+
+Package by package, in [project layout](docs/code-standards.md#project-layout).
 
 ## Testing
 
@@ -130,19 +136,7 @@ make load-up && make load LOAD_SCENARIO=hot-account LOAD_RATE=100
 make chaos CHAOS_SECONDS=600                 # kills, restarts and a lost bank under load, then every invariant
 ```
 
-| Risk | Test |
-|------|------|
-| Money created or lost | Property tests post random entries and check every invariant; the database refuses unbalanced and edited entries; `wallet verify` runs after every load and chaos run. |
-| Double spending | Many goroutines spend from one wallet at once; balances never go below zero and the books still balance. |
-| Retries | The same key replays the first answer, a different body is refused, and a key held by a crash expires. |
-| Process crash | The service and the worker are killed with SIGKILL under load; every acknowledged transfer exists exactly once afterwards. Ten runs of ten minutes: 160 faults, 577,529 transfers, none lost or duplicated. |
-| Database restart | Postgres restarts under load in the same chaos runs. |
-| Bank failures | Timeouts, lost replies, refusals and duplicate or late callbacks in Go tests; the bank cut off with Toxiproxy in the chaos runs; the bank's totals must match the ledger afterwards. |
-| Hot accounts | Everyone pays one merchant in a k6 scenario; a spike triples the rate for a minute and latency must recover. |
-| Hostile input | The settlement file parser and basis-point arithmetic are fuzzed every night. |
-| Restore | A weekly job restores a dump into an empty database and runs `wallet verify`. |
-
-Every pull request passes nine gates: commit messages, Go lint, contract lint and breaking-change check, SQL lint, repository lint, tests, end-to-end with Bruno, security scans, and a multi-arch image scanned by Trivy. Chaos and fuzzing run every night.
+The test strategy, the money scenarios each test proves and the nine gates every pull request passes are in [quality assurance](docs/quality-assurance.md). Chaos and fuzzing run every night.
 
 ## Performance
 
@@ -155,7 +149,7 @@ On a GitHub-hosted runner (4 vCPU, 16 GB): the service, worker, Postgres, Redis,
 | Spike to 300 a second for a minute, after recovery | 43,927 | 0 | 8.9 ms | 27 ms |
 | Withdrawals beside deposits called back twice and late | 12,001 | 0 | 13 ms | 23 ms |
 
-A runner tops out near 170 transfers a second; the same commit at 200 ranged from 52 ms to 3 s p99 depending on the machine. Treat the numbers as an order of magnitude; every run is in [benchmarks](docs/benchmarks.md).
+Runners differ, so treat the numbers as an order of magnitude; every run, and why not 200 a second, is in [benchmarks](docs/benchmarks.md).
 
 ## Limits
 
@@ -166,24 +160,13 @@ A runner tops out near 170 transfers a second; the same commit at 200 ranged fro
 
 ## Documentation
 
-| Doc | Purpose |
-|-----|---------|
-| [system-architecture.md](docs/system-architecture.md) | Processes, data, a request end to end |
-| [ledger-design.md](docs/ledger-design.md) | Chart of accounts and every money flow as journal entries |
-| [api-guide.md](docs/api-guide.md) | Sign-in, idempotency, errors, gRPC and webhooks for clients |
-| [benchmarks.md](docs/benchmarks.md) | Load and chaos results with their hardware |
-| [incidents/](docs/incidents) | Incident reports |
-| [code-standards.md](docs/code-standards.md) | Layout, naming, Go, SQL, API, commits |
-| [architecture-and-patterns.md](docs/architecture-and-patterns.md) | Layers and the patterns each domain uses |
-| [business-rules.md](docs/business-rules.md) | Business time, amounts, fees, limits |
-| [error-codes.md](docs/error-codes.md) | Every error the API returns |
-| [security-and-data-protection.md](docs/security-and-data-protection.md) | Threat model, database roles, personal data |
-| [quality-assurance.md](docs/quality-assurance.md) | Test strategy, CI gates, release checklist |
-| [service-level-objectives.md](docs/service-level-objectives.md) | Objectives and the alerts built on them |
-| [runbook.md](docs/runbook.md) | What to do when an alert fires |
-| [adr/](docs/adr) | Architecture decisions |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Set up, checks, pull requests |
-| [SECURITY.md](SECURITY.md) | Report a vulnerability, what is in scope |
+| For | Docs |
+|---|---|
+| Clients | [API guide](docs/api-guide.md) · [error codes](docs/error-codes.md) · [versioning and compatibility](docs/versioning-and-compatibility.md) |
+| Everyone | [system architecture](docs/system-architecture.md) · [ledger design](docs/ledger-design.md) · [business rules](docs/business-rules.md) · [decisions](docs/adr) |
+| Operators | [configuration](docs/configuration.md) · [service level objectives](docs/service-level-objectives.md) · [runbook](docs/runbook.md) · [timeouts and failure modes](docs/timeouts-and-failure-modes.md) · [security and data protection](docs/security-and-data-protection.md) · [benchmarks](docs/benchmarks.md) · [incidents](docs/incidents) |
+| Contributors | [contributing](CONTRIBUTING.md) · [code standards](docs/code-standards.md) · [architecture and patterns](docs/architecture-and-patterns.md) · [tech stack](docs/tech-stack.md) · [testing conventions](docs/testing-conventions.md) · [quality assurance](docs/quality-assurance.md) · [review checklist](docs/code-review-checklist.md) |
+| Security reports | [SECURITY.md](SECURITY.md) |
 
 ## License
 
