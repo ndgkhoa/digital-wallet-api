@@ -13,9 +13,7 @@ http:
       value: "{{$randomUUID}}"
     - name: Transaction-PIN
       value: "{{samplePin}}"
-  auth:
-    type: bearer
-    token: "{{payerToken}}"
+  auth: inherit
 
 runtime:
   scripts:

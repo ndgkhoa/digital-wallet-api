@@ -1,0 +1,8 @@
+info:
+  name: identity
+  seq: 4
+
+request:
+  auth:
+    type: bearer
+    token: "{{accessToken}}"

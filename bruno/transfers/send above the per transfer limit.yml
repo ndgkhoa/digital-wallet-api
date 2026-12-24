@@ -11,9 +11,7 @@ http:
       value: "{{limitKey}}"
     - name: Transaction-PIN
       value: "{{samplePin}}"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+  auth: inherit
   body:
     type: json
     data: |-

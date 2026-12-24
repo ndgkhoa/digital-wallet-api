@@ -6,9 +6,7 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/v1/admin/wallets/{{freezeWalletId}}/unfreeze"
-  auth:
-    type: bearer
-    token: "{{walletsOperatorToken}}"
+  auth: inherit
   body:
     type: json
     data: |-

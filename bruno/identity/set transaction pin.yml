@@ -6,9 +6,7 @@ info:
 http:
   method: PUT
   url: "{{baseUrl}}/v1/me/pin"
-  auth:
-    type: bearer
-    token: "{{accessToken}}"
+  auth: inherit
   body:
     type: json
     data: |-

@@ -6,9 +6,7 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/v1/transfers/quote"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+  auth: inherit
   body:
     type: json
     data: |-

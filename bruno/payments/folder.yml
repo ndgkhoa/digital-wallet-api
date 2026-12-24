@@ -1,0 +1,8 @@
+info:
+  name: payments
+  seq: 6
+
+request:
+  auth:
+    type: bearer
+    token: "{{payerToken}}"
