@@ -18,7 +18,7 @@ make seed     # the sample users in internal/sample/data.json (0900000001 to 090
 make test-e2e # seeds, then runs the Bruno collection against that stack
 ```
 
-`make help` lists every target. The stack's database passwords have local defaults; set `POSTGRES_PASSWORD`, `WALLET_OWNER_PASSWORD`, `WALLET_APP_PASSWORD` and `WALLET_READONLY_PASSWORD` in your shell or in `deploy/.env` to change them.
+`make help` lists every target. Versions Dependabot cannot see are bumped by hand together: golangci-lint in `Makefile` and `.github/workflows/ci.yml`, and the oasdiff image in `Makefile`. The stack's database passwords have local defaults; set `POSTGRES_PASSWORD`, `WALLET_OWNER_PASSWORD`, `WALLET_APP_PASSWORD` and `WALLET_READONLY_PASSWORD` in your shell or in `deploy/.env` to change them.
 
 ## Make a change
 

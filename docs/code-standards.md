@@ -123,7 +123,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - No soft delete. Rows move between states; journal, posting and audit rows never change at all.
 - The app connects as `wallet_app`, which cannot run DDL or change journal and audit rows; migrations run as `wallet_owner`. See [database roles](security-and-data-protection.md#database-roles).
 - `SELECT ... FOR UPDATE` only inside the transaction helper. Reports and exports set `statement_timeout`.
-- Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass.
+- Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass. A file with `-- +goose NO TRANSACTION` (for `CREATE INDEX CONCURRENTLY`) also starts with `-- squawk-disable-assume-in-transaction`, so squawk reads it as goose runs it, instead of ignoring rules one statement at a time.
 - A migration changes only until a release tag contains it. Before that it may be edited in place, and local databases are rebuilt with `make down up`; after it, a change is a new migration.
 
 ## Generated code
