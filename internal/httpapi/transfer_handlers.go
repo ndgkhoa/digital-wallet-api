@@ -68,13 +68,13 @@ func (s *Server) QuoteTransfer(ctx context.Context, request gen.QuoteTransferReq
 
 // walletRef reads the one recipient field the contract allows.
 func walletRef(recipient gen.Recipient) identity.WalletRef {
+	var ref identity.WalletRef
 	if recipient.PhoneNumber != nil {
-		return identity.WalletRef{PhoneNumber: *recipient.PhoneNumber}
+		ref.PhoneNumber = *recipient.PhoneNumber
+	} else if recipient.WalletId != nil {
+		ref.ID = *recipient.WalletId
 	}
-	if recipient.WalletId != nil {
-		return identity.WalletRef{ID: *recipient.WalletId}
-	}
-	return identity.WalletRef{}
+	return ref
 }
 
 func (s *Server) ListTransfers(ctx context.Context, request gen.ListTransfersRequestObject) (gen.ListTransfersResponseObject, error) {
