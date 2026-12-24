@@ -13,10 +13,12 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 )
 
-// Payers finds a customer's own wallet and checks the PIN they approve payments with.
+// Payers finds a customer's own wallet and checks the PIN they approve payments with; it also names the
+// merchant who asks.
 type Payers interface {
 	WalletOf(ctx context.Context, userID uuid.UUID) (identity.Wallet, error)
 	VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) error
+	FullName(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
 // Approvals is the customer's side of a payment: seeing what a merchant asks for and agreeing to it.
@@ -45,7 +47,7 @@ func (a *Approvals) Get(ctx context.Context, userID, id uuid.UUID) (Hold, error)
 	if !h.visibleTo(wallet.ID) {
 		return Hold{}, ErrHoldNotFound
 	}
-	return a.holds.repo.withMerchantName(ctx, h)
+	return a.withMerchantName(ctx, h)
 }
 
 // Approve checks the PIN, then holds the payment in the customer's wallet after the checks of a transfer.
@@ -62,7 +64,7 @@ func (a *Approvals) Approve(ctx context.Context, cmd ApproveCommand) (Result, er
 	if err != nil {
 		return Result{}, err
 	}
-	result.Hold, err = a.holds.repo.withMerchantName(ctx, result.Hold)
+	result.Hold, err = a.withMerchantName(ctx, result.Hold)
 	return result, err
 }
 
@@ -137,4 +139,14 @@ func (a *Approvals) approveLocked(ctx context.Context, tx pgx.Tx, lease idempote
 		return Hold{}, err
 	}
 	return h, s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: h.id})
+}
+
+// withMerchantName adds the merchant's name for the customer deciding on the payment.
+func (a *Approvals) withMerchantName(ctx context.Context, h Hold) (Hold, error) {
+	name, err := a.payers.FullName(ctx, h.merchantID)
+	if err != nil {
+		return Hold{}, fmt.Errorf("read merchant name: %w", err)
+	}
+	h.merchantName = name
+	return h, nil
 }

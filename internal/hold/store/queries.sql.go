@@ -69,18 +69,6 @@ func (q *Queries) GetHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 	return i, err
 }
 
-const getMerchantName = `-- name: GetMerchantName :one
-SELECT full_name FROM users WHERE id = $1
-`
-
-// The customer approving a payment sees who asks for it.
-func (q *Queries) GetMerchantName(ctx context.Context, id uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, getMerchantName, id)
-	var full_name string
-	err := row.Scan(&full_name)
-	return full_name, err
-}
-
 const insertHold = `-- name: InsertHold :exec
 INSERT INTO holds (
   id, reference, merchant_id, merchant_account_id, amount, currency, description,
@@ -154,6 +142,7 @@ const lockHold = `-- name: LockHold :one
 SELECT id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, captured, released, refunded, currency, description, status, hold_seconds, authorized_at, expires_at, created_at, updated_at FROM holds WHERE id = $1 FOR UPDATE
 `
 
+// The customer approving a payment sees who asks for it.
 // Locked so concurrent captures, releases and refunds of one hold apply one at a time.
 func (q *Queries) LockHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 	row := q.db.QueryRow(ctx, lockHold, id)

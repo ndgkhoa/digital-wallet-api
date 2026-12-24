@@ -62,16 +62,6 @@ func (r *repository) get(ctx context.Context, id uuid.UUID) (Hold, error) {
 	return toHold(row, err)
 }
 
-// withMerchantName adds the merchant's name for the customer deciding on the payment.
-func (r *repository) withMerchantName(ctx context.Context, h Hold) (Hold, error) {
-	name, err := r.q.GetMerchantName(ctx, h.merchantID)
-	if err != nil {
-		return Hold{}, fmt.Errorf("read merchant name: %w", err)
-	}
-	h.merchantName = name
-	return h, nil
-}
-
 func (r *repository) lock(ctx context.Context, id uuid.UUID) (Hold, error) {
 	row, err := r.q.LockHold(ctx, id)
 	return toHold(row, err)
