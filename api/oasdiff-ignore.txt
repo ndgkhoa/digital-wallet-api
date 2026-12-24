@@ -1,3 +1,2 @@
-# Breaking changes made on purpose, one per line as oasdiff reports them; each says why.
-# Registration asks 15 characters, as NIST SP 800-63B-4 asks of a password that alone signs in; login is unchanged.
+# Registration asks 15 characters, as NIST SP 800-63B-4 does; login is unchanged.
 POST /v1/users the `password` request property's minLength was increased from `8` to `15`

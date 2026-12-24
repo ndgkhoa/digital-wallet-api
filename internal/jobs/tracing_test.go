@@ -18,8 +18,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// TestClient_LinksAJobToTheTraceThatInsertedIt swaps the global tracer.
-//
 //nolint:paralleltest // the global tracer provider and propagator are process-wide
 func TestClient_LinksAJobToTheTraceThatInsertedIt(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()

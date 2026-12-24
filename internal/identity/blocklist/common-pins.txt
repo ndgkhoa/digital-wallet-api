@@ -1,5 +1,4 @@
-# Common six-digit PINs: every six-digit entry of 100k-most-used-passwords-NCSC.txt from SecLists
-# (github.com/danielmiessler/SecLists, MIT licence), most used first.
+# Six-digit entries of NCSC's 100k most used, in that order; SecLists, MIT
 123456
 111111
 123123

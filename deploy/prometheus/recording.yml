@@ -1,5 +1,4 @@
-# SLIs of docs/service-level-objectives.md, over the alerts' windows.
-# Moving money adds merchants' gRPC calls; server-fault statuses are errors.
+# SLIs of docs/service-level-objectives.md; moving money includes merchants' gRPC.
 groups:
   - name: slo
     rules:
