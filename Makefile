@@ -83,8 +83,8 @@ test-short: ## Run tests that need no containers
 	go test -short -race ./...
 
 test-e2e: $(NODE_DEPS) seed ## Run the Bruno collection against the stack started by make up
-	# The bru CLI cannot call gRPC; the payments/ requests are for the Bruno app, and Go tests cover them.
-	cd bruno && $(BRU) run --env local --bail --exclude-tags=grpc
+	# The bru CLI cannot call gRPC, nor what needs a payment made over it; Go tests cover both.
+	cd bruno && $(BRU) run --env local --bail --exclude-tags=grpc,needs-grpc
 
 vuln: ## Check dependencies for known vulnerabilities
 	$(TOOL) govulncheck ./...

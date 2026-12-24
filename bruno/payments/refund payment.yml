@@ -6,7 +6,7 @@ info:
     - grpc
 
 grpc:
-  url: grpcs://localhost:9090
+  url: "{{grpcUrl}}"
   method: /wallet.v1.PaymentService/RefundPayment
   methodType: unary
   message:
@@ -17,3 +17,11 @@ grpc:
           "payment_id": "{{paymentId}}",
           "amount": { "minor": "50000", "currency": "VND" }
         }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        test("refunds part of what was captured", function() {
+          expect(bru.grpc.response.statusCode).to.equal(0);
+        });
