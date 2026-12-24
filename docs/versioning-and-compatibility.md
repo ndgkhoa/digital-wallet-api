@@ -2,6 +2,8 @@
 
 The service is versioned with [Semantic Versioning](https://semver.org/). release-please reads the commit types and proposes the next version.
 
+release-please also sets `info.version` in `api/openapi.yaml` (the line marked `x-release-please-version`), so the contract names the release it ships with.
+
 Each release publishes the image as `ghcr.io/ndgkhoa/digital-wallet-api:<version>` (`1.2.3`), `:<major>.<minor>` (`1.2`) and `:<major>` (`1`), plus `sha-<commit>`. Deploy by version or digest; the shorter tags follow the newest release of that line for those who choose to.
 
 ## What each number means
