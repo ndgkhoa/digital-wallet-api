@@ -1,7 +1,6 @@
 name: load
 
-# On demand or with the load-test label: ten minutes is too long per push.
-# Shared runners reach 200 transfers a second only on good days, so check 100.
+# On demand or by label, as it takes ten minutes; shared runners judge at 100/s.
 on:
   workflow_dispatch:
     inputs:

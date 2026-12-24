@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# One chaos run: load while services die and the bank is cut, then checks
-# that every invariant holds and each acknowledged transfer exists once.
-#
-# Usage: test/chaos/run.sh [duration in seconds]   (make chaos CHAOS_SECONDS=600)
+# Load while services die and the bank is cut, then every invariant: [seconds]
 set -euo pipefail
 
 seconds=${1:-600}
@@ -68,8 +65,7 @@ log "load done; heal everything and let the jobs drain"
 curl -fsS -X POST -d '{"enabled":true}' http://127.0.0.1:8474/proxies/bank >/dev/null
 "${compose[@]}" up -d --wait
 
-# Drained: no withdrawal waits for the bank and no funding job is left.
-# A job failed four times waits about ten minutes for its fifth attempt.
+# Drained: nothing waits for the bank; a job's fifth try can take ten minutes.
 for _ in $(seq 1 180); do
   waiting=$(psql_wallet -c "SELECT (SELECT count(*) FROM withdrawals WHERE status IN ('pending', 'processing'))
     + (SELECT count(*) FROM river_job WHERE state IN ('available', 'running', 'retryable', 'scheduled')
