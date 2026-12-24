@@ -61,7 +61,7 @@ func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err err
 	for i := range opts.Customers {
 		phone := sample.LoadCustomerPhone(i)
 		group.Go(func() error {
-			return seedUser(groupCtx, cfg, db, d, logger, phone, "Khách hàng tải", identity.RoleCustomer, samples.LoadCustomers.Balance)
+			return seedUser(groupCtx, cfg, db, d, logger, phone, "Load Customer", identity.RoleCustomer, samples.LoadCustomers.Balance)
 		})
 	}
 	if err := group.Wait(); err != nil {
