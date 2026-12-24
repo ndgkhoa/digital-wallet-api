@@ -49,12 +49,12 @@ func (s *Service) BindMerchant(ctx context.Context, userID uuid.UUID, clientIden
 	if clientIdentity == "" || len(clientIdentity) > 255 {
 		return fmt.Errorf("%w: client identity must be 1 to 255 characters", ErrInvalidRegistration)
 	}
-	return s.repo.InsertMerchant(ctx, userID, clientIdentity, s.deps.Clock.Now())
+	return s.repo.insertMerchant(ctx, userID, clientIdentity, s.deps.Clock.Now())
 }
 
 // Merchant finds the merchant a verified client certificate names; a closed one is not found.
 func (w *Wallets) Merchant(ctx context.Context, clientIdentity string) (Merchant, error) {
-	wallet, err := w.repo.MerchantWallet(ctx, clientIdentity)
+	wallet, err := w.repo.merchantWallet(ctx, clientIdentity)
 	if err != nil {
 		return Merchant{}, err
 	}
@@ -63,12 +63,12 @@ func (w *Wallets) Merchant(ctx context.Context, clientIdentity string) (Merchant
 
 // ReceiptAccounts lists the receipt accounts of the wallet that owns accountID, in shard order.
 func (s *Service) ReceiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
-	return s.repo.ReceiptAccounts(ctx, accountID)
+	return s.repo.receiptAccounts(ctx, accountID)
 }
 
 // ReceiptAccounts lists the receipt accounts of the wallet that owns accountID, in shard order.
 func (w *Wallets) ReceiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
-	return w.repo.ReceiptAccounts(ctx, accountID)
+	return w.repo.receiptAccounts(ctx, accountID)
 }
 
 func (s *Service) openReceiptAccounts(ctx context.Context, tx pgx.Tx, walletID uuid.UUID, currency money.Currency) error {
@@ -78,7 +78,7 @@ func (s *Service) openReceiptAccounts(ctx context.Context, tx pgx.Tx, walletID u
 		if err != nil {
 			return err
 		}
-		if err := repo.InsertReceiptAccount(ctx, walletID, shard, account.ID(), currency); err != nil {
+		if err := repo.insertReceiptAccount(ctx, walletID, shard, account.ID(), currency); err != nil {
 			return err
 		}
 	}

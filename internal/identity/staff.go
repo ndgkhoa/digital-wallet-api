@@ -23,5 +23,5 @@ func NewStaff(db *postgres.DB) (*Staff, error) {
 
 // ActiveRole is the role of an active user; a closed or unknown one is ErrUserNotFound.
 func (s *Staff) ActiveRole(ctx context.Context, userID uuid.UUID) (Role, error) {
-	return s.repo.ActiveRole(ctx, userID)
+	return s.repo.activeRole(ctx, userID)
 }

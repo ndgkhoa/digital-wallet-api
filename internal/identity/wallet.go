@@ -37,7 +37,7 @@ type WalletRef struct {
 }
 
 func (s *Service) WalletOf(ctx context.Context, userID uuid.UUID) (Wallet, error) {
-	return s.repo.WalletByUser(ctx, userID)
+	return s.repo.walletByUser(ctx, userID)
 }
 
 // FindWallet treats a closed wallet as missing.
@@ -56,7 +56,7 @@ func (s *Service) FindWallet(ctx context.Context, ref WalletRef) (Wallet, error)
 		if parseErr != nil {
 			return Wallet{}, parseErr
 		}
-		wallet, err = s.repo.WalletByPhone(ctx, phone)
+		wallet, err = s.repo.walletByPhone(ctx, phone)
 	}
 	if err != nil {
 		return Wallet{}, err
@@ -69,7 +69,7 @@ func (s *Service) FindWallet(ctx context.Context, ref WalletRef) (Wallet, error)
 
 // FullName is the name a sender sees to check they picked the right recipient.
 func (s *Service) FullName(ctx context.Context, userID uuid.UUID) (string, error) {
-	profile, err := s.repo.Profile(ctx, userID)
+	profile, err := s.repo.profile(ctx, userID)
 	if err != nil {
 		return "", err
 	}
@@ -78,7 +78,7 @@ func (s *Service) FullName(ctx context.Context, userID uuid.UUID) (string, error
 
 // WalletStatuses reads in the caller's transaction, after its ledger locks.
 func (s *Service) WalletStatuses(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
-	return s.repo.WithTx(tx).WalletStatuses(ctx, ids)
+	return s.repo.WithTx(tx).walletStatuses(ctx, ids)
 }
 
 // Wallets reads wallets without sign-in machinery, for the worker.
@@ -100,11 +100,11 @@ func (w *Wallets) Find(ctx context.Context, id uuid.UUID) (Wallet, error) {
 
 // Statuses reads in the caller's transaction, after its ledger locks.
 func (w *Wallets) Statuses(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
-	return w.repo.WithTx(tx).WalletStatuses(ctx, ids)
+	return w.repo.WithTx(tx).walletStatuses(ctx, ids)
 }
 
 func openWallet(ctx context.Context, repo *repository, id uuid.UUID) (Wallet, error) {
-	wallet, err := repo.WalletByID(ctx, id)
+	wallet, err := repo.walletByID(ctx, id)
 	if err != nil {
 		return Wallet{}, err
 	}

@@ -45,11 +45,11 @@ func (s *Service) OpenAccount(ctx context.Context, tx pgx.Tx, cmd OpenAccountCom
 	if err := cmd.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.WithTx(tx).InsertAccount(ctx, cmd)
+	return s.repo.WithTx(tx).insertAccount(ctx, cmd)
 }
 
 func (s *Service) Account(ctx context.Context, id uuid.UUID) (*Account, error) {
-	return s.repo.Account(ctx, id)
+	return s.repo.account(ctx, id)
 }
 
 // LockAccount holds the account until the caller's transaction ends.
@@ -63,7 +63,7 @@ func (s *Service) LockAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Ac
 
 // LockAccounts locks in ID order, like Post, so callers cannot deadlock.
 func (s *Service) LockAccounts(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]*Account, error) {
-	locked, err := s.repo.WithTx(tx).LockAccounts(ctx, ids)
+	locked, err := s.repo.WithTx(tx).lockAccounts(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (s *Service) LockAccounts(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID)
 }
 
 func (s *Service) SystemAccount(ctx context.Context, code SystemAccount, currency money.Currency) (*Account, error) {
-	return s.repo.SystemAccount(ctx, code, currency)
+	return s.repo.systemAccount(ctx, code, currency)
 }
 
 // SystemAccountID caches the ID, saving a query per posting.
@@ -85,7 +85,7 @@ func (s *Service) SystemAccountID(ctx context.Context, code SystemAccount, curre
 	if id, ok := s.systemIDs.Load(key); ok {
 		return id.(uuid.UUID), nil
 	}
-	account, err := s.repo.SystemAccount(ctx, code, currency)
+	account, err := s.repo.systemAccount(ctx, code, currency)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -99,12 +99,12 @@ func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, erro
 		return Entry{}, fmt.Errorf("%w: build it with NewEntry", ErrInvalidEntry)
 	}
 	repo := s.repo.WithTx(tx)
-	createdAt, err := repo.InsertEntry(ctx, entry)
+	createdAt, err := repo.insertEntry(ctx, entry)
 	if err != nil {
 		return Entry{}, err
 	}
 	ids := entry.accountIDs()
-	locked, err := repo.LockAccounts(ctx, ids)
+	locked, err := repo.lockAccounts(ctx, ids)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -121,10 +121,10 @@ func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, erro
 			return Entry{}, err
 		}
 	}
-	if err := repo.InsertPostings(ctx, entry, locked); err != nil {
+	if err := repo.insertPostings(ctx, entry, locked); err != nil {
 		return Entry{}, err
 	}
-	if err := repo.SaveBalances(ctx, accounts); err != nil {
+	if err := repo.saveBalances(ctx, accounts); err != nil {
 		return Entry{}, err
 	}
 	entry.createdAt = createdAt
@@ -182,14 +182,14 @@ func (s *Service) Verify(ctx context.Context) (VerifyReport, error) {
 	var report VerifyReport
 	err := s.db.InSnapshot(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
-		if err := repo.AllowReportStatements(ctx); err != nil {
+		if err := repo.allowReportStatements(ctx); err != nil {
 			return err
 		}
 		var err error
-		if report.MismatchedAccounts, err = repo.BalanceMismatches(ctx); err != nil {
+		if report.MismatchedAccounts, err = repo.balanceMismatches(ctx); err != nil {
 			return err
 		}
-		report.UnbalancedEntries, err = repo.UnbalancedEntries(ctx)
+		report.UnbalancedEntries, err = repo.unbalancedEntries(ctx)
 		return err
 	})
 	if err != nil {

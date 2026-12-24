@@ -72,7 +72,7 @@ func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) er
 	if err := cmd.Validate(); err != nil {
 		return err
 	}
-	hash, err := s.repo.PasswordHash(ctx, actor.UserID)
+	hash, err := s.repo.passwordHash(ctx, actor.UserID)
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) er
 		return err
 	}
 	return s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		if err := s.repo.WithTx(tx).UpsertPIN(ctx, actor.UserID, pinHash); err != nil {
+		if err := s.repo.WithTx(tx).upsertPIN(ctx, actor.UserID, pinHash); err != nil {
 			return err
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: actor.UserID, Action: "pin.set", SubjectID: actor.UserID})
@@ -100,7 +100,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 	var outcome error
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
-		state, err := repo.LockPIN(ctx, userID)
+		state, err := repo.lockPIN(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 			if state.attempts == (pinAttempts{}) {
 				return nil
 			}
-			return repo.SavePINAttempts(ctx, userID, pinAttempts{})
+			return repo.savePINAttempts(ctx, userID, pinAttempts{})
 		}
 		outcome, err = s.wrongPIN(ctx, tx, userID, state.attempts, now)
 		return err
@@ -137,18 +137,18 @@ func (s *Service) wrongPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID, a p
 	repo := s.repo.WithTx(tx)
 	if a.failedAttempts+1 < maxPINAttempts {
 		a.failedAttempts++
-		return &PINIncorrectError{AttemptsLeft: maxPINAttempts - a.failedAttempts}, repo.SavePINAttempts(ctx, userID, a)
+		return &PINIncorrectError{AttemptsLeft: maxPINAttempts - a.failedAttempts}, repo.savePINAttempts(ctx, userID, a)
 	}
 	a.failedAttempts, a.lockouts = 0, a.lockouts+1
 	if a.lockouts >= maxPINLockouts {
 		a.lockedUntil = time.Time{}
-		if err := repo.SavePINAttempts(ctx, userID, a); err != nil {
+		if err := repo.savePINAttempts(ctx, userID, a); err != nil {
 			return nil, err
 		}
 		return ErrPINBlocked, s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: userID, Action: "pin.blocked", SubjectID: userID})
 	}
 	a.lockedUntil = now.Add(pinLockout)
-	if err := repo.SavePINAttempts(ctx, userID, a); err != nil {
+	if err := repo.savePINAttempts(ctx, userID, a); err != nil {
 		return nil, err
 	}
 	locked := &PINLockedError{Until: a.lockedUntil, RetryAfter: pinLockout}
