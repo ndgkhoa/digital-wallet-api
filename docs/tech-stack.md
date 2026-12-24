@@ -64,6 +64,8 @@ Each tool is pinned to an exact version. No `latest`.
 - Go tools are `tool` lines in `tools/go.mod`, a module of their own so their dependencies never change the service's, run with `go tool -modfile=tools/go.mod <name>`. Dependabot updates them.
 - golangci-lint is the exception: its docs support only the release binary. `make setup` installs it into `bin/`; CI uses `golangci-lint-action`. The version is pinned in both `Makefile` and the workflow and changes in the same commit.
 - Node.js tools (Spectral and its OWASP ruleset, squawk, Bruno CLI, commitlint) are exact versions in `package.json` with `package-lock.json`, installed by `npm ci` and run with `npx --no`; Dependabot updates them. The Node.js version is in `.nvmrc`.
+- Bruno CLI 4.4 pins dependencies with published advisories (axios, ws, domutils, faker, csv-parse, uuid, Google auth). `overrides` in `package.json` lift each to its patched release; the whole Bruno collection, with the JUnit reporter, passes on them. Drop an override once Bruno's own range includes the fix, and run the collection after changing any of them.
+- `tools/go.mod` raises `mholt/archives` above what gitleaks asks for, to v0.1.5, which reads rar and xz through the patched `rardecode` and `xz`. Raising `rardecode` alone breaks the gitleaks build.
 - gitleaks is a Go tool like the others, so the hook, CI and the nightly full-history scan use the same version. It runs its default rules; a finding checked and known safe goes in `.gitleaksignore` by fingerprint, never as an allowlist pattern.
 - Docker images (oasdiff) are pinned in `Makefile`; actions and other images in the workflow.
 
