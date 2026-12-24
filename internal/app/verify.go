@@ -49,8 +49,8 @@ type bankComparison struct {
 // every finished idempotency key names its transfer or withdrawal and back, and, given the simulator, the bank's
 // totals match ours. Any role that reads will do.
 func Verify(ctx context.Context, cfg Config, info Info, opts VerifyOptions) error {
-	if cfg.DB.URL == "" {
-		return errors.New("WALLET_DB_URL is required")
+	if err := cfg.requireDB(); err != nil {
+		return err
 	}
 	logger, _ := newLogger(cfg, info)
 	db, err := connect(ctx, cfg)
