@@ -7,7 +7,7 @@ import (
 
 const BasisPointsPerWhole = 10_000
 
-// MulBasisPoints rounds half up to a whole minor unit: 33,333 đ at 50 bp is 166.665 đ, so 167 đ.
+// MulBasisPoints rounds half up to a whole minor unit: 33,333 VND at 50 bp is 166.665 VND, so 167 VND.
 func (a Amount) MulBasisPoints(bps int64) (Amount, error) {
 	if a.minor < 0 || bps < 0 || bps > BasisPointsPerWhole {
 		return Amount{}, fmt.Errorf("%w: %s at %d bp", ErrInvalidAmount, a, bps)

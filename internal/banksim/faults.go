@@ -18,7 +18,7 @@ type Faults struct {
 	Reject            bool          // the payout fails at the bank
 	DuplicateCallback bool          // send the callback twice
 	LateCallback      time.Duration // send the callback this late
-	WrongAmount       bool          // report 1 đồng more than was sent, for reconciliation
+	WrongAmount       bool          // report 1 dong more than was sent, for reconciliation
 	NoCallback        bool          // never send the callback, so the wallet never books it
 	SettleNextDay     bool          // settle on the next business day, after the cut-off
 	OmitFromFile      bool          // leave the transaction out of the settlement file

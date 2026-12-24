@@ -424,7 +424,7 @@ type CreateTransferRequest struct {
 
 	// Note Message shown to both sides.
 	//
-	// Example: Tiền cơm trưa
+	// Example: Lunch money
 	Note *string `json:"note,omitempty"`
 
 	// Recipient Who receives the money, by phone number or wallet ID; exactly one.
@@ -549,7 +549,7 @@ type LedgerAccount struct {
 	// Example: false
 	AllowNegative bool `json:"allow_negative"`
 
-	// Balance Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Balance Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Balance MinorUnits `json:"balance"`
@@ -559,7 +559,7 @@ type LedgerAccount struct {
 	// Example: bank_settlement
 	Code *string `json:"code,omitempty"`
 
-	// Credits Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Credits Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Credits MinorUnits `json:"credits"`
@@ -569,7 +569,7 @@ type LedgerAccount struct {
 	// Example: VND
 	Currency string `json:"currency"`
 
-	// Debits Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Debits Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Debits MinorUnits `json:"debits"`
@@ -602,12 +602,12 @@ type LedgerPosting struct {
 	// Example: 3
 	AccountVersion int64 `json:"account_version"`
 
-	// Amount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Amount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Amount MinorUnits `json:"amount"`
 
-	// BalanceAfter Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// BalanceAfter Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	BalanceAfter MinorUnits `json:"balance_after"`
@@ -648,7 +648,7 @@ type LedgerPosting struct {
 // Example: credit
 type LedgerPostingDirection string
 
-// MinorUnits Amount in minor units of the currency; VND has none, so this is whole đồng.
+// MinorUnits Amount in minor units of the currency; VND has none, so this is whole dong.
 //
 // Example: 150000
 type MinorUnits = string
@@ -660,7 +660,7 @@ type Password = string
 
 // Payment defines model for Payment.
 type Payment struct {
-	// Amount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Amount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Amount MinorUnits `json:"amount"`
@@ -670,7 +670,7 @@ type Payment struct {
 	// Example: 2026-12-21T03:01:00Z
 	AuthorizedAt *time.Time `json:"authorized_at,omitempty"`
 
-	// Captured Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Captured Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Captured MinorUnits `json:"captured"`
@@ -687,7 +687,7 @@ type Payment struct {
 
 	// Description What the merchant says the payment is for.
 	//
-	// Example: Đơn hàng 42
+	// Example: Order 42
 	Description string `json:"description"`
 
 	// ExpiresAt The approval deadline while pending, then when what is still held comes back.
@@ -702,7 +702,7 @@ type Payment struct {
 
 	// MerchantName Who asks for the money.
 	//
-	// Example: Cửa hàng Thanh toán
+	// Example: Sample Merchant
 	MerchantName string `json:"merchant_name"`
 
 	// Reference Short code the merchant and the customer both see.
@@ -710,12 +710,12 @@ type Payment struct {
 	// Example: PAY-4MZ7KQ2XWB
 	Reference string `json:"reference"`
 
-	// Refunded Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Refunded Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Refunded MinorUnits `json:"refunded"`
 
-	// Released Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Released Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Released MinorUnits `json:"released"`
@@ -823,7 +823,7 @@ type Profile struct {
 
 	// FullName Name shown to people sending money to this user.
 	//
-	// Example: Nguyễn Văn An
+	// Example: Customer One
 	FullName string `json:"full_name"`
 
 	// Id User ID.
@@ -903,7 +903,7 @@ type RefreshSessionRequest struct {
 type RegisterUserRequest struct {
 	// FullName Name shown to people sending money to this user.
 	//
-	// Example: Nguyễn Văn An
+	// Example: Customer One
 	FullName string `json:"full_name"`
 
 	// Password Between 8 and 128 characters.
@@ -1037,7 +1037,7 @@ type SettlementBreak struct {
 	// Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a94
 	AssigneeId *openapi_types.UUID `json:"assignee_id,omitempty"`
 
-	// BankAmount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// BankAmount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	BankAmount *MinorUnits `json:"bank_amount,omitempty"`
@@ -1067,7 +1067,7 @@ type SettlementBreak struct {
 	// Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a91
 	Id openapi_types.UUID `json:"id"`
 
-	// LedgerAmount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// LedgerAmount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	LedgerAmount *MinorUnits `json:"ledger_amount,omitempty"`
@@ -1154,7 +1154,7 @@ type SettlementBreakType string
 
 // Transfer defines model for Transfer.
 type Transfer struct {
-	// Amount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Amount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Amount MinorUnits `json:"amount"`
@@ -1174,7 +1174,7 @@ type Transfer struct {
 	// Example: insufficient_funds
 	FailureCode *string `json:"failure_code,omitempty"`
 
-	// Fee Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Fee Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Fee MinorUnits `json:"fee"`
@@ -1186,7 +1186,7 @@ type Transfer struct {
 
 	// Note Message shown to both sides.
 	//
-	// Example: Tiền cơm trưa
+	// Example: Lunch money
 	Note string `json:"note"`
 
 	// RecipientWalletId Wallet the money reached.
@@ -1228,7 +1228,7 @@ type TransferPage struct {
 
 // TransferQuote defines model for TransferQuote.
 type TransferQuote struct {
-	// Amount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Amount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Amount MinorUnits `json:"amount"`
@@ -1238,20 +1238,20 @@ type TransferQuote struct {
 	// Example: VND
 	Currency string `json:"currency"`
 
-	// Fee Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Fee Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Fee MinorUnits `json:"fee"`
 
 	// RecipientName The recipient's full name, for the customer to check before sending.
 	//
-	// Example: Nguyễn Văn An
+	// Example: Customer One
 	RecipientName string `json:"recipient_name"`
 
 	// RecipientWalletId Example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
 	RecipientWalletId openapi_types.UUID `json:"recipient_wallet_id"`
 
-	// Total Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Total Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Total MinorUnits `json:"total"`
@@ -1281,7 +1281,7 @@ type WalletStatusChangeRequest struct {
 
 // Withdrawal defines model for Withdrawal.
 type Withdrawal struct {
-	// Amount Amount in minor units of the currency; VND has none, so this is whole đồng.
+	// Amount Amount in minor units of the currency; VND has none, so this is whole dong.
 	//
 	// Example: 150000
 	Amount MinorUnits `json:"amount"`

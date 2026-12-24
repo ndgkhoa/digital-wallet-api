@@ -1633,7 +1633,7 @@ components:
           pattern: '^[^<>]*$'
           minLength: 1
           maxLength: 100
-          example: Nguyễn Văn An
+          example: Customer One
         password:
           $ref: '#/components/schemas/Password'
         privacy_policy_version:
@@ -1775,7 +1775,7 @@ components:
           example: logout
     MinorUnits:
       type: string
-      description: Amount in minor units of the currency; VND has none, so this is whole đồng.
+      description: Amount in minor units of the currency; VND has none, so this is whole dong.
       pattern: '^-?[0-9]{1,19}$'
       maxLength: 20
       example: '150000'
@@ -1983,7 +1983,7 @@ components:
           pattern: '^[^<>]*$'
           maxLength: 100
           description: Who asks for the money.
-          example: Cửa hàng Thanh toán
+          example: Sample Merchant
         status:
           type: string
           enum: [pending, authorized, captured, released, expired]
@@ -2011,7 +2011,7 @@ components:
           pattern: '^[^<>]*$'
           maxLength: 140
           description: What the merchant says the payment is for.
-          example: Đơn hàng 42
+          example: Order 42
         expires_at:
           type: string
           format: date-time
@@ -2317,7 +2317,7 @@ components:
           description: Message shown to both sides.
           maxLength: 140
           pattern: '^[^<>]*$'
-          example: Tiền cơm trưa
+          example: Lunch money
     WalletStatusChangeRequest:
       type: object
       additionalProperties: false
@@ -2380,7 +2380,7 @@ components:
           description: The recipient's full name, for the customer to check before sending.
           pattern: '^[^<>]*$'
           maxLength: 100
-          example: Nguyễn Văn An
+          example: Customer One
         amount:
           $ref: '#/components/schemas/MinorUnits'
         fee:
@@ -2463,7 +2463,7 @@ components:
           maxLength: 140
           pattern: '^[^<>]*$'
           description: Message shown to both sides.
-          example: Tiền cơm trưa
+          example: Lunch money
         created_at:
           type: string
           format: date-time
@@ -2565,7 +2565,7 @@ components:
           description: Name shown to people sending money to this user.
           pattern: '^[^<>]*$'
           maxLength: 100
-          example: Nguyễn Văn An
+          example: Customer One
         role:
           type: string
           enum: [customer, support, operator, admin]

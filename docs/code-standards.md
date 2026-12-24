@@ -86,7 +86,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 
 ## Money
 
-- An amount is a `money.Amount`: an immutable value of minor units and a currency, built with `money.New` or `money.Parse`. VND has no minor unit, so `Minor()` is đồng. Never `float64`.
+- An amount is a `money.Amount`: an immutable value of minor units and a currency, built with `money.New` or `money.Parse`. VND has no minor unit, so `Minor()` is dong. Never `float64`.
 - Arithmetic goes through `money` functions that fail on overflow and on mixed currencies.
 - The ledger is append-only. A mistake is corrected with a reversing entry, never `UPDATE` or `DELETE`. The database role used by the app has no such grant on journal tables.
 - Every journal entry balances to zero per currency. This is checked in Go and again by a deferred constraint trigger.

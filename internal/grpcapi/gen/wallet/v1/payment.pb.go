@@ -89,7 +89,7 @@ func (PaymentStatus) EnumDescriptor() ([]byte, []int) {
 	return file_wallet_v1_payment_proto_rawDescGZIP(), []int{0}
 }
 
-// Money is an amount in the minor unit of its currency; VND has none, so minor is whole đồng.
+// Money is an amount in the minor unit of its currency; VND has none, so minor is whole dong.
 type Money struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// minor is greater than zero.
