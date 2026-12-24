@@ -26,7 +26,7 @@ runtime:
   scripts:
     - type: before-request
       code: |-
-        bru.setVar("transferKey", "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9));
+        bru.setVar("transferKey", bru.interpolate("{{$randomUUID}}"));
     - type: after-response
       code: |-
         bru.setVar("transferId", res.body.id);

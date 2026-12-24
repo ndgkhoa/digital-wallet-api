@@ -6,7 +6,7 @@ info:
     - grpc
 
 grpc:
-  url: grpcs://localhost:9090
+  url: "{{grpcUrl}}"
   method: /wallet.v1.PaymentService/CreatePayment
   methodType: unary
   message:
@@ -24,3 +24,8 @@ runtime:
     - type: grpc:after-message-receive
       code: |-
         bru.setVar("paymentId", bru.grpc.response.message.data.payment.id);
+    - type: grpc:after-call-end
+      code: |-
+        test("creates the payment request", function() {
+          expect(bru.grpc.response.statusCode).to.equal(0);
+        });

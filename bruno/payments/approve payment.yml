@@ -3,7 +3,7 @@ info:
   type: http
   seq: 3
   tags:
-    - grpc
+    - needs-grpc
 
 http:
   method: POST

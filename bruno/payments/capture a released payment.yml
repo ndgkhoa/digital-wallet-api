@@ -6,7 +6,7 @@ info:
     - grpc
 
 grpc:
-  url: grpcs://localhost:9090
+  url: "{{grpcUrl}}"
   method: /wallet.v1.PaymentService/CapturePayment
   methodType: unary
   message:

@@ -32,7 +32,7 @@ runtime:
           await bru.sendRequest({
             method: "POST",
             url: bru.getEnvVar("baseUrl") + "/v1/transfers",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bru.getVar("freshToken"), "Idempotency-Key": "bruno-" + Date.now() + "-" + i + "-" + Math.floor(Math.random() * 1e9), "Transaction-PIN": "000000" },
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bru.getVar("freshToken"), "Idempotency-Key": bru.interpolate("{{$randomUUID}}"), "Transaction-PIN": "000000" },
             data: { recipient: { phone_number: bru.getEnvVar("customerTwoPhone") }, amount: "1000", currency: "VND" },
           }, function () {});
         }
