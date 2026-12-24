@@ -1,7 +1,10 @@
-# Recipes stop at the first failure, including one inside a pipe, and a file target left half-made is deleted.
+# Recipes stop at the first failure, including one inside a pipe, and a file target left half-made is deleted,
+# as in "bash strict mode" for make (tech.davis-hansson.com/p/make).
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DELETE_ON_ERROR:
+# A misspelled variable warns instead of expanding to nothing; no implicit rules, since every target is explicit.
+MAKEFLAGS += --warn-undefined-variables --no-builtin-rules
 
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
