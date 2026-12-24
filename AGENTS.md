@@ -29,7 +29,7 @@ Follow the patterns already in the closest package before inventing a new one.
 
 ## Before saying a change is done
 The [definition of done](docs/quality-assurance.md#definition-of-done) applies to every change. In practice:
-- `make check` passes before every push: tidy, generated code, Go and test-convention linters, SQL lint, all tests with `-race`, govulncheck, gitleaks. Never commit with a failing linter; fix first.
+- `make check` passes before every push: tidy, generated code, Go, test-convention and comment linters, SQL lint, all tests with `-race`, govulncheck, gitleaks. Never commit with a failing linter; fix first.
 - `make lint-sql` after a migration or query change; `make lint-contracts` after an API change; Bruno on a fresh stack after a change a client can see.
 - New lines are at least 90% covered (Codecov checks the pull request).
 - Go through [the review checklist](docs/code-review-checklist.md).

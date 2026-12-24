@@ -27,7 +27,7 @@ endif
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability chaos backup restore down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-comments lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability chaos backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -74,6 +74,12 @@ lint-tests: ## Check the test conventions the Go linters cannot see
 	@! grep -nE '^func Test[A-Za-z0-9]+_[A-Za-z0-9]+_' $(TEST_FILES) || { echo "test names are Test<Subject>_<Behaviour>, with one underscore"; exit 1; }
 	@! grep -nE 'range (\[\]struct|map\[)' $(TEST_FILES) || { echo "name a table tests := []struct{...} and run each case with t.Run"; exit 1; }
 
+COMMENT_FILES := '*.go' '*.sh' '*.yml' '*.yaml' '*.toml' Makefile deploy/Dockerfile .env.example .gitignore .dockerignore '*.txt' 'internal/*/queries.sql' \
+	':!*/gen/*' ':!internal/*/store/*' ':!bruno/*' ':!api/openapi.yaml' ':!migrations/*' ':!*testdata*'
+
+lint-comments: ## Check that every comment is one line of at most 80 characters
+	@git ls-files -z $(COMMENT_FILES) | xargs -0 awk -f test/lint/comments.awk
+
 generated: generate ## Fail if generated code is not up to date
 	git diff --exit-code -- internal/httpapi/gen internal/grpcapi/gen 'internal/*/store'
 
@@ -109,7 +115,7 @@ secrets: ## Scan the commits not yet on BASE_REF for secrets; the pre-commit hoo
 secrets-all: ## Scan every commit on every branch for secrets, as the nightly job does
 	$(TOOL) gitleaks git --no-banner --redact --log-opts="--all"
 
-check: tidy generated lint lint-tests lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
+check: tidy generated lint lint-tests lint-comments lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
 
 binary: ## Compile bin/wallet
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/wallet ./cmd/wallet

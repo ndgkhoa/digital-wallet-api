@@ -20,7 +20,7 @@ pre-commit:
 pre-push:
   jobs:
     - name: checks that run in a minute or two; CI runs the full suite
-      run: make --silent tidy generated lint lint-tests lint-sql
+      run: make --silent tidy generated lint lint-tests lint-comments lint-sql
 
 commit-msg:
   jobs:
