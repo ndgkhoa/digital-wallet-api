@@ -43,7 +43,7 @@ func newGRPCServer(cfg Config, db *postgres.DB, d *domain, registry prometheus.R
 		return nil, err
 	}
 	return grpcapi.NewServer(
-		grpcapi.Config{TLS: tlsConfig, RequestTimeout: cfg.HTTP.RequestTimeout, Reflection: cfg.Env != "production"},
+		grpcapi.Config{TLS: tlsConfig, RequestTimeout: cfg.HTTP.RequestTimeout, Reflection: cfg.Env != EnvProduction},
 		grpcapi.Deps{Logger: logger, Registry: registry, Holds: d.holds, Webhooks: d.webhooks, Merchants: merchants},
 	)
 }

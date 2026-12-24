@@ -31,7 +31,7 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	cfg, err := LoadConfig()
 
 	require.NoError(t, err)
-	require.Equal(t, "local", cfg.Env)
+	require.Equal(t, EnvLocal, cfg.Env)
 	require.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	require.Equal(t, "Asia/Ho_Chi_Minh", cfg.BusinessTimezone)
 	require.Equal(t, ":8080", cfg.HTTP.Addr)
@@ -192,7 +192,7 @@ func TestWebhookConfig_Keyring(t *testing.T) {
 	tests := []struct {
 		name    string
 		cfg     WebhookConfig
-		env     string
+		env     Environment
 		wantErr string
 	}{
 		{name: "the local key locally", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": zero}, SecretActiveKeyID: "w1"}, env: "local"},

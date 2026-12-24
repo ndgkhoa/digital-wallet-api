@@ -2,12 +2,10 @@
 package app
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -20,14 +18,12 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
-var environments = []string{"local", "test", "staging", "production"}
-
 type Config struct {
-	Env              string     `env:"WALLET_ENV" envDefault:"local"`
-	LogLevel         slog.Level `env:"WALLET_LOG_LEVEL" envDefault:"info"`
-	BusinessTimezone string     `env:"WALLET_BUSINESS_TIMEZONE" envDefault:"Asia/Ho_Chi_Minh"`
-	OTLPEndpoint     string     `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
-	PrivacyPolicy    string     `env:"WALLET_PRIVACY_POLICY_VERSION" envDefault:"2026-01"`
+	Env              Environment `env:"WALLET_ENV" envDefault:"local"`
+	LogLevel         slog.Level  `env:"WALLET_LOG_LEVEL" envDefault:"info"`
+	BusinessTimezone string      `env:"WALLET_BUSINESS_TIMEZONE" envDefault:"Asia/Ho_Chi_Minh"`
+	OTLPEndpoint     string      `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	PrivacyPolicy    string      `env:"WALLET_PRIVACY_POLICY_VERSION" envDefault:"2026-01"`
 
 	HTTP    HTTPConfig    `envPrefix:"WALLET_HTTP_"`
 	Admin   AdminConfig   `envPrefix:"WALLET_ADMIN_"`
@@ -142,7 +138,7 @@ func LoadConfig() (Config, error) {
 
 func (c Config) validate() error {
 	var errs []error
-	if !slices.Contains(environments, c.Env) {
+	if !c.Env.valid() {
 		errs = append(errs, fmt.Errorf("WALLET_ENV must be one of %v", environments))
 	}
 	if _, err := clock.NewCalendar(c.BusinessTimezone); err != nil {
@@ -203,7 +199,7 @@ func (c Config) requireServeSettings() error {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	if c.Env == "staging" || c.Env == "production" {
+	if c.Env.deployed() {
 		errs = append(errs, rejectLocalKeys(keys, pinKeys)...)
 	}
 	return errors.Join(append(errs, c.Bank.requireAccountKeys(c.Env))...)
@@ -230,8 +226,8 @@ func (b BankConfig) accountKeys() (map[string][]byte, []byte, error) {
 }
 
 // keyring decodes the secret keys; staging and production refuse the local key and private networks.
-func (w WebhookConfig) keyring(env string) (*sealing.Keyring, error) {
-	if w.AllowPrivateNetworks && env != "local" && env != "test" {
+func (w WebhookConfig) keyring(env Environment) (*sealing.Keyring, error) {
+	if w.AllowPrivateNetworks && env != EnvLocal && env != EnvTest {
 		return nil, errors.New("WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS is for local and test only")
 	}
 	keys := make(map[string][]byte, len(w.SecretKeys))
@@ -240,7 +236,7 @@ func (w WebhookConfig) keyring(env string) (*sealing.Keyring, error) {
 		if err != nil {
 			return nil, fmt.Errorf("WALLET_WEBHOOK_SECRET_KEYS key %q: %w", id, err)
 		}
-		if (env == "staging" || env == "production") && bytes.Equal(key, make([]byte, len(key))) {
+		if env.deployed() && isLocalKey(key) {
 			return nil, fmt.Errorf("WALLET_WEBHOOK_SECRET_KEYS key %q is the local development key", id)
 		}
 		keys[id] = key
@@ -253,18 +249,18 @@ func (w WebhookConfig) keyring(env string) (*sealing.Keyring, error) {
 }
 
 // requireAccountKeys refuses the all-zero local keys in staging and production.
-func (b BankConfig) requireAccountKeys(env string) error {
+func (b BankConfig) requireAccountKeys(env Environment) error {
 	keys, lookup, err := b.accountKeys()
-	if err != nil || (env != "staging" && env != "production") {
+	if err != nil || !env.deployed() {
 		return err
 	}
 	var errs []error
 	for id, key := range keys {
-		if bytes.Equal(key, make([]byte, len(key))) {
+		if isLocalKey(key) {
 			errs = append(errs, fmt.Errorf("WALLET_BANK_ACCOUNT_KEYS key %q is the local development key", id))
 		}
 	}
-	if bytes.Equal(lookup, make([]byte, len(lookup))) {
+	if isLocalKey(lookup) {
 		errs = append(errs, errors.New("WALLET_BANK_ACCOUNT_LOOKUP_KEY is the local development key"))
 	}
 	return errors.Join(errs...)
@@ -311,12 +307,12 @@ func (a AuthConfig) pinKeys() (map[string][]byte, error) {
 func rejectLocalKeys(signing map[string]ed25519.PrivateKey, pin map[string][]byte) []error {
 	var errs []error
 	for id, key := range signing {
-		if bytes.Equal(key.Seed(), make([]byte, ed25519.SeedSize)) {
+		if isLocalKey(key.Seed()) {
 			errs = append(errs, fmt.Errorf("WALLET_AUTH_SIGNING_KEYS key %q is the local development key", id))
 		}
 	}
 	for id, key := range pin {
-		if bytes.Equal(key, make([]byte, len(key))) {
+		if isLocalKey(key) {
 			errs = append(errs, fmt.Errorf("WALLET_AUTH_PIN_KEYS key %q is the local development key", id))
 		}
 	}
