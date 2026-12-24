@@ -17,4 +17,5 @@ var (
 	ErrWalletUnknown         = errors.New("no wallet has this ID")
 	ErrWalletStatus          = errors.New("the wallet's status does not allow this")
 	ErrInvalidReason         = errors.New("a reason of 1 to 500 characters is required")
+	ErrPINBlocked            = errors.New("PIN is blocked after repeated lockouts; set it again with the password")
 )

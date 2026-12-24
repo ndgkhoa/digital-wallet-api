@@ -1,0 +1,30 @@
+---
+phase: 11
+title: "Fix and refactor"
+status: in-progress
+priority: P1
+dependencies: [10]
+---
+
+# Phase 11: Fix and refactor
+
+## Overview
+After v1.0.0 the owner decided (2026-12-24) that no new feature is added. Work is fixing what is wrong and refactoring what is hard to read or change, with the money invariants and every test kept green.
+
+## Rules
+- No new endpoint, flow or product capability. A change that a fix needs (a column, a trigger, an error) is allowed and says why.
+- Every bug gets a failing test first. Refactoring and behaviour changes go in separate commits.
+- Docs and code change together; a doc that promises what the code lacks is fixed in the doc.
+- Regulatory features for a real launch stay out of scope (see `plan.md`).
+
+## Done
+- Business logic review against docs and regulation: `plans/reports/business-logic-review-261224-0826-code-vs-docs-vs-regulation-report.md` (not committed).
+- PR #24: closing a wallet with money on its way refused; refund to a closed payer refused; deposit reference found in the bank's text; capture after expiry refused; transfer quote and wallet freeze, which the docs already promised; docs corrected to the code.
+- PIN cap: three lockouts in a row (15 wrong PINs) block the PIN until it is set again with the password (NIST SP 800-63B).
+
+## Next
+- Refactoring pass: package by package, against `docs/code-standards.md` and `docs/architecture-and-patterns.md`; list findings in a report first, then one focused pull request each.
+
+## Success criteria
+- [ ] `make check`, CI and the nightly chaos and fuzz runs stay green after every change.
+- [ ] No open finding from the review report that is in scope.

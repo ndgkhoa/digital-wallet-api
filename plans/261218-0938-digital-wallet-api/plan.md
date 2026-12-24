@@ -38,12 +38,14 @@ Double-entry digital wallet backend in Go: wallets on an append-only ledger in P
 | 07 | [Reconciliation](phase-07-reconciliation.md) | completed |
 | 08 | [Operations: audit, webhooks, telemetry](phase-08-operations.md) | completed |
 | 09 | [Proof: load, faults and invariants](phase-09-proof-load-faults-invariants.md) | completed |
-| 10 | [Documentation and release](phase-10-documentation-and-release.md) | in-progress |
+| 10 | [Documentation and release](phase-10-documentation-and-release.md) | completed |
+| 11 | [Fix and refactor](phase-11-fix-and-refactor.md) | in-progress |
 
 Each phase ends with `make check` green, CI green, the review checklist passed, and small conventional commits on a branch merged into `develop`.
 
 ## Out of scope
 Hosted staging or production, Kubernetes, microservices, Kafka, multiple currencies in one transfer, card payments, a web or mobile client, real bank or licence integration.
+Also out, by the owner's decision on 2026-12-24: identity verification with biometrics, linked bank accounts and own-account-only withdrawals, OTP and biometric confirmation of large transfers, merchant settlement, and suspense tooling, which Circular 40/2024 and Circular 50/2024 would require for a real launch (see the business logic review report).
 
 ## Decisions
 Confirmed by the owner on 2026-12-18:
@@ -51,3 +53,6 @@ Confirmed by the owner on 2026-12-18:
 2. Git hooks with lefthook.
 3. Postgres 18, not the new 19.0.
 4. Object-oriented design the Go way, with the patterns in `docs/architecture-and-patterns.md`.
+
+Confirmed by the owner on 2026-12-24:
+5. No new features after v1.0.0. Work is fixing and refactoring only (phase 11).

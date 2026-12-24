@@ -84,7 +84,7 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `pin_required` | 400 | `INVALID_ARGUMENT` | no | The request needs the PIN header |
 | `pin_not_set` | 422 | `FAILED_PRECONDITION` | after setting a PIN | The user has no transaction PIN yet |
 | `pin_incorrect` | 422 | `FAILED_PRECONDITION` | with the right PIN | Wrong PIN; `attempts_left` is included |
-| `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After` | Too many wrong attempts |
+| `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After`; with no `Retry-After`, after setting a new PIN | Five wrong PINs lock it for 15 minutes; three such locks in a row block it until the owner sets it again with the password |
 
 ## Server
 

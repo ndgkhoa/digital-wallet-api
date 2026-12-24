@@ -16,6 +16,9 @@ import (
 const (
 	maxPINAttempts = 5
 	pinLockout     = 15 * time.Minute
+	// maxPINLockouts blocks the PIN after this many lockouts in a row, 15 wrong PINs, far below the 100
+	// consecutive failures NIST SP 800-63B allows, so a million PINs cannot be walked through 5 every 15 minutes.
+	maxPINLockouts = 3
 )
 
 var (
@@ -98,38 +101,57 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 			return err
 		}
 		now := s.deps.Clock.Now()
-		if state.lockedUntil.After(now) {
-			outcome = &PINLockedError{Until: state.lockedUntil, RetryAfter: state.lockedUntil.Sub(now)}
+		switch {
+		case state.attempts.lockouts >= maxPINLockouts:
+			outcome = ErrPINBlocked
+			return nil
+		case state.attempts.lockedUntil.After(now):
+			outcome = &PINLockedError{Until: state.attempts.lockedUntil, RetryAfter: state.attempts.lockedUntil.Sub(now)}
 			return nil
 		}
 		ok, err := s.deps.PINHasher.Verify(ctx, userID, pin, state.hash)
-		switch {
-		case err != nil:
-			return err
-		case ok && state.failedAttempts == 0:
-			outcome = nil
-			return nil
-		case ok:
-			outcome = nil
-			return repo.SavePINAttempts(ctx, userID, 0, time.Time{})
-		case state.failedAttempts+1 < maxPINAttempts:
-			outcome = &PINIncorrectError{AttemptsLeft: maxPINAttempts - state.failedAttempts - 1}
-			return repo.SavePINAttempts(ctx, userID, state.failedAttempts+1, time.Time{})
-		}
-		until := now.Add(pinLockout)
-		outcome = &PINLockedError{Until: until, RetryAfter: pinLockout}
-		if err := repo.SavePINAttempts(ctx, userID, 0, until); err != nil {
+		if err != nil {
 			return err
 		}
-		return s.deps.Audit.Write(ctx, tx, audit.Record{
-			ActorID: userID, Action: "pin.locked", SubjectID: userID,
-			Details: map[string]string{"locked_until": until.UTC().Format(time.RFC3339)},
-		})
+		if ok {
+			if state.attempts == (pinAttempts{}) {
+				return nil
+			}
+			return repo.SavePINAttempts(ctx, userID, pinAttempts{})
+		}
+		outcome, err = s.wrongPIN(ctx, tx, userID, state.attempts, now)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("verify PIN: %w", err)
 	}
 	return outcome
+}
+
+// wrongPIN counts a wrong PIN: the fifth in a row locks the PIN for a while, the third such lock blocks it.
+func (s *Service) wrongPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID, a pinAttempts, now time.Time) (error, error) {
+	repo := s.repo.WithTx(tx)
+	if a.failedAttempts+1 < maxPINAttempts {
+		a.failedAttempts++
+		return &PINIncorrectError{AttemptsLeft: maxPINAttempts - a.failedAttempts}, repo.SavePINAttempts(ctx, userID, a)
+	}
+	a.failedAttempts, a.lockouts = 0, a.lockouts+1
+	if a.lockouts >= maxPINLockouts {
+		a.lockedUntil = time.Time{}
+		if err := repo.SavePINAttempts(ctx, userID, a); err != nil {
+			return nil, err
+		}
+		return ErrPINBlocked, s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: userID, Action: "pin.blocked", SubjectID: userID})
+	}
+	a.lockedUntil = now.Add(pinLockout)
+	if err := repo.SavePINAttempts(ctx, userID, a); err != nil {
+		return nil, err
+	}
+	locked := &PINLockedError{Until: a.lockedUntil, RetryAfter: pinLockout}
+	return locked, s.deps.Audit.Write(ctx, tx, audit.Record{
+		ActorID: userID, Action: "pin.locked", SubjectID: userID,
+		Details: map[string]string{"locked_until": a.lockedUntil.UTC().Format(time.RFC3339)},
+	})
 }
 
 // simplePIN rejects one repeated digit and runs such as 123456 or 987654.

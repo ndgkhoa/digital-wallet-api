@@ -14,7 +14,7 @@ import (
 
 const clearPIN = `-- name: ClearPIN :exec
 UPDATE transaction_pins
-SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, updated_at = now()
+SET pin_hash = '!', failed_attempts = 0, locked_until = NULL, lockouts = 0, updated_at = now()
 WHERE user_id = $1
 `
 
@@ -455,7 +455,7 @@ func (q *Queries) ListSessions(ctx context.Context, userID uuid.UUID) ([]ListSes
 }
 
 const lockPIN = `-- name: LockPIN :one
-SELECT p.pin_hash, p.failed_attempts, p.locked_until, u.status
+SELECT p.pin_hash, p.failed_attempts, p.locked_until, p.lockouts, u.status
 FROM transaction_pins p
 JOIN users u ON u.id = p.user_id
 WHERE p.user_id = $1
@@ -466,6 +466,7 @@ type LockPINRow struct {
 	PinHash        string
 	FailedAttempts int64
 	LockedUntil    *time.Time
+	Lockouts       int64
 	Status         string
 }
 
@@ -476,6 +477,7 @@ func (q *Queries) LockPIN(ctx context.Context, userID uuid.UUID) (LockPINRow, er
 		&i.PinHash,
 		&i.FailedAttempts,
 		&i.LockedUntil,
+		&i.Lockouts,
 		&i.Status,
 	)
 	return i, err
@@ -588,18 +590,24 @@ func (q *Queries) RevokeUserSessions(ctx context.Context, revokedAt *time.Time, 
 
 const savePINAttempts = `-- name: SavePINAttempts :exec
 UPDATE transaction_pins
-SET failed_attempts = $1, locked_until = $2, updated_at = now()
-WHERE user_id = $3
+SET failed_attempts = $1, locked_until = $2, lockouts = $3, updated_at = now()
+WHERE user_id = $4
 `
 
 type SavePINAttemptsParams struct {
 	FailedAttempts int64
 	LockedUntil    *time.Time
+	Lockouts       int64
 	UserID         uuid.UUID
 }
 
 func (q *Queries) SavePINAttempts(ctx context.Context, arg SavePINAttemptsParams) error {
-	_, err := q.db.Exec(ctx, savePINAttempts, arg.FailedAttempts, arg.LockedUntil, arg.UserID)
+	_, err := q.db.Exec(ctx, savePINAttempts,
+		arg.FailedAttempts,
+		arg.LockedUntil,
+		arg.Lockouts,
+		arg.UserID,
+	)
 	return err
 }
 
@@ -625,7 +633,7 @@ const upsertPIN = `-- name: UpsertPIN :exec
 INSERT INTO transaction_pins (user_id, pin_hash)
 VALUES ($1, $2)
 ON CONFLICT (user_id) DO UPDATE
-SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now()
+SET pin_hash = excluded.pin_hash, failed_attempts = 0, locked_until = NULL, lockouts = 0, updated_at = now()
 `
 
 func (q *Queries) UpsertPIN(ctx context.Context, userID uuid.UUID, pinHash string) error {

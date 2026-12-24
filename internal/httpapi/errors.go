@@ -99,6 +99,7 @@ var moneyErrors = []errorMapping{
 	{hold.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{funding.ErrBankAccountInvalid, httpserver.CodeValidationFailed, "The bank account number must be 6 to 19 digits.", []httpserver.FieldError{{Field: "bank_account.account_number", Code: "pattern"}}},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
+	{identity.ErrPINBlocked, codePINLocked, "Too many wrong PINs in a row. Set a new PIN with your password to unlock it.", nil},
 	{reconcile.ErrBreakNotFound, httpserver.CodeNotFound, "", nil},
 	{reconcile.ErrInvalidState, codeInvalidState, "The break is resolved already, or has no correction waiting for approval.", nil},
 	{reconcile.ErrSecondOperator, codeSecondOperatorRequired, "Another operator must approve or reject a correction you proposed.", nil},

@@ -44,8 +44,14 @@ type refreshTokenState struct {
 }
 
 type pinState struct {
-	hash           string
+	hash     string
+	attempts pinAttempts
+}
+
+// pinAttempts counts wrong PINs since the last right one; lockouts counts the locks they caused in a row.
+type pinAttempts struct {
 	failedAttempts int
+	lockouts       int
 	lockedUntil    time.Time
 }
 
@@ -202,18 +208,18 @@ func (r *repository) LockPIN(ctx context.Context, userID uuid.UUID) (pinState, e
 	if UserStatus(row.Status) != UserActive {
 		return pinState{}, ErrUserNotFound
 	}
-	state := pinState{hash: row.PinHash, failedAttempts: int(row.FailedAttempts)}
+	state := pinState{hash: row.PinHash, attempts: pinAttempts{failedAttempts: int(row.FailedAttempts), lockouts: int(row.Lockouts)}}
 	if row.LockedUntil != nil {
-		state.lockedUntil = row.LockedUntil.UTC()
+		state.attempts.lockedUntil = row.LockedUntil.UTC()
 	}
 	return state, nil
 }
 
-// SavePINAttempts stores the count and the lock; a zero until clears the lock.
-func (r *repository) SavePINAttempts(ctx context.Context, userID uuid.UUID, failed int, until time.Time) error {
-	params := store.SavePINAttemptsParams{UserID: userID, FailedAttempts: int64(failed)}
-	if !until.IsZero() {
-		params.LockedUntil = &until
+// SavePINAttempts stores the counts and the lock; a zero lockedUntil clears the lock.
+func (r *repository) SavePINAttempts(ctx context.Context, userID uuid.UUID, a pinAttempts) error {
+	params := store.SavePINAttemptsParams{UserID: userID, FailedAttempts: int64(a.failedAttempts), Lockouts: int64(a.lockouts)}
+	if !a.lockedUntil.IsZero() {
+		params.LockedUntil = &a.lockedUntil
 	}
 	if err := r.q.SavePINAttempts(ctx, params); err != nil {
 		return fmt.Errorf("save PIN attempts: %w", err)
