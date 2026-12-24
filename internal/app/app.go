@@ -55,12 +55,12 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 		slog.String(logkey.BusinessTimezone, cfg.BusinessTimezone),
 		slog.Bool(logkey.TracingEnabled, cfg.OTLPEndpoint != ""),
 	)
-	if cfg.Env != "local" {
+	if cfg.Env != EnvLocal {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
 	shutdownTracing, err := telemetry.SetupTracing(ctx, telemetry.TracingConfig{
-		Endpoint: cfg.OTLPEndpoint, Service: serviceName, Version: info.Version, Env: cfg.Env,
+		Endpoint: cfg.OTLPEndpoint, Service: serviceName, Version: info.Version, Env: string(cfg.Env),
 	})
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func newLogger(cfg Config, info Info) (*slog.Logger, *slog.LevelVar) {
 		Level:   level,
 		Service: serviceName,
 		Version: info.Version,
-		Env:     cfg.Env,
+		Env:     string(cfg.Env),
 	})
 	return logger, level
 }

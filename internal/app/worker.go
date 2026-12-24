@@ -40,7 +40,7 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	logger.InfoContext(ctx, "worker starting", slog.Int(logkey.Concurrency, cfg.Worker.Concurrency), slog.String(logkey.AdminAddr, cfg.Admin.Addr),
 		slog.Bool(logkey.TracingEnabled, cfg.OTLPEndpoint != ""))
 	shutdownTracing, err := telemetry.SetupTracing(ctx, telemetry.TracingConfig{
-		Endpoint: cfg.OTLPEndpoint, Service: workerServiceName, Version: info.Version, Env: cfg.Env,
+		Endpoint: cfg.OTLPEndpoint, Service: workerServiceName, Version: info.Version, Env: string(cfg.Env),
 	})
 	if err != nil {
 		return err

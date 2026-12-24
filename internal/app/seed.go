@@ -34,7 +34,7 @@ func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err err
 	if opts.Customers < 0 || opts.Customers > samples.LoadCustomers.Max {
 		return fmt.Errorf("seed at most %d load-test customers", samples.LoadCustomers.Max)
 	}
-	if cfg.Env != "local" && cfg.Env != "test" {
+	if cfg.Env.deployed() {
 		return fmt.Errorf("seed runs only in local and test, not %s", cfg.Env)
 	}
 	if err := cfg.requireServeSettings(); err != nil {
