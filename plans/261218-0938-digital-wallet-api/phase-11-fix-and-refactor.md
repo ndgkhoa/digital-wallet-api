@@ -38,8 +38,9 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - Money flows are debit and credit tables, one row per posting, as accounting guides for developers show them (Modern Treasury). Mermaid was tried for the diagrams and dropped by the owner's choice: it drew them too tall, so the hand-drawn diagrams stay.
 - Comments outside Go were checked for length only, so headers of several lines stayed in scripts, configs and lists. They are one line now, and `make lint-comments` (pre-push and CI) fails on any comment longer than 80 characters or longer than one line, in Go, SQL, YAML, TOML, shell, Make and list files.
 - The release checklist's manual runs are workflows: `upgrade` runs on every pull request into `main` (`make upgrade-test`): 1.0.0 with its data and its own collection, the new migrations under it, then the new image on that data, called as 1.0.0 was, and `wallet verify`. The new release refuses 1.0.0's sample PIN 147258 on purpose (common PIN), so three of 1.0.0's requests are listed in `test/upgrade/known-changes.txt`. The release workflow's `smoke` job runs the collection on the published digest.
+- Rule-by-rule review of everything since v1.0.0 (`plans/reports/senior-review-261224-2244-changes-since-docs-review-report.md`, not committed). First fix: reconciliation read settled money through a second connection, outside its transaction and its 60 s statement timeout, since the structure refactor; `funding.Settled` now takes the run's transaction, proved by a run on a one-connection pool.
 ## Next
-- Release v1.0.1 with the fixes since v1.0.0.
+- Release v1.1.0: four `feat` commits since v1.0.0 (wallet freeze, transfer quote) make it a minor release.
 
 ## Success criteria
 - [ ] `make check`, CI and the nightly chaos and fuzz runs stay green after every change.

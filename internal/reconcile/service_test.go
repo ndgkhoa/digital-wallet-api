@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
@@ -235,6 +236,30 @@ func breaksOfType(tb testing.TB, breaks []reconcile.Break, t reconcile.BreakType
 	}
 	require.FailNow(tb, "no break of type "+string(t))
 	return reconcile.Break{}
+}
+
+func TestRun_ReadsTheLedgerInsideItsTransaction(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.clock.Advance(24 * time.Hour)
+	_, err := f.service.Import(t.Context(), day, reconcile.Upload, file())
+	require.NoError(t, err)
+	single, err := postgres.Connect(t.Context(), postgres.Config{
+		URL: f.database.AppURL, MaxConns: 1, ConnectTimeout: 5 * time.Second,
+		StatementTimeout: 15 * time.Second, LockTimeout: 10 * time.Second, IdleInTxSessionTimeout: 10 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(single.Close)
+	deps := f.deps
+	deps.DB = single
+	service, err := reconcile.NewService(deps)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	_, err = service.Run(ctx, day)
+
+	require.NoError(t, err, "a run needs one connection: it reads the ledger in its own transaction")
 }
 
 func TestTimeliness_CountsDatesReconciledBy0600TheNextDay(t *testing.T) {
