@@ -81,7 +81,6 @@ lint-alerts: ## Check the Prometheus configuration and rules, and run the alert 
 
 lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql
-	$(TOOL) sqlc vet
 	$(TOOL) sqlc diff
 
 test: ## Run all tests with the race detector and coverage

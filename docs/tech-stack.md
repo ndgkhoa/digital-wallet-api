@@ -45,7 +45,7 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 | Go | golangci-lint (gofumpt, gci and about 35 linters) | v2.16 |
 | Go vulnerabilities | govulncheck | v1.11 |
 | SQL migrations | squawk | v2.75 |
-| Queries | `sqlc vet`, `sqlc diff` | v1.31 |
+| Queries | `sqlc diff`; every query runs against Postgres in the tests | v1.31 |
 | OpenAPI | Spectral, `spectral:oas` and OWASP rules | v6.17 |
 | OpenAPI changes | `oasdiff breaking` | v1.46 |
 | Protobuf | `buf lint`, `buf breaking` | v1.76 |

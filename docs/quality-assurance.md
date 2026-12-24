@@ -45,7 +45,7 @@ Pull requests cannot merge until all of these pass:
 | `commits` | Every commit message and the PR title (commitlint) |
 | `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff |
 | `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against `main`, `buf lint` |
-| `lint-sql` | squawk on new migrations, `sqlc vet`, `sqlc diff` |
+| `lint-sql` | squawk on the migrations, `sqlc diff` (generated queries current) |
 | `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
 | `test` | Unit, property and integration tests with `-race`, coverage upload |
 | `e2e` | Compose stack, migrations from empty, Bruno collection |
