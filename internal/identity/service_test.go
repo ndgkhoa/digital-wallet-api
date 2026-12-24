@@ -47,7 +47,8 @@ func TestRegister_Rejects(t *testing.T) {
 	}{
 		{name: "taken phone number", change: func(c *identity.RegisterCommand) { c.PhoneNumber = "0912345678" }, wantErr: identity.ErrPhoneNumberTaken},
 		{name: "landline number", change: func(c *identity.RegisterCommand) { c.PhoneNumber = "0241234567" }, wantErr: identity.ErrInvalidPhoneNumber},
-		{name: "short password", change: func(c *identity.RegisterCommand) { c.Password = "1234567" }, wantErr: identity.ErrInvalidRegistration},
+		{name: "password of 14 characters", change: func(c *identity.RegisterCommand) { c.Password = "fourteen-chars" }, wantErr: identity.ErrInvalidRegistration},
+		{name: "common password, any case", change: func(c *identity.RegisterCommand) { c.Password = "Demon1Q2W3E4R5T" }, wantErr: identity.ErrPasswordTooCommon},
 		{name: "empty name", change: func(c *identity.RegisterCommand) { c.FullName = "" }, wantErr: identity.ErrInvalidRegistration},
 		{name: "outdated privacy terms", change: func(c *identity.RegisterCommand) { c.PrivacyPolicyVersion = "2025-01" }, wantErr: identity.ErrPrivacyPolicyOutdated},
 	}

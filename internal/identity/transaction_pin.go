@@ -24,6 +24,7 @@ const (
 var (
 	ErrInvalidPIN        = errors.New("PIN must be 6 digits")
 	ErrPINTooSimple      = errors.New("PIN must not repeat or count through digits")
+	ErrPINTooCommon      = errors.New("PIN is one of the most commonly used")
 	ErrPINNotSet         = errors.New("transaction PIN is not set")
 	ErrPasswordIncorrect = errors.New("password is incorrect")
 
@@ -59,6 +60,9 @@ func (c SetPINCommand) Validate() error {
 	}
 	if simplePIN(c.PIN) {
 		return ErrPINTooSimple
+	}
+	if commonPIN(c.PIN) {
+		return ErrPINTooCommon
 	}
 	return nil
 }

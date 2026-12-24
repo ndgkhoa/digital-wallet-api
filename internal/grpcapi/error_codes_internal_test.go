@@ -24,7 +24,7 @@ var internalErrors = []string{
 	"identity.ErrPhoneNumberTaken", "identity.ErrInvalidCredentials", "identity.ErrInvalidToken",
 	"identity.ErrInvalidRefreshToken", "identity.ErrRefreshTokenReused", "identity.ErrUserNotFound",
 	"identity.ErrMalformedPasswordHash", "identity.ErrMalformedPINHash", "identity.ErrPasswordIncorrect",
-	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple",
+	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple", "identity.ErrPINTooCommon",
 	"identity.ErrMerchantNotFound", // the auth interceptor answers it as unauthenticated
 	// freezing and closing a wallet are REST calls for staff and customers, never a merchant's
 	"identity.ErrWalletFrozen", "identity.ErrWalletUnknown", "identity.ErrWalletStatus", "identity.ErrInvalidReason",

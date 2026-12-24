@@ -15,6 +15,7 @@ Each release publishes the image as `ghcr.io/ndgkhoa/digital-wallet-api:<version
 ## Contracts
 - **Additive changes only** within a version: new optional request fields, new response fields, new endpoints, new enum values. Clients must ignore unknown fields and handle unknown enum values; the API guide says so.
 - **Breaking** includes: removing or renaming a field, making an optional field required, changing a type or format, changing the meaning of a status code or error code.
+- A deliberate exception to the breaking check goes in `api/oasdiff-ignore.txt`, one line per change with its reason. Tightening what registration accepts (15-character passwords) is one: existing users, sessions and logins are untouched, so it ships as a fix, not a major version.
 - `buf breaking` checks the protos against `main`; an OpenAPI diff check (`oasdiff breaking`) does the same for `openapi.yaml`. Both run in CI. `api/oasdiff-levels.txt` lowers the two oasdiff rules that call a new response field breaking, because clients must ignore unknown fields; problem details stay open to extension members, as RFC 9457 allows.
 - Webhook events carry `type` and `version`; a breaking payload change adds a new version and sends both during the deprecation period.
 

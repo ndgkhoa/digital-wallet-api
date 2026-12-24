@@ -18,7 +18,7 @@ variables:
     enabled: true
     secret: false
   - name: samplePin
-    value: "147258"
+    value: "582047"
     enabled: true
     secret: false
   - name: samplePrivacyPolicyVersion

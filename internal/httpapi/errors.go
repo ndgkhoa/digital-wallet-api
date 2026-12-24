@@ -39,6 +39,7 @@ var domainErrors = []errorMapping{
 	{identity.ErrPhoneNumberTaken, codePhoneNumberTaken, "The phone number is already registered.", nil},
 	{identity.ErrPrivacyPolicyOutdated, codePrivacyPolicyOutdated, "Accept the current privacy policy version.", nil},
 	{identity.ErrInvalidPhoneNumber, httpserver.CodeValidationFailed, "The phone number is not a Vietnamese mobile number.", nil},
+	{identity.ErrPasswordTooCommon, httpserver.CodeValidationFailed, "The password is one of the most commonly used; choose another.", []httpserver.FieldError{{Field: "password", Code: "too_common"}}},
 	{identity.ErrInvalidRegistration, httpserver.CodeValidationFailed, "", nil},
 	{identity.ErrUserNotFound, httpserver.CodeUnauthenticated, "The account is closed. Its access token no longer works.", nil},
 	{identity.ErrPasswordIncorrect, codePasswordIncorrect, "The password is wrong.", nil},
@@ -47,6 +48,7 @@ var domainErrors = []errorMapping{
 	{identity.ErrBalanceNotZero, codeBalanceNotZero, "Withdraw or transfer the remaining balance before closing the account.", nil},
 	{identity.ErrInvalidPIN, httpserver.CodeValidationFailed, "The PIN must be 6 digits.", []httpserver.FieldError{{Field: "pin", Code: "pattern"}}},
 	{identity.ErrPINTooSimple, httpserver.CodeValidationFailed, "The PIN must not repeat or count through digits.", []httpserver.FieldError{{Field: "pin", Code: "too_simple"}}},
+	{identity.ErrPINTooCommon, httpserver.CodeValidationFailed, "The PIN is one of the most commonly used; choose another.", []httpserver.FieldError{{Field: "pin", Code: "too_common"}}},
 	{context.DeadlineExceeded, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.", nil},
 }
 
