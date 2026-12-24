@@ -148,12 +148,12 @@ services:
       - tempo-data:/var/tempo
 
   loki:
-    image: grafana/loki:3.7.11
+    image: grafana/loki:3
     profiles: [observability]
     command: ["-config.file=/etc/loki/local-config.yaml"]
 
   prometheus:
-    image: prom/prometheus:v3.17.0
+    image: prom/prometheus:v3
     profiles: [observability]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-lifecycle"]
     ports: ["127.0.0.1:9091:9090"]
