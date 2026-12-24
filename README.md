@@ -51,22 +51,15 @@
 
 ## Architecture
 
-```
-  customers, staff ──REST──┐                    merchants ──gRPC, mTLS──┐
-                           ▼                                            ▼
-  ┌─ wallet serve ──────────────────────────────────────────────────────────┐
-  │  validate · authenticate · one transaction per use case                 │
-  └──────────────┬────────────────────────────────────────────▲─────────────┘
-                 │ ledger, rows, idempotency key and job      │ bank callbacks,
-                 ▼ committed together                         │ stored once
-  ┌─ PostgreSQL ──────────────────────┐      ┌─ partner bank ─┴───────────┐
-  │ journal · wallets · River jobs    │      │ (simulated locally)        │
-  └──────────────┬────────────────────┘      └────────────────▲───────────┘
-                 │ jobs                                       │ payouts, lookups
-                 ▼                                            │ with our key
-  ┌─ wallet worker ───────────────────────────────────────────┴─────────────┐
-  │ deposits · payouts · hold expiry · reconciliation · merchant webhooks   │
-  └─────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    clients["Customers and staff"] -- "REST" --> serve
+    merchants["Merchants"] -- "gRPC, mTLS" --> serve
+    serve["<b>wallet serve</b><br/>validate · authenticate ·<br/>one transaction per use case"]
+    serve -- "ledger, rows, idempotency key<br/>and job, committed together" --> pg[("<b>PostgreSQL</b><br/>journal · wallets · River jobs")]
+    bank["<b>Partner bank</b><br/>simulated locally"] -. "callbacks,<br/>stored once" .-> serve
+    pg -- "jobs" --> worker["<b>wallet worker</b><br/>deposits · payouts · hold expiry ·<br/>reconciliation · merchant webhooks"]
+    worker -. "payouts and lookups,<br/>with our key" .-> bank
 ```
 
 - **One binary, several roles.** `wallet serve` answers REST and gRPC; `wallet worker` runs jobs; both scale out. Redis holds only rate-limit counters.
@@ -74,18 +67,18 @@
 
 ## Money flow
 
-```
-  deposit       D bank_settlement            C customer wallet  (or suspense)
-  transfer      D sender wallet              C recipient wallet + fee_revenue
-  withdrawal    D customer wallet            C withdrawals_in_flight
-     settled    D withdrawals_in_flight      C bank_settlement
-     refused    D withdrawals_in_flight      C customer wallet
-  payment       D customer wallet            C holds
-     captured   D holds                      C merchant receipt account
-     refunded   D merchant wallet            C customer wallet
-```
+| Flow | Debit | Credit |
+|---|---|---|
+| Deposit | `bank_settlement` | customer wallet, or `suspense` |
+| Transfer | sender wallet | recipient wallet, and `fee_revenue` |
+| Withdrawal | customer wallet | `withdrawals_in_flight` |
+| Withdrawal settled | `withdrawals_in_flight` | `bank_settlement` |
+| Withdrawal refused | `withdrawals_in_flight` | customer wallet |
+| Payment approved | customer wallet | `holds` |
+| Payment captured | `holds` | merchant receipt account |
+| Payment refunded | merchant wallet | customer wallet |
 
-Every line is one balanced, append-only journal entry. The chart of accounts and every flow are in the [ledger design](docs/ledger-design.md).
+Every row is one balanced, append-only journal entry. The chart of accounts and every flow are in the [ledger design](docs/ledger-design.md).
 
 ## Getting started
 

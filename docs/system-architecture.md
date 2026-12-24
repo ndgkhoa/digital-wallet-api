@@ -6,25 +6,16 @@ What runs, what it talks to, and how a request moves through it. How the code in
 
 One binary, `wallet`, started with a different command per role.
 
-```
-  customers, staff ──HTTPS/JSON──┐            merchants ──gRPC, mTLS──┐
-                                 ▼                                    ▼
-  ┌─ wallet serve ────────────────────────────────────────────────────────────┐
-  │  :8080 public REST (Gin, OpenAPI)    :9090 PaymentService, WebhookService │
-  │  :8081 health, readiness, metrics, log level                              │
-  └───────┬───────────────────────┬───────────────────────────┬───────────────┘
-          │ SQL, one transaction  │ rate limits               │ bank callbacks in
-          ▼ per use case          ▼                           │ (signed, stored once)
-  ┌─ PostgreSQL 18 ────────────┐ ┌─ Redis ─┐                  │
-  │ ledger · wallets · jobs    │ └─────────┘ ┌─ partner bank ─┴────────┐
-  │ (River) · audit · webhooks │             │ (cmd/banksim locally)   │
-  └───────┬────────────────────┘             └───────────────────▲─────┘
-          │ jobs, LISTEN/NOTIFY                                  │ HTTPS, idempotency key,
-          ▼                                                      │ retries, circuit breaker
-  ┌─ wallet worker ──────────────────────────────────────────────┴────────────┐
-  │ River: deposits, withdrawals, payouts, hold expiry, reconciliation,       │
-  │ webhooks to merchants · :8081 health and metrics                          │
-  └───────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    clients["Customers and staff"] -- "HTTPS, JSON" --> serve
+    merchants["Merchants"] -- "gRPC, mTLS" --> serve
+    serve["<b>wallet serve</b><br/>:8080 public REST (Gin, OpenAPI)<br/>:9090 PaymentService, WebhookService<br/>:8081 health, readiness, metrics, log level"]
+    bank["<b>Partner bank</b><br/>cmd/banksim locally"] -. "callbacks: signed,<br/>stored once" .-> serve
+    serve -- "SQL, one transaction<br/>per use case" --> pg[("<b>PostgreSQL 18</b><br/>ledger · wallets · jobs (River)<br/>audit · webhooks")]
+    serve -- "rate limits" --> redis[("<b>Redis</b>")]
+    pg -- "jobs, LISTEN/NOTIFY" --> worker["<b>wallet worker</b><br/>River: deposits, withdrawals, payouts, hold expiry,<br/>reconciliation, webhooks to merchants<br/>:8081 health and metrics"]
+    worker -. "HTTPS, idempotency key,<br/>retries, circuit breaker" .-> bank
 ```
 
 | Command | Role | Scale |
@@ -47,20 +38,18 @@ The app connects as `wallet_app`, which can read and insert but not change the s
 
 ## A transfer, end to end
 
-```
-client                wallet serve                                   Postgres
-  │ POST /v1/transfers  │                                               │
-  │ Idempotency-Key     │ validate against openapi.yaml                 │
-  │ Transaction-PIN ───►│ rate limit (Redis) · check the PIN (argon2id) │
-  │                     │ claim the key ─────────── short transaction ─►│
-  │                     │ BEGIN ───────────────────────────────────────►│
-  │                     │   lock sender, recipient, fee rows by ID      │
-  │                     │   check statuses, balance and limits          │
-  │                     │   post the entry · insert the transfer        │
-  │                     │   insert transfer.completed (River)           │
-  │                     │   finish the key with the transfer's ID       │
-  │                     │ COMMIT ──────────────────────────────────────►│
-  │◄── 201 + transfer ──│                                               │
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as wallet serve
+    participant P as Postgres
+    C->>S: POST /v1/transfers with Idempotency-Key and Transaction-PIN
+    Note over S: validate against openapi.yaml<br/>rate limit (Redis) · check the PIN (argon2id)
+    S->>P: claim the key, in a short transaction
+    S->>P: BEGIN
+    Note over S,P: lock sender, recipient and fee rows in ID order<br/>check statuses, balance, daily and monthly limits<br/>post the entry · insert the transfer<br/>insert transfer.completed (River)<br/>finish the key with the transfer's ID
+    S->>P: COMMIT
+    S-->>C: 201 and the transfer
 ```
 
 A retry with the same key and body gets the first answer; a different body gets 422; a retry while the first still runs gets 409.
