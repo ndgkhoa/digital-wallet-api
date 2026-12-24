@@ -136,10 +136,11 @@ func (h *Hold) approve(wallet identity.Wallet, at time.Time) error {
 	return nil
 }
 
-// capture moves part of what is held to the merchant; taking the last of it closes the hold.
+// capture moves part of what is held to the merchant; taking the last of it closes the hold. An authorization
+// past its expiry captures nothing, even before the expiry job has released it.
 func (h *Hold) capture(amount int64, at time.Time) error {
 	switch {
-	case h.status != Authorized:
+	case h.status != Authorized || !at.Before(h.expiresAt):
 		return ErrInvalidState
 	case amount > h.remaining():
 		return ErrCaptureExceedsHold

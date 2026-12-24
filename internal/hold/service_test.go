@@ -379,3 +379,16 @@ func TestRefund_RefusedOnceThePayerClosed(t *testing.T) {
 	require.Zero(t, f.balance(t, wallet.AccountID))
 	f.requireLedgerConsistent(t)
 }
+
+func TestCapture_RefusedOnceTheHoldHasExpired(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	wallet, shop, h := f.authorized(t, 300_000)
+	f.clock.Advance(hold.DefaultTTL)
+
+	_, err := f.holds.Capture(t.Context(), change(t, shop, h, 100_000))
+
+	require.ErrorIs(t, err, hold.ErrInvalidState, "an expired authorization captures nothing, before the job releases it")
+	require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID))
+	require.Zero(t, f.merchantBalance(t, shop))
+}
