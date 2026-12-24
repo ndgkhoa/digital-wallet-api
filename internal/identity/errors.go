@@ -13,4 +13,8 @@ var (
 	ErrRefreshTokenReused    = errors.New("refresh token was already used; the session is revoked")
 	ErrUserNotFound          = errors.New("user not found")
 	ErrMalformedPasswordHash = errors.New("password hash is malformed")
+	ErrWalletFrozen          = errors.New("wallet is frozen")
+	ErrWalletUnknown         = errors.New("no wallet has this ID")
+	ErrWalletStatus          = errors.New("the wallet's status does not allow this")
+	ErrInvalidReason         = errors.New("a reason of 1 to 500 characters is required")
 )

@@ -516,18 +516,38 @@ func (q *Queries) LockRefreshToken(ctx context.Context, tokenHash []byte) (LockR
 }
 
 const lockWallet = `-- name: LockWallet :one
-SELECT id, account_id FROM wallets WHERE user_id = $1 AND currency = 'VND' FOR UPDATE
+SELECT id, account_id, status FROM wallets WHERE user_id = $1 AND currency = 'VND' FOR UPDATE
 `
 
 type LockWalletRow struct {
 	ID        uuid.UUID
 	AccountID uuid.UUID
+	Status    string
 }
 
 func (q *Queries) LockWallet(ctx context.Context, userID uuid.UUID) (LockWalletRow, error) {
 	row := q.db.QueryRow(ctx, lockWallet, userID)
 	var i LockWalletRow
-	err := row.Scan(&i.ID, &i.AccountID)
+	err := row.Scan(&i.ID, &i.AccountID, &i.Status)
+	return i, err
+}
+
+const lockWalletByID = `-- name: LockWalletByID :one
+SELECT id, user_id, account_id, currency, status, created_at, updated_at FROM wallets WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockWalletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
+	row := q.db.QueryRow(ctx, lockWalletByID, id)
+	var i Wallet
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.AccountID,
+		&i.Currency,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
@@ -581,6 +601,24 @@ type SavePINAttemptsParams struct {
 func (q *Queries) SavePINAttempts(ctx context.Context, arg SavePINAttemptsParams) error {
 	_, err := q.db.Exec(ctx, savePINAttempts, arg.FailedAttempts, arg.LockedUntil, arg.UserID)
 	return err
+}
+
+const setWalletStatus = `-- name: SetWalletStatus :one
+UPDATE wallets SET status = $1, updated_at = $2 WHERE id = $3
+RETURNING updated_at
+`
+
+type SetWalletStatusParams struct {
+	Status    string
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+func (q *Queries) SetWalletStatus(ctx context.Context, arg SetWalletStatusParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, setWalletStatus, arg.Status, arg.UpdatedAt, arg.ID)
+	var updated_at time.Time
+	err := row.Scan(&updated_at)
+	return updated_at, err
 }
 
 const upsertPIN = `-- name: UpsertPIN :exec
