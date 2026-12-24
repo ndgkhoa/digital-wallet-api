@@ -17,7 +17,7 @@ BACKUP ?= backups/wallet-$(shell date -u +%Y%m%dT%H%M%SZ).dump
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets check binary image up up-observability chaos backup restore down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-contracts lint-alerts lint-sql test test-short test-e2e seed load-up load vuln secrets secrets-all check binary image up up-observability chaos backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -91,6 +91,9 @@ vuln: ## Check dependencies for known vulnerabilities
 
 secrets: ## Scan the commits not yet on BASE_REF for secrets; the pre-commit hook scans what is staged
 	$(TOOL) gitleaks git --no-banner --redact --log-opts="$(BASE_REF)..HEAD"
+
+secrets-all: ## Scan every commit on every branch for secrets, as the nightly job does
+	$(TOOL) gitleaks git --no-banner --redact --log-opts="--all"
 
 check: tidy generated lint lint-tests lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
 

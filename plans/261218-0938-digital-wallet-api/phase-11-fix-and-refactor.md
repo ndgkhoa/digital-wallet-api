@@ -9,10 +9,10 @@ dependencies: [10]
 # Phase 11: Fix and refactor
 
 ## Overview
-After v1.0.0 the owner decided (2026-12-24) that no new feature is added. Work is fixing what is wrong and refactoring what is hard to read or change, with the money invariants and every test kept green.
+After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard before adding anything: this phase fixes what is wrong and refactors what is hard to read or change, with the money invariants and every test kept green. It is a phase, not a freeze: new features follow it, released as new versions.
 
 ## Rules
-- No new endpoint, flow or product capability. A change that a fix needs (a column, a trigger, an error) is allowed and says why.
+- No new endpoint, flow or product capability during this phase. A change that a fix needs (a column, a trigger, an error) is allowed and says why.
 - Every bug gets a failing test first. Refactoring and behaviour changes go in separate commits.
 - Docs and code change together; a doc that promises what the code lacks is fixed in the doc.
 - Regulatory features for a real launch stay out of scope (see `plan.md`).

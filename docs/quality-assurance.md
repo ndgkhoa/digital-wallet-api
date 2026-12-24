@@ -95,7 +95,7 @@ Run on every pull request by each domain package's tests against Postgres. Each 
 
 ### Release checklist
 Before merging the release pull request:
-- [ ] All gates green on `develop`, including nightly fault and fuzz runs from the last 24 hours.
+- [ ] All gates green on `develop`, including nightly fault, fuzz and full-history secret scans from the last 24 hours.
 - [ ] k6 run on the release candidate meets the latency objectives in `docs/service-level-objectives.md` and the numbers are added to the release notes.
 - [ ] Upgrade test: start the previous release with data, run the new migrations, run the new image beside the old one, then the Bruno collection. Nothing fails.
 - [ ] Backup and restore: dump, restore into an empty database, the invariant checker passes.

@@ -55,4 +55,4 @@ Confirmed by the owner on 2026-12-18:
 4. Object-oriented design the Go way, with the patterns in `docs/architecture-and-patterns.md`.
 
 Confirmed by the owner on 2026-12-24:
-5. No new features after v1.0.0. Work is fixing and refactoring only (phase 11).
+5. After v1.0.0, clean up before growing: phase 11 fixes and refactors only, to bring the repository to standard. New features come afterwards, released as new versions (owner, 2026-12-24).

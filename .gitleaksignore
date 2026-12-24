@@ -1,2 +1,7 @@
+# Findings checked and known safe, by fingerprint (commit:file:rule:line), as gitleaks documents.
+# oapi-codegen once embedded the OpenAPI document gzipped and base64-encoded, and generic-api-key read
+# the join of two such lines as a key; f6a5b16 embeds it as YAML, so only these old commits hold it.
+efe15237a7222e3ad0a3de119f91d4ee4e4220b9:internal/httpapi/gen/api.gen.go:generic-api-key:6245
+681d02e9827d25490a24e820964ccbb586c3e588:internal/httpapi/gen/api.gen.go:generic-api-key:4392
 # A test key, replaced since by one made at run time; the commit stays in history.
 d3d328500c699e4bf58efc20048975f204724c04:internal/idempotency/keys_test.go:generic-api-key:51

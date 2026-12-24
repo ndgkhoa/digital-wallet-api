@@ -20,7 +20,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 | A merchant holding money the customer never agreed to | a merchant names no wallet; money is held only when the customer approves the payment with their PIN, in their own wallet, as PayPal orders and wallet QR checkouts do | `TestApprove_Refuses`, `TestApprove_TwoCustomersAtOnceOnlyOnePays` |
 | Insider moving money | a reconciliation correction posts only when an operator other than the one who proposed it approves it (maker-checker, also a database check); every operator action audited in the same transaction; the app role cannot update or delete journal or audit rows | `TestApprove_Refuses`, `TestLog_AppCannotChangeARecord`, role test |
 | SSRF through merchant webhook URLs | HTTPS only, no redirects, no proxy, and private, loopback, link-local, multicast and shared (100.64/10) addresses refused at connect time, after DNS resolution; `WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS` opens them in local and test only | `TestSender_RefusesPrivateAddresses`, `TestSender_DoesNotFollowRedirects`, `TestCreateEndpoint_RefusesURLs` |
-| Secret leaks | secrets only from the environment; redacting types and handler; gitleaks in CI and lefthook | log scan in e2e, gitleaks |
+| Secret leaks | secrets only from the environment; redacting types and handler; gitleaks on staged files (lefthook), on a change's new commits (CI) and on all history (nightly); a known-safe finding is ignored only by its fingerprint in `.gitleaksignore` | log scan in e2e, gitleaks |
 | Vulnerable or tampered dependencies | pinned versions, govulncheck, trivy, Dependabot, SBOM, cosign signature | CI gates |
 | Denial of service | timeouts, body and header limits, max page size, rate limits | load tests |
 
