@@ -164,9 +164,13 @@ jobs:
       - name: Seed sample users
         run: make seed
       - name: Run the Bruno collection
-        run: |
-          npm ci --no-audit --no-fund
-          cd bruno && npx --no -- bru run --env local --exclude-tags=grpc,needs-grpc --reporter-junit ../bruno-results.xml
+        run: make bruno BRUNO_FLAGS="--reporter-junit ../bruno-results.xml"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bruno-results
+          path: bruno-results.xml
+          retention-days: 14
       - name: Service logs
         if: failure()
         run: docker compose -f deploy/compose.yaml logs
