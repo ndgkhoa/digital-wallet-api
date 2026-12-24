@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -113,6 +114,16 @@ func (k *Keys) Finish(ctx context.Context, tx pgx.Tx, lease Lease, outcome Outco
 func (k *Keys) Release(ctx context.Context, lease Lease) error {
 	if err := k.repo.release(ctx, lease, k.clock.Now()); err != nil {
 		return fmt.Errorf("release idempotency key: %w", err)
+	}
+	return nil
+}
+
+var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+
+// ValidKey checks a client's key before any claim, the same rule for every operation.
+func ValidKey(key string) error {
+	if !keyPattern.MatchString(key) {
+		return ErrInvalidKey
 	}
 	return nil
 }
