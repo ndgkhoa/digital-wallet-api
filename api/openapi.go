@@ -2,10 +2,11 @@
 package api
 
 import (
-	_ "embed"
 	"fmt"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	_ "embed"
 )
 
 //go:embed openapi.yaml

@@ -15,13 +15,13 @@ import (
 
 	"github.com/caarlos0/env/v11"
 
+	// Embeds zone data for images without zone files.
+	_ "time/tzdata"
+
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/httpserver"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
-
-	// Embeds zone data for images without zone files.
-	_ "time/tzdata"
 )
 
 type config struct {

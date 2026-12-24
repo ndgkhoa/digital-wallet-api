@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 )
 
 var ErrBalanceNotZero = errors.New("wallet balance must be zero to close the account")

@@ -1,9 +1,10 @@
 version: "2"
 formatters:
-  enable: [gofumpt, goimports]
+  enable: [gci, gofumpt]
   settings:
-    goimports:
-      local-prefixes: [github.com/ndgkhoa/digital-wallet-api]
+    # Standard library, outside modules, this module, then blank imports: every file orders imports one way.
+    gci:
+      sections: [standard, default, localmodule, blank]
   # golangci-lint fmt must leave generated code as its generator wrote it, or make generated fails.
   exclusions:
     generated: strict

@@ -72,7 +72,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 
 ## Go
 
-- Formatting: gofumpt and goimports with the module as local prefix. Never hand-format.
+- Formatting: gofumpt, and gci ordering imports as standard library, outside modules, this module, then blank imports. Never hand-format.
 - Names follow [Effective Go](https://go.dev/doc/effective_go#names): `MixedCaps`, initialisms upper case (`ID`, `URL`, `HTTP`), no `Get` prefix, no stutter (`ledger.Entry`, not `ledger.LedgerEntry`).
 - One concept, one word, everywhere: `account`, `entry`, `posting`, `hold`, `transfer`, `deposit`, `withdrawal`, `settlement`, `break`. Not `txn`, `trx` or `payment` for the same thing.
 - `context.Context` is the first parameter of anything that does I/O. It is never stored in a struct.
