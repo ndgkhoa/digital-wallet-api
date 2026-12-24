@@ -21,6 +21,9 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
+// deadline is how long after its day ends a business date must be reconciled.
+const deadline = 6 * time.Hour
+
 // Source says where a settlement file came from.
 type Source string
 
@@ -37,6 +40,12 @@ type File struct {
 	SHA256     [sha256.Size]byte
 	Lines      int
 	ImportedAt time.Time
+}
+
+// Timeliness counts dates past their deadline or already in, and those in on time.
+type Timeliness struct {
+	Days   int64
+	OnTime int64
 }
 
 // Summary is what one run of a date found.
@@ -156,15 +165,6 @@ func (s *Service) Daily(ctx context.Context) ([]Summary, error) {
 	return summaries, nil
 }
 
-// Deadline is how long after its day ends a business date must be reconciled.
-const Deadline = 6 * time.Hour
-
-// Timeliness counts dates past their deadline or already in, and those in on time.
-type Timeliness struct {
-	Days   int64
-	OnTime int64
-}
-
 // Timeliness counts from the first file on; a date with no file is late once due.
 func (s *Service) Timeliness(ctx context.Context) (Timeliness, error) {
 	imports, err := s.repo.fileImports(ctx)
@@ -172,19 +172,17 @@ func (s *Service) Timeliness(ctx context.Context) (Timeliness, error) {
 		return Timeliness{}, err
 	}
 	now := s.deps.Clock.Now()
-	in := make(map[time.Time]time.Time, len(imports))
+	in := make(map[string]time.Time, len(imports))
 	for _, f := range imports {
-		in[f.date] = f.importedAt
+		in[f.date.Format(time.DateOnly)] = f.importedAt
 	}
 	var t Timeliness
 	for date := imports[0].date; ; date = date.AddDate(0, 0, 1) {
-		due := s.deps.Calendar.DayOn(date).End.Add(Deadline)
-		importedAt, ok := in[date]
+		due := s.deps.Calendar.DayOn(date).End.Add(deadline)
+		importedAt, ok := in[date.Format(time.DateOnly)]
+		// A file comes only after its day, so no missing date waits before it.
 		if !ok && now.Before(due) {
-			if date.After(imports[len(imports)-1].date) {
-				return t, nil
-			}
-			continue
+			return t, nil
 		}
 		t.Days++
 		if ok && !importedAt.After(due) {
