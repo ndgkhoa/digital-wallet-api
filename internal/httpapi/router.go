@@ -115,7 +115,7 @@ func NewRouter(cfg RouterConfig, deps RouterDeps) (*gin.Engine, error) {
 		httpserver.RequestLog(deps.Logger, deps.Metrics),
 		httpserver.Recover(deps.Logger),
 		httpserver.Deadline(cfg.RequestTimeout),
-		httpserver.NoStore(),
+		httpserver.SecurityHeaders(),
 		limits.perIP(),
 		httpserver.BodyLimit(cfg.BodyLimit),
 		auditOrigin(),

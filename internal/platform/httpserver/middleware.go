@@ -75,10 +75,14 @@ func Deadline(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
-// NoStore keeps tokens and personal data out of shared and browser caches.
-func NoStore() gin.HandlerFunc {
+// SecurityHeaders sets the headers the OWASP REST Security Cheat Sheet asks of APIs.
+func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
+		h := c.Writer.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("X-Frame-Options", "DENY")
 		c.Next()
 	}
 }
