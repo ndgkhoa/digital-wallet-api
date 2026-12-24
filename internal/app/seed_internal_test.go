@@ -105,7 +105,7 @@ func seedWithRevoked(tb testing.TB, revoke, want string) {
 	require.NoError(tb, err)
 	owner, err := pgx.Connect(tb.Context(), database.OwnerURL)
 	require.NoError(tb, err)
-	tb.Cleanup(func() { _ = owner.Close(context.Background()) })
+	tb.Cleanup(func() { _ = owner.Close(context.WithoutCancel(tb.Context())) })
 	_, err = owner.Exec(tb.Context(), "REVOKE "+revoke+" FROM wallet_app")
 	require.NoError(tb, err)
 

@@ -1,7 +1,6 @@
 package identity_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -15,7 +14,7 @@ func (f fixture) failAudit(tb testing.TB) {
 	tb.Helper()
 	conn, err := pgx.Connect(tb.Context(), f.database.OwnerURL)
 	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
+	defer func() { _ = conn.Close(tb.Context()) }()
 	_, err = conn.Exec(tb.Context(), `CREATE OR REPLACE FUNCTION fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
 	require.NoError(tb, err)
 	_, err = conn.Exec(tb.Context(), "CREATE TRIGGER fail_audit BEFORE INSERT ON audit_records FOR EACH ROW EXECUTE FUNCTION fail_audit()")
