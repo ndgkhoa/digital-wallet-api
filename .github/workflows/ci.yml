@@ -166,7 +166,7 @@ jobs:
       - name: Run the Bruno collection
         run: |
           npm ci --no-audit --no-fund
-          cd bruno && npx --no -- bru run --env ci --exclude-tags=grpc --reporter-junit ../bruno-results.xml
+          cd bruno && npx --no -- bru run --env local --exclude-tags=grpc --reporter-junit ../bruno-results.xml
       - name: Service logs
         if: failure()
         run: docker compose -f deploy/compose.yaml logs
