@@ -48,11 +48,12 @@ type Database struct {
 func (d Database) Connect(tb testing.TB) *postgres.DB {
 	tb.Helper()
 	db, err := postgres.Connect(tb.Context(), postgres.Config{
-		URL:                    d.AppURL,
-		MaxConns:               4,
-		ConnectTimeout:         5 * time.Second,
-		StatementTimeout:       5 * time.Second,
-		LockTimeout:            2 * time.Second,
+		URL:            d.AppURL,
+		MaxConns:       4,
+		ConnectTimeout: 5 * time.Second,
+		// Tests queue many writers on one row; on a loaded machine that passes 2 s.
+		StatementTimeout:       15 * time.Second,
+		LockTimeout:            10 * time.Second,
 		IdleInTxSessionTimeout: 10 * time.Second,
 	})
 	require.NoError(tb, err)

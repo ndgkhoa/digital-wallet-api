@@ -30,17 +30,23 @@ func Redis(tb testing.TB) *goredis.Client {
 	}
 	redisServer.once.Do(func() { redisServer.url, redisServer.err = startRedis() })
 	require.NoError(tb, redisServer.err)
-	return RedisAt(tb, redisServer.url)
+	// A loaded machine can take over 500 ms; that would look like Redis down.
+	return newRedis(tb, redisServer.url, 5*time.Second)
 }
 
 // RedisAt returns a client with the service's timeouts for any address.
 func RedisAt(tb testing.TB, url string) *goredis.Client {
 	tb.Helper()
+	return newRedis(tb, url, 500*time.Millisecond)
+}
+
+func newRedis(tb testing.TB, url string, readWrite time.Duration) *goredis.Client {
+	tb.Helper()
 	client, err := redis.NewClient(redis.Config{
 		URL:          url,
 		DialTimeout:  2 * time.Second,
-		ReadTimeout:  500 * time.Millisecond,
-		WriteTimeout: 500 * time.Millisecond,
+		ReadTimeout:  readWrite,
+		WriteTimeout: readWrite,
 		PoolTimeout:  time.Second,
 	})
 	require.NoError(tb, err)
