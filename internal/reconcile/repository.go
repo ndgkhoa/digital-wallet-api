@@ -20,6 +20,12 @@ type Unresolved struct {
 	Oldest time.Time
 }
 
+// fileImport is when a business date's file came in.
+type fileImport struct {
+	date       time.Time
+	importedAt time.Time
+}
+
 // Filter narrows a list of breaks; zero fields match everything.
 type Filter struct {
 	Status Status
@@ -204,6 +210,18 @@ func (r *repository) unresolved(ctx context.Context) ([]Unresolved, error) {
 	out := make([]Unresolved, len(rows))
 	for i, row := range rows {
 		out[i] = Unresolved{Type: BreakType(row.Type), Count: row.Count, Oldest: row.Oldest.UTC()}
+	}
+	return out, nil
+}
+
+func (r *repository) fileImports(ctx context.Context) ([]fileImport, error) {
+	rows, err := r.q.SettlementFileImports(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list settlement file imports: %w", err)
+	}
+	out := make([]fileImport, len(rows))
+	for i, row := range rows {
+		out[i] = fileImport{date: row.BusinessDate, importedAt: row.ImportedAt.UTC()}
 	}
 	return out, nil
 }

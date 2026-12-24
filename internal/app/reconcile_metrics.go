@@ -17,6 +17,7 @@ var breakTypes = []reconcile.BreakType{
 
 type unresolvedReader interface {
 	Unresolved(ctx context.Context) ([]reconcile.Unresolved, error)
+	Timeliness(ctx context.Context) (reconcile.Timeliness, error)
 }
 
 // reconcileCollector reads the breaks operators have not resolved, per scrape.
@@ -25,6 +26,7 @@ type reconcileCollector struct {
 	clock      clock.Clock
 	unresolved *prometheus.Desc
 	oldest     *prometheus.Desc
+	days       *prometheus.Desc
 }
 
 func newReconcileCollector(breaks unresolvedReader, clk clock.Clock) *reconcileCollector {
@@ -34,12 +36,15 @@ func newReconcileCollector(breaks unresolvedReader, clk clock.Clock) *reconcileC
 			"Settlement breaks not yet resolved, by type.", []string{"type"}, nil),
 		oldest: prometheus.NewDesc("wallet_reconcile_break_oldest_unresolved_seconds",
 			"Age of the oldest settlement break not yet resolved, by type.", []string{"type"}, nil),
+		days: prometheus.NewDesc("wallet_reconcile_days_total",
+			"Business dates due or reconciled, by whether they were reconciled by the deadline.", []string{"on_time"}, nil),
 	}
 }
 
 func (c *reconcileCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.unresolved
 	ch <- c.oldest
+	ch <- c.days
 }
 
 // Collect reports a failed read as an error, never as a zero.
@@ -51,6 +56,13 @@ func (c *reconcileCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.NewInvalidMetric(c.unresolved, err)
 		return
 	}
+	days, err := c.breaks.Timeliness(ctx)
+	if err != nil {
+		ch <- prometheus.NewInvalidMetric(c.days, err)
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(c.days, prometheus.CounterValue, float64(days.OnTime), "true")
+	ch <- prometheus.MustNewConstMetric(c.days, prometheus.CounterValue, float64(days.Days-days.OnTime), "false")
 	now := c.clock.Now()
 	for _, t := range breakTypes {
 		var count int64
