@@ -70,3 +70,16 @@ func (f fixture) staff(tb testing.TB, phone string, role identity.Role) identity
 	require.NoError(tb, err)
 	return identity.Actor{UserID: profile.UserID, SessionID: ids.New(), Role: role}
 }
+
+func TestFullName_IsTheRecipientsAndFailsForNoOne(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	profile := f.register(t, "0912345678")
+
+	name, err := f.identity.FullName(t.Context(), profile.UserID)
+	_, missing := f.identity.FullName(t.Context(), ids.New())
+
+	require.NoError(t, err)
+	require.Equal(t, "Nguyễn Văn An", name)
+	require.ErrorIs(t, missing, identity.ErrUserNotFound)
+}

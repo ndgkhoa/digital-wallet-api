@@ -156,6 +156,7 @@ func TestTransfers_QuoteShowsTheRecipientAndWhatItCosts(t *testing.T) {
 	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "1000", "USD")), http.StatusUnprocessableEntity, "currency_not_supported")
 	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "20000001", "VND")), http.StatusUnprocessableEntity, "limit_exceeded")
 	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "9000000000000000000", "VND")), http.StatusUnprocessableEntity, "amount_out_of_range")
+	requireProblem(t, a.do(t, quote(map[string]any{"phone_number": "0987654321"}, "9999999999999999999", "VND")), http.StatusUnprocessableEntity, "amount_out_of_range")
 	statement := decode[map[string]any](t, a.do(t, call{method: http.MethodGet, path: "/v1/wallets/me/statement", token: alice.token}))
 	require.Len(t, statement["items"], 1, "a quote posts nothing")
 }

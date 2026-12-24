@@ -188,6 +188,7 @@ func TestWallets_OperatorFreezesAndLifts(t *testing.T) {
 	requireProblem(t, a.do(t, transferCall(alice, "0987654321", "1000", ids.New().String())), http.StatusUnprocessableEntity, "wallet_frozen")
 	requireProblem(t, a.do(t, change(operator, "freeze", ids.New().String(), "fraud")), http.StatusNotFound, "not_found")
 	requireProblem(t, a.do(t, change(operator, "unfreeze", alice.walletID, "")), http.StatusBadRequest, "validation_failed")
+	requireProblem(t, a.do(t, change(operator, "unfreeze", a.customer(t, "0977777777", 0).walletID, "not frozen")), http.StatusConflict, "invalid_state")
 
 	lifted := a.do(t, change(operator, "unfreeze", alice.walletID, "Phone recovered"))
 	require.Equal(t, http.StatusOK, lifted.Code, lifted.Body.String())
