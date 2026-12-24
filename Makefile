@@ -65,7 +65,7 @@ lint-contracts: $(NODE_DEPS) ## Lint the OpenAPI document and the protos, and ch
 	$(SPECTRAL) lint --fail-severity warn api/openapi.yaml
 	@if git cat-file -e $(BASE_REF):api/openapi.yaml 2>/dev/null; then \
 		git show $(BASE_REF):api/openapi.yaml > .openapi-base.yaml; \
-		$(OASDIFF) breaking --fail-on ERR --severity-levels api/oasdiff-levels.txt .openapi-base.yaml api/openapi.yaml; status=$$?; \
+		$(OASDIFF) breaking --fail-on ERR --severity-levels api/oasdiff-levels.txt --err-ignore api/oasdiff-ignore.txt .openapi-base.yaml api/openapi.yaml; status=$$?; \
 		rm -f .openapi-base.yaml; exit $$status; \
 	else echo "no api/openapi.yaml on $(BASE_REF); breaking check skipped"; fi
 

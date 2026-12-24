@@ -1,10 +1,14 @@
 package identity
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	ErrInvalidPhoneNumber    = errors.New("phone number is not a Vietnamese mobile number")
 	ErrInvalidRegistration   = errors.New("registration is invalid")
+	ErrPasswordTooCommon     = fmt.Errorf("%w: password is one of the most commonly used", ErrInvalidRegistration)
 	ErrPrivacyPolicyOutdated = errors.New("privacy policy version is not the current one")
 	ErrPhoneNumberTaken      = errors.New("phone number is already registered")
 	ErrInvalidCredentials    = errors.New("phone number or password is wrong")

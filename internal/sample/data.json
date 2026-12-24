@@ -1,6 +1,6 @@
 {
   "password": "seed-password-1",
-  "pin": "147258",
+  "pin": "582047",
   "privacy_policy_version": "2026-01",
   "merchant_identity": "spiffe://digital-wallet-api/merchant/sample-shop",
   "users": [

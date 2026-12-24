@@ -653,7 +653,7 @@ type LedgerPostingDirection string
 // Example: 150000
 type MinorUnits = string
 
-// Password Between 8 and 128 characters.
+// Password Between 15 and 128 characters, and not one of the most commonly used passwords.
 //
 // Example: correct horse battery
 type Password = string
@@ -906,7 +906,7 @@ type RegisterUserRequest struct {
 	// Example: Customer One
 	FullName string `json:"full_name"`
 
-	// Password Between 8 and 128 characters.
+	// Password Between 15 and 128 characters, and not one of the most commonly used passwords.
 	//
 	// Example: correct horse battery
 	Password Password `json:"password"`

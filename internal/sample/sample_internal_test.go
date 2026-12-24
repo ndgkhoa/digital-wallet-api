@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const validData = `{"password":"p","pin":"147258","privacy_policy_version":"v","merchant_identity":"m",
+const validData = `{"password":"p","pin":"582047","privacy_policy_version":"v","merchant_identity":"m",
 "users":[{"key":"a","phone":"0900000001","name":"A","role":"customer","balance":1}],
 "load_customers":{"phone_prefix":"091","balance":1,"max":1},
 "test_data":{"customer_name":"C","merchant_name":"M","staff_name":"S","transfer_note":"N","payment_description":"D"}}`
@@ -18,7 +18,7 @@ func TestParse_RefusesDataThatCallersCannotRelyOn(t *testing.T) {
 		name, from, to string
 	}{
 		{name: "not JSON", from: `{"password"`, to: `{"password`},
-		{name: "five-digit PIN", from: `"pin":"147258"`, to: `"pin":"14725"`},
+		{name: "five-digit PIN", from: `"pin":"582047"`, to: `"pin":"58204"`},
 		{name: "no password", from: `"password":"p"`, to: `"password":""`},
 		{name: "landline phone", from: `"phone":"0900000001"`, to: `"phone":"0240000001"`},
 		{name: "negative balance", from: `"balance":1}]`, to: `"balance":-1}]`},

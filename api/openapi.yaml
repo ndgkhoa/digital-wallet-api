@@ -44,7 +44,7 @@ paths:
       description: |-
         Creates a customer with an empty VND wallet. The privacy policy version is recorded as consent.
 
-        Error codes: validation_failed, phone_number_taken (409), privacy_policy_outdated (422), rate_limited, service_unavailable.
+        Error codes: validation_failed (too_common for a commonly used password), phone_number_taken (409), privacy_policy_outdated (422), rate_limited, service_unavailable.
       security: []
       requestBody:
         required: true
@@ -232,7 +232,7 @@ paths:
         Sets or replaces the 6-digit PIN that transfers and withdrawals require. The password is asked
         again, so a stolen access token alone cannot set it. Five wrong PINs lock it for 15 minutes.
 
-        Error codes: validation_failed (too_simple), unauthenticated, forbidden, password_incorrect (422), rate_limited, service_unavailable.
+        Error codes: validation_failed (too_simple, too_common), unauthenticated, forbidden, password_incorrect (422), rate_limited, service_unavailable.
       x-roles: [customer]
       requestBody:
         required: true
@@ -1616,8 +1616,8 @@ components:
     Password:
       type: string
       format: password
-      description: Between 8 and 128 characters.
-      minLength: 8
+      description: Between 15 and 128 characters, and not one of the most commonly used passwords.
+      minLength: 15
       maxLength: 128
       example: correct horse battery
     RegisterUserRequest:
