@@ -1,7 +1,7 @@
 info:
   name: list transfers
   type: http
-  seq: 9
+  seq: 10
 
 http:
   method: GET
