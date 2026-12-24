@@ -34,9 +34,9 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - Actions pinned by full commit SHA with the release in a comment, by the owner's choice on 2026-12-24 after the March 2026 trivy-action tag compromise (46 of 61 surveyed repositories pin this way); zizmor's `hash-pin` policy fails CI on a tag.
 - SLIs for the three objectives that had none: the worker measures a reported withdrawal's wait from callback to final state and a first-try webhook's wait from queue to 2xx, and counts each business date reconciled by 06:00 (a date without a file is late, once due); 30-day ratios in `recording.yml`, tested in `recording_test.yml`. The breaker log line the docs review asked for already existed in `bank.Client.call`; that finding was wrong.
 
+- Tests that failed only on an overloaded machine (load above 20 on 10 CPUs) are steady: test connections wait 10 s for a lock and 15 s for a statement instead of the app's 2 s and 5 s, and the shared test Redis allows 5 s instead of 500 ms. They test correctness under contention, not the machine's speed; no test relies on those timeouts, and the one that tests a Redis it cannot reach keeps the service's. `make check` passed twice at full parallelism at load 27.
 ## Next
 - An upgrade test (previous release beside the new one on the new schema) and a smoke run of the published image in the release workflow.
-- Fix tests that fail only on an overloaded machine (load above 20 on 10 CPUs): `TestRateLimits_BankCallbacksHaveTheirOwnBucket` (a Redis call over 500 ms lets the request through without headers) and the concurrency tests on one account (`TestCaptureAndRefund_ConcurrentlyKeepTheBooks`, `TestWithdraw_ConcurrentRequestsNeverOverdraw`, `TestTransfers_PagesShowFailuresAndAcceptWalletIDs`), whose waits pass the app role's 2 s `lock_timeout`.
 - Release v1.0.1 with the fixes since v1.0.0.
 
 ## Success criteria
