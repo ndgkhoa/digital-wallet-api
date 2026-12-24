@@ -12,7 +12,6 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -37,7 +36,7 @@ func TestWithdrawalWorkers_FinishOnlyOnAFinalOutcome(t *testing.T) {
 		{name: "requested and settled", insert: (*jobs.Events).WithdrawalRequested, wantEvent: river.EventKindJobCompleted},
 		{name: "reported and settled", insert: (*jobs.Events).WithdrawalReported, wantEvent: river.EventKindJobCompleted},
 		{name: "bank still processing", insert: (*jobs.Events).WithdrawalRequested, answer: funding.ErrPayoutProcessing, wantEvent: river.EventKindJobSnoozed},
-		{name: "bank down", insert: (*jobs.Events).WithdrawalRequested, answer: bank.ErrUnavailable, wantEvent: river.EventKindJobFailed},
+		{name: "bank down", insert: (*jobs.Events).WithdrawalRequested, answer: funding.ErrBankUnavailable, wantEvent: river.EventKindJobFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

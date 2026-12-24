@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -41,8 +40,8 @@ type BankTotals struct {
 
 // BankPayouts is the part of the bank client that pays withdrawals out.
 type BankPayouts interface {
-	Payout(ctx context.Context, req bank.PayoutRequest) (bank.Transaction, error)
-	PayoutByReference(ctx context.Context, reference string) (bank.Transaction, error)
+	Payout(ctx context.Context, req PayoutOrder) (BankTransaction, error)
+	PayoutByReference(ctx context.Context, reference string) (BankTransaction, error)
 }
 
 type PayoutsDeps struct {
@@ -74,7 +73,7 @@ func (p *Payouts) Advance(ctx context.Context, id uuid.UUID) (Withdrawal, error)
 	}
 	t, err := p.current(ctx, w)
 	switch {
-	case errors.Is(err, bank.ErrRejected):
+	case errors.Is(err, ErrBankRejected):
 		return p.finish(ctx, w, outcome{status: Failed, reason: reasonBankRejected})
 	case err != nil:
 		return w, err
@@ -97,31 +96,31 @@ func (p *Payouts) Failed(ctx context.Context) (int64, error) {
 }
 
 // current looks up a payout that may have been sent, and sends one that was not.
-func (p *Payouts) current(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
+func (p *Payouts) current(ctx context.Context, w Withdrawal) (BankTransaction, error) {
 	if w.status == Pending {
 		if err := p.markSent(ctx, w.id); err != nil {
-			return bank.Transaction{}, err
+			return BankTransaction{}, err
 		}
 		return p.send(ctx, w)
 	}
 	t, err := p.deps.Bank.PayoutByReference(ctx, w.reference)
 	switch {
-	case errors.Is(err, bank.ErrNotFound):
+	case errors.Is(err, ErrBankNotFound):
 		return p.send(ctx, w)
-	case errors.Is(err, bank.ErrRejected):
+	case errors.Is(err, ErrBankRejected):
 		// A refused status query says nothing about the payout, so it must not release the money.
-		return t, fmt.Errorf("%w: status query refused: %s", bank.ErrUnavailable, err.Error())
+		return t, fmt.Errorf("%w: status query refused: %s", ErrBankUnavailable, err.Error())
 	}
 	return t, err
 }
 
 // send pays under the withdrawal's ID, so a repeat after a lost reply pays once.
-func (p *Payouts) send(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
+func (p *Payouts) send(ctx context.Context, w Withdrawal) (BankTransaction, error) {
 	number, err := p.deps.Accounts.open(w.bankAccount, w.reference)
 	if err != nil {
-		return bank.Transaction{}, err
+		return BankTransaction{}, err
 	}
-	return p.deps.Bank.Payout(ctx, bank.PayoutRequest{
+	return p.deps.Bank.Payout(ctx, PayoutOrder{
 		IdempotencyKey: w.id.String(), Reference: w.reference, AccountNumber: number,
 		Amount: w.amount.Minor(), Currency: string(w.amount.Currency()),
 	})
