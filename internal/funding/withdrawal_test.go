@@ -8,6 +8,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -181,4 +182,19 @@ func TestWithdraw_ConcurrentRequestsNeverOverdraw(t *testing.T) {
 	require.Equal(t, 10, accepted, "exactly what the balance covers")
 	require.Zero(t, f.balance(t, c.wallet.AccountID))
 	f.requireLedgerConsistent(t)
+}
+
+func TestClose_RefusedWhileAWithdrawalWaitsForTheBank(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c := f.customer(t, "0901000001", 1_000_000)
+	_, err := f.withdrawals.Withdraw(t.Context(), withdraw(t, c, 1_000_000, ids.New().String()))
+	require.NoError(t, err)
+	actor := identity.Actor{UserID: c.id, SessionID: ids.New(), Role: identity.RoleCustomer}
+	require.Zero(t, f.balance(t, c.wallet.AccountID), "the wallet shows nothing left")
+
+	err = f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password})
+
+	require.ErrorIs(t, err, identity.ErrBalanceNotZero, "a failed payout would return money to a closed wallet")
+	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM wallets WHERE id = $1 AND status = 'active'", c.wallet.ID))
 }
