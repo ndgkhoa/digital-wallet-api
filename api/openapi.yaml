@@ -340,6 +340,110 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/wallets/{wallet_id}/freeze:
+    post:
+      operationId: freezeWallet
+      tags: [identity]
+      summary: Freeze a wallet
+      description: |-
+        Stops money leaving or reaching an active wallet, for fraud, a dispute or an authority's request: transfers from
+        and to it, withdrawals and payment approvals are refused with wallet_frozen, a deposit goes to suspense, and the
+        owner cannot close it.
+        Writes a wallet.frozen audit record with the reason, in the same transaction.
+
+        Error codes: validation_failed (400); unauthenticated (401); forbidden (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/WalletId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletStatusChangeRequest'
+      responses:
+        '200':
+          description: The wallet's new status.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/wallets/{wallet_id}/unfreeze:
+    post:
+      operationId: unfreezeWallet
+      tags: [identity]
+      summary: Lift a wallet's freeze
+      description: |-
+        Lets a frozen wallet move money again.
+        Writes a wallet.unfrozen audit record with the reason, in the same transaction.
+
+        Error codes: validation_failed (400); unauthenticated (401); forbidden (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/WalletId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletStatusChangeRequest'
+      responses:
+        '200':
+          description: The wallet's new status.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/admin/ledger/accounts/{account_id}:
     get:
       operationId: getLedgerAccount
@@ -1266,6 +1370,15 @@ components:
         pattern: '^[0-9]{6}$'
         minLength: 6
         maxLength: 6
+    WalletId:
+      name: wallet_id
+      in: path
+      required: true
+      description: Wallet ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
     BreakId:
       name: break_id
       in: path
@@ -2205,6 +2318,35 @@ components:
           maxLength: 140
           pattern: '^[^<>]*$'
           example: Tiền cơm trưa
+    WalletStatusChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: Why, kept in the audit record.
+          minLength: 1
+          maxLength: 500
+          pattern: '^[^<>]*$'
+          example: Customer reported a stolen phone
+    WalletState:
+      type: object
+      required: [wallet_id, status, updated_at]
+      properties:
+        wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        status:
+          type: string
+          enum: [active, frozen]
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 40
+          example: '2026-12-24T03:00:00Z'
     QuoteTransferRequest:
       type: object
       additionalProperties: false
