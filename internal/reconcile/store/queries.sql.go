@@ -27,6 +27,7 @@ const breaksOn = `-- name: BreaksOn :many
 SELECT id, business_date, subject_id, type, status, line_id, record_id, record_direction, bank_amount, ledger_amount, currency, assignee_id, reason, resolved_by, adjustment_amount, adjustment_direction, adjustment_account, approved_by, adjustment_entry_id, created_at, updated_at, resolved_at FROM settlement_breaks WHERE business_date = $1
 `
 
+// Deposits and settled withdrawals are what the bank's file lists: money that moved at the bank.
 func (q *Queries) BreaksOn(ctx context.Context, businessDate time.Time) ([]SettlementBreak, error) {
 	rows, err := q.db.Query(ctx, breaksOn, businessDate)
 	if err != nil {
@@ -291,55 +292,6 @@ func (q *Queries) LockBusinessDate(ctx context.Context, businessDate time.Time) 
 	return err
 }
 
-const settledRecords = `-- name: SettledRecords :many
-SELECT d.id, 'deposit'::text AS direction, d.bank_transaction_id, d.reference, d.amount, d.currency, d.created_at AS posted_at
-FROM deposits d
-WHERE d.created_at >= $1 AND d.created_at < $2
-UNION ALL
-SELECT w.id, 'payout'::text, coalesce(w.bank_transaction_id, ''), w.reference, w.amount, w.currency, w.updated_at
-FROM withdrawals w
-WHERE w.status = 'succeeded' AND w.updated_at >= $1 AND w.updated_at < $2
-`
-
-type SettledRecordsRow struct {
-	ID                uuid.UUID
-	Direction         string
-	BankTransactionID string
-	Reference         string
-	Amount            int64
-	Currency          string
-	PostedAt          time.Time
-}
-
-// Deposits and settled withdrawals are what the bank's file lists: money that moved at the bank.
-func (q *Queries) SettledRecords(ctx context.Context, fromTime time.Time, toTime time.Time) ([]SettledRecordsRow, error) {
-	rows, err := q.db.Query(ctx, settledRecords, fromTime, toTime)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SettledRecordsRow{}
-	for rows.Next() {
-		var i SettledRecordsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Direction,
-			&i.BankTransactionID,
-			&i.Reference,
-			&i.Amount,
-			&i.Currency,
-			&i.PostedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const settlementFileDates = `-- name: SettlementFileDates :many
 SELECT business_date FROM settlement_files WHERE business_date BETWEEN $1 AND $2
 `
@@ -413,17 +365,6 @@ func (q *Queries) SettlementLinesBetween(ctx context.Context, first time.Time, l
 		return nil, err
 	}
 	return items, nil
-}
-
-const staffRole = `-- name: StaffRole :one
-SELECT role FROM users WHERE id = $1 AND status = 'active'
-`
-
-func (q *Queries) StaffRole(ctx context.Context, id uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, staffRole, id)
-	var role string
-	err := row.Scan(&role)
-	return role, err
 }
 
 const unresolvedBreaks = `-- name: UnresolvedBreaks :many

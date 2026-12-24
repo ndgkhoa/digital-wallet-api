@@ -9,9 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile/store"
 )
 
@@ -120,26 +118,6 @@ func (r *repository) lines(ctx context.Context, first, last time.Time) ([]Line, 
 	return out, nil
 }
 
-// records reads deposits and settled withdrawals posted within period, dated by the calendar.
-func (r *repository) records(ctx context.Context, period clock.Period, calendar clock.Calendar) ([]Record, error) {
-	rows, err := r.q.SettledRecords(ctx, period.Start, period.End)
-	if err != nil {
-		return nil, fmt.Errorf("read settled records: %w", err)
-	}
-	out := make([]Record, len(rows))
-	for i, row := range rows {
-		amount, err := amountOf(row.Amount, row.Currency)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = Record{
-			ID: row.ID, Direction: Direction(row.Direction), BankID: row.BankTransactionID, Reference: row.Reference,
-			Amount: amount, PostedOn: calendar.DateOf(row.PostedAt),
-		}
-	}
-	return out, nil
-}
-
 func (r *repository) breaksOn(ctx context.Context, date time.Time) ([]Break, error) {
 	rows, err := r.q.BreaksOn(ctx, date)
 	if err != nil {
@@ -228,17 +206,6 @@ func (r *repository) unresolved(ctx context.Context) ([]Unresolved, error) {
 		out[i] = Unresolved{Type: BreakType(row.Type), Count: row.Count, Oldest: row.Oldest.UTC()}
 	}
 	return out, nil
-}
-
-func (r *repository) staffRole(ctx context.Context, id uuid.UUID) (identity.Role, error) {
-	role, err := r.q.StaffRole(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrInvalidAssignee
-	}
-	if err != nil {
-		return "", fmt.Errorf("read staff role: %w", err)
-	}
-	return identity.Role(role), nil
 }
 
 func updateParams(b Break) store.UpdateBreaksParams {

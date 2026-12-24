@@ -73,3 +73,12 @@ SELECT
   (SELECT coalesce(sum(amount), 0) FROM deposits)::bigint AS deposited,
   (SELECT coalesce(sum(amount), 0) FROM withdrawals WHERE status = 'succeeded')::bigint AS paid_out,
   (SELECT count(*) FROM withdrawals WHERE status IN ('pending', 'processing'))::bigint AS unsettled;
+
+-- name: SettledRecords :many
+SELECT d.id, 'deposit'::text AS direction, d.bank_transaction_id, d.reference, d.amount, d.currency, d.created_at AS posted_at
+FROM deposits d
+WHERE d.created_at >= @from_time AND d.created_at < @to_time
+UNION ALL
+SELECT w.id, 'payout'::text, coalesce(w.bank_transaction_id, ''), w.reference, w.amount, w.currency, w.updated_at
+FROM withdrawals w
+WHERE w.status = 'succeeded' AND w.updated_at >= @from_time AND w.updated_at < @to_time;

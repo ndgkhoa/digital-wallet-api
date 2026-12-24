@@ -12,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
+	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -48,6 +50,11 @@ type Summary struct {
 	NextFile bool
 }
 
+// Staff tells the role of an active user, to check who a break may be assigned to.
+type Staff interface {
+	ActiveRole(ctx context.Context, userID uuid.UUID) (identity.Role, error)
+}
+
 // SettlementFiles hands over the bank's daily file, or an error wrapping ErrFileNotFound before it exists.
 type SettlementFiles interface {
 	SettlementFile(ctx context.Context, date string) ([]byte, error)
@@ -57,6 +64,7 @@ type Deps struct {
 	DB       *postgres.DB
 	Ledger   *ledger.Service
 	Bank     SettlementFiles
+	Staff    Staff
 	Audit    *audit.Log
 	Keys     *idempotency.Keys
 	Calendar clock.Calendar
@@ -70,9 +78,9 @@ type Service struct {
 }
 
 func NewService(deps Deps) (*Service, error) {
-	if deps.DB == nil || deps.Ledger == nil || deps.Bank == nil || deps.Audit == nil || deps.Keys == nil ||
+	if deps.DB == nil || deps.Ledger == nil || deps.Bank == nil || deps.Staff == nil || deps.Audit == nil || deps.Keys == nil ||
 		deps.Calendar.Location() == nil || deps.Clock == nil {
-		return nil, errors.New("reconciliation needs a database, the ledger, the bank, the audit log, idempotency keys, a calendar and a clock")
+		return nil, errors.New("reconciliation needs a database, the ledger, the bank, staff, the audit log, idempotency keys, a calendar and a clock")
 	}
 	return &Service{deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
@@ -204,7 +212,7 @@ func (s *Service) runLocked(ctx context.Context, tx pgx.Tx, date time.Time) (Sum
 		return Summary{}, err
 	}
 	period := clock.Period{Start: s.deps.Calendar.DayOn(first).Start, End: s.deps.Calendar.DayOn(last).End}
-	records, err := repo.records(ctx, period, s.deps.Calendar)
+	records, err := s.records(ctx, period)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -268,4 +276,24 @@ func (s *Service) finished(date time.Time) error {
 		return ErrDateNotFinished
 	}
 	return nil
+}
+
+// records are funding's deposits and paid withdrawals posted within period, dated by the calendar.
+func (s *Service) records(ctx context.Context, period clock.Period) ([]Record, error) {
+	settled, err := funding.Settled(ctx, s.deps.DB, period.Start, period.End)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Record, len(settled))
+	for i, r := range settled {
+		direction := Deposit
+		if r.Payout {
+			direction = Payout
+		}
+		out[i] = Record{
+			ID: r.ID, Direction: direction, BankID: r.BankTransactionID, Reference: r.Reference,
+			Amount: r.Amount, PostedOn: s.deps.Calendar.DateOf(r.PostedAt),
+		}
+	}
+	return out, nil
 }

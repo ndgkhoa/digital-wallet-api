@@ -66,7 +66,10 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Break, error) {
 
 // Assign gives a break to an active operator or admin.
 func (s *Service) Assign(ctx context.Context, cmd AssignCommand) (Break, error) {
-	role, err := s.repo.staffRole(ctx, cmd.AssigneeID)
+	role, err := s.deps.Staff.ActiveRole(ctx, cmd.AssigneeID)
+	if errors.Is(err, identity.ErrUserNotFound) {
+		return Break{}, ErrInvalidAssignee
+	}
 	if err != nil {
 		return Break{}, err
 	}

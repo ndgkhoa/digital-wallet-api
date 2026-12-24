@@ -25,7 +25,7 @@ persistence     <domain>/repository.go, store/         maps rows to domain types
 platform        internal/platform/*                    database, telemetry, clock, ids
 ```
 
-Dependencies point down. The domain model imports nothing but `money`, `platform/clock` types and the standard library.
+Dependencies point down. The domain model imports nothing but `money`, `platform/clock` types and the standard library. Each domain reads and writes only its own tables; it reaches another domain's data through that domain's exported API, such as `identity.Staff.ActiveRole` or `funding.Settled`.
 
 ## Same files in every domain
 

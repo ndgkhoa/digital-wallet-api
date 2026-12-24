@@ -98,8 +98,10 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	f.audit, err = audit.NewLog(db, clk)
 	require.NoError(tb, err)
+	staff, err := identity.NewStaff(db)
+	require.NoError(tb, err)
 	f.service, err = reconcile.NewService(reconcile.Deps{
-		DB: db, Ledger: ledgerService, Bank: client, Audit: f.audit, Keys: keys, Calendar: calendar, Clock: clk,
+		DB: db, Ledger: ledgerService, Bank: client, Staff: staff, Audit: f.audit, Keys: keys, Calendar: calendar, Clock: clk,
 	})
 	require.NoError(tb, err)
 	return f

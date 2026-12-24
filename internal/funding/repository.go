@@ -233,3 +233,26 @@ func (r *repository) bankTotals(ctx context.Context) (BankTotals, error) {
 	}
 	return BankTotals{Deposited: row.Deposited, PaidOut: row.PaidOut, Unsettled: row.Unsettled}, nil
 }
+
+func (r *repository) settled(ctx context.Context, start, end time.Time) ([]SettledRecord, error) {
+	rows, err := r.q.SettledRecords(ctx, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("read settled records: %w", err)
+	}
+	out := make([]SettledRecord, len(rows))
+	for i, row := range rows {
+		currency, err := money.ParseCurrency(row.Currency)
+		if err != nil {
+			return nil, err
+		}
+		amount, err := money.New(row.Amount, currency)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = SettledRecord{
+			ID: row.ID, Payout: row.Direction == "payout", BankTransactionID: row.BankTransactionID,
+			Reference: row.Reference, Amount: amount, PostedAt: row.PostedAt,
+		}
+	}
+	return out, nil
+}
