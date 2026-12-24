@@ -1,3 +1,8 @@
+# Recipes stop at the first failure, including one inside a pipe, and a file target left half-made is deleted.
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DELETE_ON_ERROR:
+
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
 TOOL := go tool -modfile=tools/go.mod
@@ -8,8 +13,8 @@ BRU := $(NPX) bru
 SPECTRAL := $(NPX) spectral
 COMMITLINT := $(NPX) commitlint
 OASDIFF := docker run --rm -v "$(CURDIR):/repo" -w /repo tufin/oasdiff:v1.46.0
-PROMETHEUS_IMAGE := prom/prometheus:v3.17.0
-VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+PROMETHEUS_IMAGE := prom/prometheus:v3
+VERSION = $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
 # Computed once, so every line of a backup names the same file.
@@ -61,7 +66,7 @@ lint-contracts: $(NODE_DEPS) ## Lint the OpenAPI document and the protos, and ch
 		rm -f .openapi-base.yaml; exit $$status; \
 	else echo "no api/openapi.yaml on $(BASE_REF); breaking check skipped"; fi
 
-TEST_FILES := $(shell find internal cmd -name '*_test.go' -not -path '*/gen/*')
+TEST_FILES = $(shell find internal cmd -name '*_test.go' -not -path '*/gen/*')
 
 lint-tests: ## Check the test conventions the Go linters cannot see
 	@! grep -nE '^func Test[A-Za-z0-9]+_[A-Za-z0-9]+_' $(TEST_FILES) || { echo "test names are Test<Subject>_<Behaviour>, with one underscore"; exit 1; }
