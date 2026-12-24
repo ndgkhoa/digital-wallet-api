@@ -34,7 +34,7 @@ var domainErrors = []errorMapping{
 	{money.ErrOverflow, codes.InvalidArgument, "amount_out_of_range"},
 	{money.ErrUnsupportedCurrency, codes.InvalidArgument, "currency_not_supported"},
 	{money.ErrInvalidAmount, codes.InvalidArgument, "validation_failed"},
-	{hold.ErrIdempotencyKey, codes.InvalidArgument, "validation_failed"},
+	{idempotency.ErrInvalidKey, codes.InvalidArgument, "validation_failed"},
 	{hold.ErrInvalidDescription, codes.InvalidArgument, "validation_failed"},
 	{hold.ErrExpiryOutOfRange, codes.InvalidArgument, "validation_failed"},
 	{idempotency.ErrInProgress, codes.Aborted, "idempotency_key_in_progress"},

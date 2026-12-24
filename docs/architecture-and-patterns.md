@@ -56,7 +56,7 @@ A domain whose use cases sit on both sides of a job queue splits its service by 
 | Pattern | Problem it solves | Where | Rule |
 |---|---|---|---|
 | **Aggregate** (DDD) | Rules spread over handlers and SQL | `Transfer`, `Withdrawal`, `Hold`, `Account` | Only the aggregate changes its state. One aggregate per transaction, except the ledger posting that goes with it. |
-| **Value object** | Amounts mixed across currencies, overflows | `money.Amount`, `PhoneNumber`, `IdempotencyKey` | Immutable; operations return new values; compared by value. |
+| **Value object** | Amounts mixed across currencies, overflows | `money.Amount`, `identity.PhoneNumber`; one key rule in `idempotency.ValidKey` | Immutable; operations return new values; compared by value. |
 | **State machine** (State pattern, table form) | Illegal status jumps | Transfer, withdrawal, hold, settlement break (`open` → `pending_approval` → `resolved`, or back to `open`) | Transitions in one table per aggregate; `transition(to)` checks it; the database has a matching `check`. |
 | **Repository** | sqlc row types leaking into the domain | `<domain>/repository.go` | Takes and returns domain types. sqlc types never leave this file. Has `WithTx(tx)` returning a repository bound to the transaction. |
 | **Unit of work** | Several writes that must commit together | `platform/postgres.InTx` | The service opens it; repositories and `ledger.Post` join it. Retries the whole function on serialization failure. |

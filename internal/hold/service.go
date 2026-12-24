@@ -81,7 +81,7 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (Result, error)
 
 // Capture moves part or all of what is still held to the merchant.
 func (s *Service) Capture(ctx context.Context, cmd ChangeCommand) (Result, error) {
-	if err := errors.Join(validKey(cmd.IdempotencyKey), validAmount(cmd.Amount, s.cfg.MaxAmount)); err != nil {
+	if err := errors.Join(idempotency.ValidKey(cmd.IdempotencyKey), validAmount(cmd.Amount, s.cfg.MaxAmount)); err != nil {
 		return Result{}, err
 	}
 	return s.keyed(ctx, cmd.Merchant.UserID, cmd.IdempotencyKey, "payment_capture", cmd.fingerprint(), func(lease idempotency.Lease) (Hold, error) {
@@ -91,7 +91,7 @@ func (s *Service) Capture(ctx context.Context, cmd ChangeCommand) (Result, error
 
 // Release returns what is still held to the customer.
 func (s *Service) Release(ctx context.Context, cmd ChangeCommand) (Result, error) {
-	if err := validKey(cmd.IdempotencyKey); err != nil {
+	if err := idempotency.ValidKey(cmd.IdempotencyKey); err != nil {
 		return Result{}, err
 	}
 	return s.keyed(ctx, cmd.Merchant.UserID, cmd.IdempotencyKey, "payment_release", cmd.fingerprint(), func(lease idempotency.Lease) (Hold, error) {
@@ -101,7 +101,7 @@ func (s *Service) Release(ctx context.Context, cmd ChangeCommand) (Result, error
 
 // Refund returns captured money from the merchant to the customer, never more than was captured.
 func (s *Service) Refund(ctx context.Context, cmd ChangeCommand) (Result, error) {
-	if err := errors.Join(validKey(cmd.IdempotencyKey), validAmount(cmd.Amount, s.cfg.MaxAmount)); err != nil {
+	if err := errors.Join(idempotency.ValidKey(cmd.IdempotencyKey), validAmount(cmd.Amount, s.cfg.MaxAmount)); err != nil {
 		return Result{}, err
 	}
 	return s.keyed(ctx, cmd.Merchant.UserID, cmd.IdempotencyKey, "payment_refund", cmd.fingerprint(), func(lease idempotency.Lease) (Hold, error) {
