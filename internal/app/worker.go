@@ -59,7 +59,7 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 		return err
 	}
 	services.webhookJobs.Attach(client)
-	// Only the worker reports these gauges: they describe the whole database.
+	// Only the worker reports these: database gauges and the waits of its jobs.
 	for _, collector := range append([]prometheus.Collector{
 		newFundingCollector(services.payouts, ledgerService, clock.System{}),
 		newReconcileCollector(services.reconcile, clock.System{}),
