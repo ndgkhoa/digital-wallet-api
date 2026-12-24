@@ -9,7 +9,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 
 | Threat | Control | Proved by |
 |---|---|---|
-| Account takeover by password guessing | argon2id, rate limits per user and IP that fail closed, generic login errors | brute-force test |
+| Account takeover by password guessing | 15-character passwords, common passwords refused, argon2id, rate limits per user and IP that fail closed, generic login errors | brute-force test |
 | Stolen refresh token | rotation; reuse of an old token revokes the whole session family | reuse test |
 | Stolen access token used for payments | 15-minute tokens; PIN required for every money movement | Bruno request without the PIN header |
 | Reading or moving another user's money (BOLA) | the service checks the actor owns the resource; other users' IDs return 404 | cross-user test on every endpoint |
@@ -23,6 +23,7 @@ Balances and the ledger; user accounts and sessions; personal data (phone, name,
 | Secret leaks | secrets only from the environment; redacting types and handler; gitleaks on staged files (lefthook), on a change's new commits (CI) and on all history (nightly); a known-safe finding is ignored only by its fingerprint in `.gitleaksignore` | log scan in e2e, gitleaks |
 | Vulnerable or tampered dependencies | pinned versions, govulncheck, trivy, Dependabot, SBOM, cosign signature | CI gates |
 | Denial of service | timeouts, body and header limits, max page size, rate limits | load tests |
+| Tokens or personal data kept by a cache, or a response sniffed or framed by a browser | every response sends `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (OWASP REST Security Cheat Sheet) | handler test |
 
 ## Authentication
 

@@ -28,6 +28,9 @@ func TestIdentity_SessionLifecycle(t *testing.T) {
 	require.Equal(t, "customer", profile["role"])
 	require.NotEmpty(t, profile["wallet_id"])
 	require.Equal(t, "no-store", me.Header().Get("Cache-Control"))
+	require.Equal(t, "nosniff", me.Header().Get("X-Content-Type-Options"))
+	require.Equal(t, "frame-ancestors 'none'", me.Header().Get("Content-Security-Policy"))
+	require.Equal(t, "DENY", me.Header().Get("X-Frame-Options"))
 
 	refreshed := a.do(t, call{method: http.MethodPost, path: "/v1/sessions/refresh", body: map[string]string{"refresh_token": refresh}})
 	require.Equal(t, http.StatusOK, refreshed.Code, refreshed.Body.String())
