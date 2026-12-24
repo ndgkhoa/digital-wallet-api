@@ -30,6 +30,8 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 		return nil, err
 	}
 	response := gen.CreateTransfer201JSONResponse{Body: toTransfer(result.Transfer)}
+	location := "/v1/transfers/" + result.Transfer.ID().String()
+	response.Headers.Location = &location
 	if result.Replayed {
 		response.Headers.IdempotentReplayed = &result.Replayed
 	} else if result.Transfer.Status() == transfer.Completed {

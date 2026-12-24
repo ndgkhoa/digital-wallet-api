@@ -25,6 +25,7 @@ func TestTransfers_SendReplayListGetAndStatement(t *testing.T) {
 	require.Equal(t, "completed", body["status"])
 	require.Equal(t, "1667", body["fee"])
 	require.Equal(t, bob.walletID, body["recipient_wallet_id"])
+	require.Equal(t, "/v1/transfers/"+body["id"].(string), created.Header().Get("Location"))
 
 	replayed := a.do(t, transferCall(alice, "0987654321", "333333", key))
 	require.Equal(t, http.StatusCreated, replayed.Code)
