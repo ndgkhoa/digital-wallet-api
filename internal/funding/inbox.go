@@ -21,6 +21,9 @@ const (
 	payoutEventPrefix = "payout."
 )
 
+// maxBankTransactionID is the longest bank transaction ID stored, as the column allows.
+const maxBankTransactionID = 64
+
 var (
 	ErrInvalidCallback = errors.New("bank callback is malformed")
 	eventTypePattern   = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
@@ -62,7 +65,7 @@ func NewInbox(deps InboxDeps) (*Inbox, error) {
 
 // Record reports whether the callback was new; a repeat is accepted and ignored.
 func (i *Inbox) Record(ctx context.Context, cb Callback) (bool, error) {
-	if cb.BankTransactionID == "" || len(cb.BankTransactionID) > 64 || !eventTypePattern.MatchString(cb.EventType) || !json.Valid(cb.Payload) {
+	if cb.BankTransactionID == "" || len(cb.BankTransactionID) > maxBankTransactionID || !eventTypePattern.MatchString(cb.EventType) || !json.Valid(cb.Payload) {
 		return false, ErrInvalidCallback
 	}
 	var stored bool

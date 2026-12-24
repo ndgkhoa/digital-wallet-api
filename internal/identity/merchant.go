@@ -34,8 +34,8 @@ func (r ReceiptAccounts) For(walletAccount, key uuid.UUID) uuid.UUID {
 
 // RegisterMerchant creates a merchant user and binds the client certificate identity it calls with.
 func (s *Service) RegisterMerchant(ctx context.Context, cmd RegisterCommand, clientIdentity string) (Profile, error) {
-	if clientIdentity == "" || len(clientIdentity) > 255 {
-		return Profile{}, fmt.Errorf("%w: client identity must be 1 to 255 characters", ErrInvalidRegistration)
+	if err := validClientIdentity(clientIdentity); err != nil {
+		return Profile{}, err
 	}
 	profile, err := s.CreateUser(ctx, cmd, RoleMerchant)
 	if err != nil {
@@ -46,8 +46,8 @@ func (s *Service) RegisterMerchant(ctx context.Context, cmd RegisterCommand, cli
 
 // BindMerchant names the client certificate a merchant user calls with; binding again changes nothing.
 func (s *Service) BindMerchant(ctx context.Context, userID uuid.UUID, clientIdentity string) error {
-	if clientIdentity == "" || len(clientIdentity) > 255 {
-		return fmt.Errorf("%w: client identity must be 1 to 255 characters", ErrInvalidRegistration)
+	if err := validClientIdentity(clientIdentity); err != nil {
+		return err
 	}
 	return s.repo.insertMerchant(ctx, userID, clientIdentity, s.deps.Clock.Now())
 }
@@ -81,6 +81,16 @@ func (s *Service) openReceiptAccounts(ctx context.Context, tx pgx.Tx, walletID u
 		if err := repo.insertReceiptAccount(ctx, walletID, shard, account.ID(), currency); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// maxClientIdentity is the column's limit; a SPIFFE ID fits well within it.
+const maxClientIdentity = 255
+
+func validClientIdentity(id string) error {
+	if id == "" || len(id) > maxClientIdentity {
+		return fmt.Errorf("%w: client identity must be 1 to %d characters", ErrInvalidRegistration, maxClientIdentity)
 	}
 	return nil
 }
