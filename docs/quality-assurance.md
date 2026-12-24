@@ -4,12 +4,8 @@ Quality assurance (QA) is the process that stops defects from being made. Qualit
 
 ## QA: how work is done
 
-### Definition of ready
-A task starts only when:
-- [ ] The behaviour is written as examples, including what happens on retry, timeout and concurrent use.
-- [ ] Affected money flows are drawn as journal entries (which accounts, which direction, which state).
-- [ ] The API or proto change is sketched, with error codes.
-- [ ] Open questions are answered or listed in the plan.
+### Before work starts
+The plan in `plans/` writes the behaviour as examples (retry, timeout, concurrent use), the journal entries of any money flow, the API or proto change with its error codes, and the open questions.
 
 ### Definition of done
 A change is done only when:
@@ -34,17 +30,17 @@ A change is done only when:
 | Load | Steady transfers, a spike, one merchant paid by everyone, withdrawals beside deposits called back twice and late; thresholds are the objectives; `wallet verify` after (`make load LOAD_SCENARIO=…`) | k6 | Before release, and on a pull request labelled `load-test` |
 | Fuzz | Settlement file parser, basis-point arithmetic | go test -fuzz, ten minutes a target | Nightly |
 
-Coverage is reported to Codecov. Targets: 80% overall, 90% for `ledger`, `transfer`, `hold` and `funding`. A coverage number never replaces the invariant tests.
+Coverage is reported to Codecov, which fails a pull request whose new lines are less than 90% covered or that lowers the total by more than 1%. A coverage number never replaces the invariant tests.
 
 ### Automated gates
 
-Pull requests cannot merge until all of these pass:
+Branch protection on `develop` and `main` requires every one of these, and Codecov, before a pull request can merge:
 
 | Gate | Checks |
 |---|---|
 | `commits` | Every commit message and the PR title (commitlint) |
 | `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff |
-| `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against `main`, `buf lint` |
+| `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against the base branch, `buf lint` |
 | `lint-sql` | squawk on the migrations, `sqlc diff` (generated queries current) |
 | `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
 | `test` | Unit, property and integration tests with `-race`, coverage upload |
@@ -61,7 +57,6 @@ Every endpoint has a request, and every code in [error codes](error-codes.md) ha
 
 | Code | Why not in Bruno | Covered by |
 |---|---|---|
-| `wallet_frozen` | no API freezes a wallet yet | `internal/transfer/service_test.go`, `internal/hold/service_test.go` |
 | `idempotency_key_in_progress` | needs two requests with one key at the same instant | `internal/idempotency/keys_test.go`, `internal/transfer/concurrency_test.go` |
 | `second_operator_required` | needs a settlement break, made from a bank file | `internal/reconcile/operations_test.go`, `internal/httpapi/reconcile_handlers_test.go` |
 | `capture_exceeds_hold`, `webhook_endpoint_limit` | gRPC; `bru` cannot call gRPC in CI | `internal/hold/service_test.go`, `internal/grpcapi/webhooks_test.go` |
@@ -96,17 +91,15 @@ Run on every pull request by each domain package's tests against Postgres. Each 
 ### Release checklist
 Before merging the release pull request:
 - [ ] All gates green on `develop`, including nightly fault, fuzz and full-history secret scans from the last 24 hours.
-- [ ] k6 run on the release candidate meets the latency objectives in `docs/service-level-objectives.md` and the numbers are added to the release notes.
-- [ ] Upgrade test: start the previous release with data, run the new migrations, run the new image beside the old one, then the Bruno collection. Nothing fails.
-- [ ] Backup and restore: dump, restore into an empty database, the invariant checker passes.
-- [ ] trivy finds no high or critical issue in the image; govulncheck is clean.
+- [ ] The `load` workflow on `develop` meets the latency objectives in `docs/service-level-objectives.md`; the numbers go into `docs/benchmarks.md`.
+- [ ] Upgrade test, by hand until it is a workflow: start the previous release with data, run the new migrations, run the new image beside the old one, then the Bruno collection. Nothing fails.
+- [ ] The weekly `restore` workflow passed in the last seven days.
 - [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
 - [ ] README, runbook, `docs/configuration.md` and `.env.example` match the release.
 - [ ] The personal-data table in `docs/security-and-data-protection.md` matches the schema, and its check against Decree 356/2025 is recorded in an ADR.
 
-After the release workflow:
-- [ ] The tag, GitHub release, image and signature exist; `cosign verify` passes for the published digest.
-- [ ] `docker compose up` with the published image passes the Bruno smoke folder.
+The release workflow then builds, scans (trivy, no high or critical finding) and signs the image, and fails unless `cosign verify` passes for the published digest. After it:
+- [ ] `docker compose up` with the published image passes the Bruno collection.
 
 ### Defects
 - Every bug gets a failing test before the fix.

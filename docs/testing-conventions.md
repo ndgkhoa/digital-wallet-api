@@ -18,7 +18,7 @@ Based on [Go Test Comments](https://go.dev/wiki/TestComments), [Google Go best p
 | Load and chaos | `test/load/` (k6), `test/chaos/` | |
 
 - No `export_test.go` to reach internals. If a test needs it, the design needs another look. A retry with the same request, not a peek at internals, shows that an idempotency key was released.
-- Fixtures live in `testdata/`. Helpers used by more than one package live in `internal/testkit`: `Postgres` and `Database` (`AsOwner`, `FailOn`, `Heal`), `NewCustomer`, `Ledger` (`Post`, `Deposit`, `Balance`, `RequireConsistent`), `VND`, `Clock`. Each package's `fixture_test.go` holds `newFixture`, which wires the real services on its own database, and the helpers only that package needs.
+- Fixtures live in `testdata/`. Helpers used by more than one package live in `internal/testkit`: `Postgres`, `EmptyPostgres` and `Database` (`AsOwner`, `FailOn`, `Heal`), `Redis`, `NewCustomer`, `NewLedger` (`Post`, `Deposit`, `Balance`, `RequireConsistent`), `NewClock`, `AuditLog`, `Webhooks`, `NoWebhookJobs` and `VND`. Each package's `fixture_test.go` holds `newFixture`, which wires the real services on its own database, and the helpers only that package needs.
 - Sample users, their password and PIN come from `internal/sample/data.json`, the same data `make seed`, the Bruno environments and the k6 scenarios use; tests read them through `internal/sample` instead of writing their own. `TestSampleData_MatchesBrunoEnvironments` fails if the Bruno copies drift.
 
 ## Names
@@ -78,7 +78,7 @@ tests := []struct {
 
 ## Test doubles
 - Prefer the real thing: real Postgres and Redis in containers, real HTTP through `httptest`.
-- For ports to the outside (bank, clock, webhook receiver) use small hand-written fakes in `<domain>test` packages, for example `fundingtest.Bank`, with switches for failures. No generated mocks and no call-order expectations: tests check results and state, not which methods ran.
+- For ports to the outside: the bank is `internal/banksim`, a real HTTP server with faults on request; the clock is `testkit.NewClock`; webhook receivers are `httptest` servers. Anything smaller is a hand-written fake type in the test file that needs it, such as the `expirer` of the hold expiry job. No generated mocks and no call-order expectations: tests check results and state, not which methods ran.
 - Time: `platform/clock` fake for business time; `testing/synctest` for code that waits on timers.
 
 ## Parallelism, time and flakiness

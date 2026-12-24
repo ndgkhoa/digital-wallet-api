@@ -9,7 +9,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | HTTP `ReadHeaderTimeout` / `ReadTimeout` / `WriteTimeout` / `IdleTimeout` | 5 s / 10 s / 15 s / 120 s |
 | HTTP `MaxHeaderBytes` / body limit | 8 KiB / 64 KiB |
 | Deadline of one HTTP request or gRPC call | 10 s, set by middleware on the context |
-| gRPC client deadline | required; calls without one are rejected |
+| gRPC call without a client deadline | given the request deadline, 10 s |
 | Graceful shutdown | 25 s: stop accepting, finish requests, stop workers, close pools |
 
 ## Outbound

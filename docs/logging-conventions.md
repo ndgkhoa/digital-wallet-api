@@ -65,7 +65,7 @@ Never logged, in any form: passwords, PINs, one-time passwords, access and refre
 | User and wallet IDs | As is; they are internal UUIDs |
 | Client IP | As is, from Gin's `ClientIP()` with trusted proxies set |
 
-Redaction belongs to the type, so a caller cannot forget it: `PhoneNumber`, `BankAccount` and `Secret` implement `slog.LogValuer`. A final handler also replaces any attribute whose key is on a deny list (`password`, `pin`, `token`, `secret`, `authorization`). A test logs every request in the e2e suite to a buffer and fails if a known secret appears.
+Redaction belongs to the type, so a caller cannot forget it: `identity.PhoneNumber` implements `slog.LogValuer`, and a bank account number exists in clear only inside the cipher, which keeps the last four digits for display. A final handler also replaces any attribute whose key is on a deny list (`password`, `pin`, `token`, `access_token`, `refresh_token`, `secret`, `authorization`). Handler tests log requests to a buffer and fail if the password, PIN or token they sent appears.
 
 ## Logs are not the audit trail
 Who changed what for compliance goes to the `audit` table in the same transaction as the change. Logs can be sampled, rotated and deleted; the audit trail cannot.
