@@ -10,6 +10,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 // paymentRequest is a merchant asking for amount over gRPC, as the merchant's QR code would carry it.
@@ -17,7 +18,7 @@ func (a api) paymentRequest(tb testing.TB, amount int64) string {
 	tb.Helper()
 	const shop = "spiffe://wallet/merchant/shop"
 	_, err := a.identity.RegisterMerchant(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: "0902000001", FullName: "Cửa hàng", Password: testPassword, PrivacyPolicyVersion: testPolicy,
+		PhoneNumber: "0902000001", FullName: sample.Get().TestData.MerchantName, Password: testPassword, PrivacyPolicyVersion: testPolicy,
 	}, shop)
 	require.NoError(tb, err)
 	wallets, err := identity.NewWallets(a.db)
@@ -27,7 +28,7 @@ func (a api) paymentRequest(tb testing.TB, amount int64) string {
 	price, err := money.New(amount, money.VND)
 	require.NoError(tb, err)
 	created, err := a.holds.Create(tb.Context(), hold.CreateCommand{
-		Merchant: merchant, IdempotencyKey: ids.New().String(), Amount: price, Description: "Đơn hàng 42",
+		Merchant: merchant, IdempotencyKey: ids.New().String(), Amount: price, Description: sample.Get().TestData.PaymentDescription,
 	})
 	require.NoError(tb, err)
 	return created.Hold.ID().String()
@@ -54,7 +55,7 @@ func TestApprovePayment_HoldsTheMoneyAndReplays(t *testing.T) {
 	require.Equal(t, http.StatusOK, seen.Code, seen.Body.String())
 	pending := decode[map[string]any](t, seen)
 	require.Equal(t, "pending", pending["status"])
-	require.Equal(t, "Cửa hàng", pending["merchant_name"])
+	require.Equal(t, sample.Get().TestData.MerchantName, pending["merchant_name"])
 	require.NotContains(t, pending, "authorized_at")
 	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	approved := decode[map[string]any](t, first)

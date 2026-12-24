@@ -81,3 +81,23 @@ variables:
     value: "Sample Merchant"
     enabled: true
     secret: false
+  - name: testCustomerName
+    value: "Test Customer"
+    enabled: true
+    secret: false
+  - name: testMerchantName
+    value: "Test Merchant"
+    enabled: true
+    secret: false
+  - name: testStaffName
+    value: "Test Staff"
+    enabled: true
+    secret: false
+  - name: testTransferNote
+    value: "Lunch money"
+    enabled: true
+    secret: false
+  - name: testPaymentDescription
+    value: "Order 42"
+    enabled: true
+    secret: false

@@ -10,6 +10,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestRegister_CreatesUserWithAnEmptyLiabilityWallet(t *testing.T) {
@@ -19,7 +20,7 @@ func TestRegister_CreatesUserWithAnEmptyLiabilityWallet(t *testing.T) {
 	profile := f.register(t, "0912345678")
 
 	require.Equal(t, identity.PhoneNumber("+84912345678"), profile.PhoneNumber)
-	require.Equal(t, "Nguyễn Văn An", profile.FullName)
+	require.Equal(t, sample.Get().TestData.CustomerName, profile.FullName)
 	require.Equal(t, identity.RoleCustomer, profile.Role)
 	require.Equal(t, identity.UserActive, profile.Status)
 	var accountID uuid.UUID

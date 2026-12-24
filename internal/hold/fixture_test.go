@@ -68,7 +68,7 @@ func newFixture(tb testing.TB) fixture {
 	}, clk)
 	require.NoError(tb, err)
 	identityService, err := identity.NewService(tb.Context(),
-		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
+		identity.Config{PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion, SessionTTL: 24 * time.Hour},
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
@@ -100,7 +100,7 @@ func newFixture(tb testing.TB) fixture {
 func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.Wallet {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Khách hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	})
 	require.NoError(tb, err)
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
@@ -124,7 +124,7 @@ func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.W
 func (f fixture) merchant(tb testing.TB, phone, clientIdentity string) identity.Merchant {
 	tb.Helper()
 	_, err := f.identity.RegisterMerchant(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	}, clientIdentity)
 	require.NoError(tb, err)
 	m, err := f.wallets.Merchant(tb.Context(), clientIdentity)
@@ -152,7 +152,7 @@ type authorization struct {
 func authorize(tb testing.TB, m identity.Merchant, w identity.Wallet, amount int64) authorization {
 	tb.Helper()
 	return authorization{
-		Create: hold.CreateCommand{Merchant: m, IdempotencyKey: ids.New().String(), Amount: vnd(tb, amount), Description: "Đơn hàng 42"},
+		Create: hold.CreateCommand{Merchant: m, IdempotencyKey: ids.New().String(), Amount: vnd(tb, amount), Description: sample.Get().TestData.PaymentDescription},
 		Payer:  w, ApproveKey: ids.New().String(),
 	}
 }

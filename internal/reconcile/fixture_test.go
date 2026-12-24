@@ -146,7 +146,7 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 	}, clk)
 	require.NoError(tb, err)
 	service, err := identity.NewService(tb.Context(),
-		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
+		identity.Config{PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion, SessionTTL: 24 * time.Hour},
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
@@ -157,7 +157,7 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 func (f fixture) customer(tb testing.TB, phone string, balance int64) customer {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Khách hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	})
 	require.NoError(tb, err)
 	actor := identity.Actor{UserID: profile.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}
@@ -183,7 +183,7 @@ func (f fixture) staff(tb testing.TB, role identity.Role) identity.Actor {
 	id := ids.New()
 	phone := fmt.Sprintf("+8490%07d", f.staffCount.Add(1))
 	_, err := f.db.Pool().Exec(tb.Context(), `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-		VALUES ($1, $2, 'Nhân viên', 'x', $3, '2026-01', now())`, id, phone, string(role))
+		VALUES ($1, $2, $4, 'x', $3, $5, now())`, id, phone, string(role), sample.Get().TestData.StaffName, sample.Get().PrivacyPolicyVersion)
 	require.NoError(tb, err)
 	return identity.Actor{UserID: id, SessionID: ids.New(), Role: role}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -35,7 +36,7 @@ func newFixture(tb testing.TB) fixture {
 	var user uuid.UUID
 	require.NoError(tb, db.Pool().QueryRow(tb.Context(), `
 		INSERT INTO users (phone_number, full_name, password_hash, privacy_policy_version, consented_at)
-		VALUES ('+84912345678', 'Test', '!', '2026-01', now()) RETURNING id`).Scan(&user))
+		VALUES ('+84912345678', $1, '!', $2, now()) RETURNING id`, sample.Get().TestData.CustomerName, sample.Get().PrivacyPolicyVersion).Scan(&user))
 	return fixture{db: db, clock: clk, keys: keys, user: user}
 }
 

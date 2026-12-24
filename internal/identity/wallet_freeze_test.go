@@ -9,6 +9,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestFreeze_StopsClosureUntilLiftedAndAuditsBoth(t *testing.T) {
@@ -65,7 +66,7 @@ func TestFreeze_Rejects(t *testing.T) {
 func (f fixture) staff(tb testing.TB, phone string, role identity.Role) identity.Actor {
 	tb.Helper()
 	profile, err := f.identity.CreateUser(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Nhân viên", Password: password, PrivacyPolicyVersion: policyVersion,
+		PhoneNumber: phone, FullName: sample.Get().TestData.StaffName, Password: password, PrivacyPolicyVersion: policyVersion,
 	}, role)
 	require.NoError(tb, err)
 	return identity.Actor{UserID: profile.UserID, SessionID: ids.New(), Role: role}
@@ -80,6 +81,6 @@ func TestFullName_IsTheRecipientsAndFailsForNoOne(t *testing.T) {
 	_, missing := f.identity.FullName(t.Context(), ids.New())
 
 	require.NoError(t, err)
-	require.Equal(t, "Nguyễn Văn An", name)
+	require.Equal(t, sample.Get().TestData.CustomerName, name)
 	require.ErrorIs(t, missing, identity.ErrUserNotFound)
 }

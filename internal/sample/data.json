@@ -12,5 +12,12 @@
     { "key": "admin", "phone": "0900000006", "name": "Administrator", "role": "admin", "balance": 0 },
     { "key": "merchant", "phone": "0900000007", "name": "Sample Merchant", "role": "merchant", "balance": 0 }
   ],
-  "load_customers": { "phone_prefix": "091", "balance": 1000000, "max": 10000 }
+  "load_customers": { "phone_prefix": "091", "balance": 1000000, "max": 10000 },
+  "test_data": {
+    "customer_name": "Test Customer",
+    "merchant_name": "Test Merchant",
+    "staff_name": "Test Staff",
+    "transfer_note": "Lunch money",
+    "payment_description": "Order 42"
+  }
 }

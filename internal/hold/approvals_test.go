@@ -11,6 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestCreate_MovesNothingUntilTheCustomerApproves(t *testing.T) {
@@ -26,7 +27,7 @@ func TestCreate_MovesNothingUntilTheCustomerApproves(t *testing.T) {
 
 	require.Equal(t, hold.Pending, created.Hold.Status())
 	require.Equal(t, start.Add(hold.ApprovalWindow), created.Hold.ExpiresAt())
-	require.Equal(t, "Cửa hàng", seen.MerchantName(), "the customer sees who asks")
+	require.Equal(t, sample.Get().TestData.MerchantName, seen.MerchantName(), "the customer sees who asks")
 	require.Zero(t, f.entries(t))
 	require.Equal(t, int64(1_000_000), f.balance(t, wallet.AccountID))
 }

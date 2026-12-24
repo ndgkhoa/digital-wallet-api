@@ -15,7 +15,7 @@ grpc:
         {
           "idempotency_key": "{{$randomUUID}}",
           "amount": { "minor": "250000", "currency": "VND" },
-          "description": "Đơn hàng mẫu",
+          "description": "{{testPaymentDescription}}",
           "expires_in": "3600s"
         }
 

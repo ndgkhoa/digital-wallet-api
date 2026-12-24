@@ -165,7 +165,7 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 	}, clk)
 	require.NoError(tb, err)
 	service, err := identity.NewService(tb.Context(),
-		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
+		identity.Config{PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion, SessionTTL: 24 * time.Hour},
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
@@ -199,7 +199,7 @@ func (f fixture) conn(tb testing.TB, id string) *grpc.ClientConn {
 func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.Wallet {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Khách hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	})
 	require.NoError(tb, err)
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
@@ -222,7 +222,7 @@ func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.W
 func (f fixture) merchant(tb testing.TB, phone, id string) identity.Wallet {
 	tb.Helper()
 	profile, err := f.identity.RegisterMerchant(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	}, id)
 	require.NoError(tb, err)
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
