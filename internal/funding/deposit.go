@@ -104,11 +104,8 @@ func (d *Deposits) Confirm(ctx context.Context, bankTransactionID string) (Depos
 	if err != nil {
 		return Deposit{}, err
 	}
-	var done Deposit
-	err = d.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var postErr error
-		done, postErr = d.post(ctx, tx, draft, wallet, accounts)
-		return postErr
+	done, err := postgres.InTxValue(ctx, d.deps.DB, func(tx pgx.Tx) (Deposit, error) {
+		return d.post(ctx, tx, draft, wallet, accounts)
 	})
 	if errors.Is(err, ledger.ErrDuplicateEntry) {
 		return d.repo.depositByBank(ctx, bankTransactionID)

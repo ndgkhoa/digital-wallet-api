@@ -32,6 +32,17 @@ func (db *DB) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return err
 }
 
+// InTxValue is InTx for a function that returns a value; it returns what the last attempt returned.
+func InTxValue[T any](ctx context.Context, db *DB, fn func(pgx.Tx) (T, error)) (T, error) {
+	var out T
+	err := db.InTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		out, err = fn(tx)
+		return err
+	})
+	return out, err
+}
+
 // InSnapshot runs fn in a read-only, consistent snapshot.
 func (db *DB) InSnapshot(ctx context.Context, fn func(pgx.Tx) error) error {
 	return pgx.BeginTxFunc(ctx, db.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)

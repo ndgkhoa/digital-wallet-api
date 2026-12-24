@@ -146,11 +146,8 @@ func (p *Payouts) finish(ctx context.Context, w Withdrawal, o outcome) (Withdraw
 	if err != nil {
 		return Withdrawal{}, err
 	}
-	var done Withdrawal
-	err = p.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var postErr error
-		done, postErr = p.post(ctx, tx, w.id, o, accounts)
-		return postErr
+	done, err := postgres.InTxValue(ctx, p.deps.DB, func(tx pgx.Tx) (Withdrawal, error) {
+		return p.post(ctx, tx, w.id, o, accounts)
 	})
 	if err != nil {
 		return Withdrawal{}, fmt.Errorf("finish withdrawal %s: %w", w.id, err)

@@ -11,6 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
 // Payers finds a customer's own wallet and checks the PIN they approve payments with; it also names the
@@ -88,11 +89,8 @@ func (a *Approvals) approve(ctx context.Context, lease idempotency.Lease, cmd Ap
 	if err != nil {
 		return Hold{}, err
 	}
-	var h Hold
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var approveErr error
-		h, approveErr = a.approveLocked(ctx, tx, lease, loaded.id, wallet, held)
-		return approveErr
+	h, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Hold, error) {
+		return a.approveLocked(ctx, tx, lease, loaded.id, wallet, held)
 	})
 	if err != nil {
 		return Hold{}, fmt.Errorf("approve payment: %w", err)

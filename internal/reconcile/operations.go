@@ -15,6 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
 // adjustmentKind is the journal entry kind of an approved correction; its reference is the break's ID.
@@ -133,11 +134,8 @@ func (s *Service) approve(ctx context.Context, cmd ApproveCommand, lease idempot
 	if err != nil {
 		return Break{}, err
 	}
-	var b Break
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var approveErr error
-		b, approveErr = s.approveLocked(ctx, tx, cmd, lease, accounts)
-		return approveErr
+	b, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Break, error) {
+		return s.approveLocked(ctx, tx, cmd, lease, accounts)
 	})
 	return b, err
 }
