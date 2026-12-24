@@ -12,7 +12,10 @@ PROMETHEUS_IMAGE := prom/prometheus:v3.17.0
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE := digital-wallet-api:local
 COMPOSE := docker compose -f deploy/compose.yaml
-BACKUP ?= backups/wallet-$(shell date -u +%Y%m%dT%H%M%SZ).dump
+# Computed once, so every line of a backup names the same file.
+ifndef BACKUP
+BACKUP := backups/wallet-$(shell date -u +%Y%m%dT%H%M%SZ).dump
+endif
 # Pull requests target develop, so local checks compare with it as CI does.
 BASE_REF ?= origin/develop
 
@@ -141,11 +144,15 @@ up-observability: image $(CERTS) ## Start the stack with the collector, Promethe
 
 backup: ## Dump the stack's database, with its owner and grants, to BACKUP (default backups/wallet-<UTC time>.dump)
 	@mkdir -p $(dir $(BACKUP))
-	$(COMPOSE) exec -T postgres pg_dump -U postgres --dbname wallet --create --format custom > $(BACKUP)
+	$(COMPOSE) exec -T postgres pg_dump -U postgres --dbname wallet --create --format custom > $(BACKUP).partial
+	@# Only a dump that finished gets the name restore takes.
+	mv $(BACKUP).partial $(BACKUP)
 	@echo $(BACKUP)
 
 restore: ## Replace the stack's database with BACKUP, then check every balance with wallet verify
 	@test -f "$(BACKUP)" || { echo "BACKUP=backups/<file>.dump is required"; exit 1; }
+	@# Read the archive's table of contents before anything is dropped.
+	$(COMPOSE) exec -T postgres pg_restore --list < $(BACKUP) > /dev/null
 	$(COMPOSE) stop wallet worker
 	$(COMPOSE) exec -T postgres dropdb -U postgres --force --if-exists wallet
 	$(COMPOSE) exec -T postgres pg_restore -U postgres --dbname postgres --create --exit-on-error < $(BACKUP)
