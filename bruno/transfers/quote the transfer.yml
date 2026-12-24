@@ -13,7 +13,7 @@ http:
     type: json
     data: |-
       {
-        "recipient": { "phone_number": "0900000002" },
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "100000",
         "currency": "VND"
       }
@@ -24,7 +24,7 @@ runtime:
       code: |-
         test("shows the recipient, the fee and the total before the PIN", function() {
           expect(res.status).to.equal(200);
-          expect(res.body.recipient_name).to.equal("Khách hàng Hai");
+          expect(res.body.recipient_name).to.equal(bru.getEnvVar("customerTwoName"));
           expect(res.body.amount).to.equal("100000");
           expect(Number(res.body.total)).to.equal(Number(res.body.amount) + Number(res.body.fee));
         });

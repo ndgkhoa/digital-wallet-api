@@ -8,8 +8,10 @@ export const customers = Number(__ENV.CUSTOMERS || 1000);
 export const duration = __ENV.DURATION || '10m';
 // ACK_LOG prints every acknowledged transfer, so a chaos run can check each one exists exactly once.
 const ackLog = __ENV.ACK_LOG === '1';
-const pin = '147258';
-const password = 'seed-password-1';
+// The seeded users' password, PIN and phone numbers, from the data the seed command uses.
+export const samples = JSON.parse(open('../../internal/sample/data.json'));
+const pin = samples.pin;
+const password = samples.password;
 
 // The latency and error objectives of moving money, from docs/service-level-objectives.md.
 export const moneyThresholds = {
@@ -25,7 +27,7 @@ export function clientIP() {
 }
 
 export function phone(i) {
-  return `091${String(i).padStart(7, '0')}`;
+  return `${samples.load_customers.phone_prefix}${String(i).padStart(7, '0')}`;
 }
 
 // login signs every seeded customer in, fifty at a time.

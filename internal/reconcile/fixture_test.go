@@ -31,13 +31,18 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 const (
-	password = "correct horse battery"
-	pin      = "482917"
-	zone     = "Asia/Ho_Chi_Minh"
+	zone = "Asia/Ho_Chi_Minh"
+)
+
+// password and pin are every test user's, from the shared sample data.
+var (
+	password = sample.Password()
+	pin      = sample.PIN()
 )
 
 // start is 10:00 in Ho Chi Minh City on 21 December 2026, the business date day.

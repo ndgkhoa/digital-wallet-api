@@ -1,5 +1,5 @@
 // Everyone pays the sample merchant at RATE a second; its sixteen receipt accounts spread the locks.
-import { duration, login, moneyThresholds, summaryTrendStats, transfer, customers } from './lib.js';
+import { customers, duration, login, moneyThresholds, samples, summaryTrendStats, transfer } from './lib.js';
 
 export const options = {
   setupTimeout: '5m',
@@ -22,7 +22,7 @@ export function setup() {
 }
 
 // The merchant make seed creates.
-const merchantPhone = '0900000007';
+const merchantPhone = samples.users.find((u) => u.key === 'merchant').phone;
 
 export default function (data) {
   transfer(data.tokens[Math.floor(Math.random() * customers)], merchantPhone);
