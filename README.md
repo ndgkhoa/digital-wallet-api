@@ -56,15 +56,15 @@
                            ▼                                            ▼
   ┌─ wallet serve ──────────────────────────────────────────────────────────┐
   │  validate · authenticate · one transaction per use case                 │
-  └──────────────┬─────────────────────────────────────────▲────────────────┘
-                 │ ledger, rows, idempotency key and job    │ bank callbacks,
-                 ▼ committed together                       │ stored once
-  ┌─ PostgreSQL ──────────────────────┐      ┌─ partner bank ─────────────┐
+  └──────────────┬────────────────────────────────────────────▲─────────────┘
+                 │ ledger, rows, idempotency key and job      │ bank callbacks,
+                 ▼ committed together                         │ stored once
+  ┌─ PostgreSQL ──────────────────────┐      ┌─ partner bank ─┴───────────┐
   │ journal · wallets · River jobs    │      │ (simulated locally)        │
-  └──────────────┬────────────────────┘      └─────────────▲──────────────┘
-                 │ jobs                                     │ payouts, lookups
-                 ▼                                          │ with our key
-  ┌─ wallet worker ─────────────────────────────────────────┴───────────────┐
+  └──────────────┬────────────────────┘      └────────────────▲───────────┘
+                 │ jobs                                       │ payouts, lookups
+                 ▼                                            │ with our key
+  ┌─ wallet worker ───────────────────────────────────────────┴─────────────┐
   │ deposits · payouts · hold expiry · reconciliation · merchant webhooks   │
   └─────────────────────────────────────────────────────────────────────────┘
 ```
