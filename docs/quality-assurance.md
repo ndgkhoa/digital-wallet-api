@@ -92,14 +92,13 @@ Run on every pull request by each domain package's tests against Postgres. Each 
 Before merging the release pull request:
 - [ ] All gates green on `develop`, including nightly fault, fuzz and full-history secret scans from the last 24 hours.
 - [ ] The `load` workflow on `develop` meets the latency objectives in `docs/service-level-objectives.md`; the numbers go into `docs/benchmarks.md`.
-- [ ] Upgrade test, by hand until it is a workflow: start the previous release with data, run the new migrations, run the new image beside the old one, then the Bruno collection. Nothing fails.
+- [ ] The `upgrade` workflow passed on the release pull request (`make upgrade-test` locally): the last release with its data and its own Bruno collection, then the new migrations under it, then the new image on that data, called as the last release was, and `wallet verify`. A request the new release refuses on purpose is listed in `test/upgrade/known-changes.txt` with its reason.
 - [ ] The weekly `restore` workflow passed in the last seven days.
 - [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
 - [ ] README, runbook, `docs/configuration.md` and `.env.example` match the release.
 - [ ] The personal-data table in `docs/security-and-data-protection.md` matches the schema, and its check against Decree 356/2025 is recorded in an ADR.
 
-The release workflow then builds, scans (trivy, no high or critical finding) and signs the image, and fails unless `cosign verify` passes for the published digest. After it:
-- [ ] `docker compose up` with the published image passes the Bruno collection.
+The release workflow then builds, scans (trivy, no high or critical finding) and signs the image, fails unless `cosign verify` passes for the published digest, and runs the Bruno collection against that digest (`smoke`).
 
 ### Defects
 - Every bug gets a failing test before the fix.
