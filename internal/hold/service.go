@@ -205,11 +205,8 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 			return Hold{}, err
 		}
 	}
-	var done Hold
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var applyErr error
-		done, applyErr = s.applyLocked(ctx, tx, loaded.id, op, amount, held, receipts, lease)
-		return applyErr
+	done, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Hold, error) {
+		return s.applyLocked(ctx, tx, loaded.id, op, amount, held, receipts, lease)
 	})
 	if err != nil {
 		return Hold{}, fmt.Errorf("%s payment: %w", op, err)

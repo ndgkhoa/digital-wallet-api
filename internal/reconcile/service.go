@@ -98,11 +98,8 @@ func (s *Service) Import(ctx context.Context, date time.Time, source Source, dat
 		lines[i].id = ids.New()
 	}
 	f := File{ID: ids.New(), Date: date, Source: source, SHA256: sha256.Sum256(data), Lines: len(lines), ImportedAt: s.deps.Clock.Now()}
-	var stored File
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var importErr error
-		stored, importErr = s.importLocked(ctx, tx, f, lines)
-		return importErr
+	stored, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (File, error) {
+		return s.importLocked(ctx, tx, f, lines)
 	})
 	if err != nil {
 		return File{}, fmt.Errorf("import settlement file of %s: %w", date.Format(time.DateOnly), err)
@@ -131,11 +128,8 @@ func (s *Service) Fetch(ctx context.Context, date time.Time) (File, error) {
 // Run matches a date's file against the ledger and writes its breaks; running it again changes nothing
 // unless the inputs did. A break a rerun no longer finds is cleared, one that changed is updated.
 func (s *Service) Run(ctx context.Context, date time.Time) (Summary, error) {
-	var summary Summary
-	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var runErr error
-		summary, runErr = s.runLocked(ctx, tx, date)
-		return runErr
+	summary, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Summary, error) {
+		return s.runLocked(ctx, tx, date)
 	})
 	if err != nil {
 		return Summary{}, fmt.Errorf("reconcile %s: %w", date.Format(time.DateOnly), err)
