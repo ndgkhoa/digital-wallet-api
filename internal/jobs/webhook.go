@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/riverqueue/river"
 )
 
@@ -33,6 +34,7 @@ type WebhookDeliverer interface {
 type WebhookRequestedWorker struct {
 	river.WorkerDefaults[WebhookRequestedArgs]
 	webhooks WebhookDeliverer
+	delay    prometheus.Histogram
 }
 
 func (WebhookRequestedArgs) Kind() string { return "webhook.requested" }
@@ -57,7 +59,14 @@ func (w *WebhookRequestedWorker) NextRetry(job *river.Job[WebhookRequestedArgs])
 // Work fails the delivery on its last attempt, so the merchant can redeliver.
 func (w *WebhookRequestedWorker) Work(ctx context.Context, job *river.Job[WebhookRequestedArgs]) error {
 	err := w.webhooks.Deliver(ctx, job.Args.DeliveryID)
-	if err == nil || job.Attempt < job.MaxAttempts {
+	if err == nil {
+		// A retry means the endpoint was down, which the objective leaves out.
+		if job.Attempt == 1 {
+			observeSince(w.delay, job.CreatedAt)
+		}
+		return nil
+	}
+	if job.Attempt < job.MaxAttempts {
 		return err
 	}
 	return errors.Join(err, w.webhooks.Abandon(context.WithoutCancel(ctx), job.Args.DeliveryID))

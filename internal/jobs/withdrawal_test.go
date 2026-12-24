@@ -32,9 +32,11 @@ func TestWithdrawalWorkers_FinishOnlyOnAFinalOutcome(t *testing.T) {
 		insert    func(events *jobs.Events, ctx context.Context, tx pgx.Tx, id uuid.UUID) error
 		answer    error
 		wantEvent river.EventKind
+		wantDelay uint64
 	}{
 		{name: "requested and settled", insert: (*jobs.Events).WithdrawalRequested, wantEvent: river.EventKindJobCompleted},
-		{name: "reported and settled", insert: (*jobs.Events).WithdrawalReported, wantEvent: river.EventKindJobCompleted},
+		{name: "reported and settled", insert: (*jobs.Events).WithdrawalReported, wantEvent: river.EventKindJobCompleted, wantDelay: 1},
+		{name: "reported, bank still processing", insert: (*jobs.Events).WithdrawalReported, answer: funding.ErrPayoutProcessing, wantEvent: river.EventKindJobSnoozed},
 		{name: "bank still processing", insert: (*jobs.Events).WithdrawalRequested, answer: funding.ErrPayoutProcessing, wantEvent: river.EventKindJobSnoozed},
 		{name: "bank down", insert: (*jobs.Events).WithdrawalRequested, answer: funding.ErrBankUnavailable, wantEvent: river.EventKindJobFailed},
 	}
@@ -42,8 +44,9 @@ func TestWithdrawalWorkers_FinishOnlyOnAFinalOutcome(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			db := testkit.Postgres(t).Connect(t)
+			delays := jobs.NewDelays()
 			client, err := jobs.NewClient(db.Pool(), slog.New(slog.DiscardHandler),
-				jobs.Config{Concurrency: 1, SoftStopTimeout: time.Second}, jobs.Workers{Payouts: payouts{answer: tt.answer}})
+				jobs.Config{Concurrency: 1, SoftStopTimeout: time.Second}, jobs.Workers{Payouts: payouts{answer: tt.answer}, Delays: delays})
 			require.NoError(t, err)
 			events, cancel := client.Subscribe(tt.wantEvent)
 			defer cancel()
@@ -60,6 +63,7 @@ func TestWithdrawalWorkers_FinishOnlyOnAFinalOutcome(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("the job was not worked")
 			}
+			require.Equal(t, tt.wantDelay, observations(t, delays.Withdrawal), "only a reported withdrawal that settles is measured")
 		})
 	}
 }

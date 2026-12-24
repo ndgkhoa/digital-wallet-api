@@ -33,6 +33,8 @@ type Workers struct {
 	Webhooks WebhookDeliverer
 	// Reconciliation is registered only when its reconciler is set.
 	Reconciliation Reconciliation
+	// Delays are left zero by a client that only inserts.
+	Delays Delays
 }
 
 // jobLog writes each job's one summary log line.
@@ -84,7 +86,7 @@ func addEventWorkers(workers *river.Workers, deps Workers) error {
 		}
 	}
 	if deps.Webhooks != nil {
-		if err := river.AddWorkerSafely(workers, &WebhookRequestedWorker{webhooks: deps.Webhooks}); err != nil {
+		if err := river.AddWorkerSafely(workers, &WebhookRequestedWorker{webhooks: deps.Webhooks, delay: deps.Delays.Webhook}); err != nil {
 			return err
 		}
 	}
@@ -92,7 +94,7 @@ func addEventWorkers(workers *river.Workers, deps Workers) error {
 		if err := river.AddWorkerSafely(workers, &WithdrawalRequestedWorker{payouts: deps.Payouts}); err != nil {
 			return err
 		}
-		return river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts})
+		return river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts, delay: deps.Delays.Withdrawal})
 	}
 	return nil
 }
