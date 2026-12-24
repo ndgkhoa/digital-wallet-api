@@ -50,7 +50,11 @@ func (w *webhooks) DisableWebhookEndpoint(ctx context.Context, req *walletv1.Dis
 	if err != nil {
 		return nil, err
 	}
-	if err := w.webhooks.DisableEndpoint(ctx, merchant.UserID, uuid.MustParse(req.GetEndpointId())); err != nil {
+	id, err := parseID(req.GetEndpointId())
+	if err != nil {
+		return nil, err
+	}
+	if err := w.webhooks.DisableEndpoint(ctx, merchant.UserID, id); err != nil {
 		return nil, err
 	}
 	return &walletv1.DisableWebhookEndpointResponse{}, nil
@@ -90,7 +94,11 @@ func (w *webhooks) RedeliverWebhook(ctx context.Context, req *walletv1.Redeliver
 	if err != nil {
 		return nil, err
 	}
-	d, err := w.webhooks.Redeliver(ctx, merchant.UserID, uuid.MustParse(req.GetDeliveryId()))
+	id, err := parseID(req.GetDeliveryId())
+	if err != nil {
+		return nil, err
+	}
+	d, err := w.webhooks.Redeliver(ctx, merchant.UserID, id)
 	if err != nil {
 		return nil, err
 	}
