@@ -131,6 +131,7 @@ services:
     image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: [observability]
     command: ["--config=/etc/otelcol/config.yaml"]
+    # Root only to read the container logs Docker writes as root; it opens no port to the host.
     user: "0"
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
@@ -142,7 +143,6 @@ services:
     image: grafana/tempo:3.1.2
     profiles: [observability]
     command: ["-config.file=/etc/tempo.yaml"]
-    user: "0"
     volumes:
       - ./tempo/tempo.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
