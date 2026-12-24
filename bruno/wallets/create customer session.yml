@@ -1,0 +1,29 @@
+info:
+  name: create customer session
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sessions"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "{{customerOnePhone}}",
+        "password": "{{samplePassword}}"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("walletsCustomerToken", res.body.access_token);
+    - type: tests
+      code: |-
+        test("logs in the seeded customer", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

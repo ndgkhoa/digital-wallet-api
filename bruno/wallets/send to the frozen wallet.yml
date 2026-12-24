@@ -1,0 +1,36 @@
+info:
+  name: send to the frozen wallet
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+    - name: Transaction-PIN
+      value: "{{samplePin}}"
+  auth:
+    type: bearer
+    token: "{{walletsCustomerToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "{{freezePhone}}" },
+        "amount": "1000",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("moves nothing to a frozen wallet", function() {
+          expect(res.status).to.equal(422);
+          expect(res.body.code).to.equal("wallet_frozen");
+        });
+
+settings:
+  encodeUrl: true
