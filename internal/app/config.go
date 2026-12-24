@@ -201,6 +201,9 @@ func (c Config) requireServeSettings() error {
 	}
 	if c.Env.deployed() {
 		errs = append(errs, rejectLocalKeys(keys, pinKeys)...)
+		if c.Bank.CallbackSecret == localBankCallbackSecret {
+			errs = append(errs, errors.New("WALLET_BANK_CALLBACK_SECRET is the local development secret"))
+		}
 	}
 	return errors.Join(append(errs, c.Bank.requireAccountKeys(c.Env))...)
 }

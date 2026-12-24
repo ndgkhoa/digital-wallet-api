@@ -103,12 +103,14 @@ func TestConfig_CommandRequirements(t *testing.T) {
 	}
 	cfg.Bank = BankConfig{
 		AccountKeys: map[string]string{"local-1": testSeed}, AccountActiveKeyID: "local-1", AccountLookupKey: testSeed,
+		URL: "http://bank", CallbackSecret: "local-bank-callback-secret-000000",
 	}
 	err = cfg.requireServeSettings()
 	require.ErrorContains(t, err, `WALLET_AUTH_SIGNING_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, `WALLET_AUTH_PIN_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, `WALLET_BANK_ACCOUNT_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, "WALLET_BANK_ACCOUNT_LOOKUP_KEY is the local development key")
+	require.ErrorContains(t, err, "WALLET_BANK_CALLBACK_SECRET is the local development secret")
 	require.ErrorContains(t, cfg.requireMigrateURL(), "WALLET_DB_MIGRATE_URL")
 }
 
