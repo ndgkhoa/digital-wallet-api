@@ -3,4 +3,4 @@
 extend-ignore-re = ['\b[0-9a-f]{7,40}\b']
 
 [files]
-extend-exclude = ["go.sum", "package-lock.json", "tools/go.mod", "tools/go.sum", "internal/httpapi/gen/", "internal/grpcapi/gen/", "internal/*/store/"]
+extend-exclude = ["go.sum", "package-lock.json", "tools/go.mod", "tools/go.sum", "internal/httpapi/gen/", "internal/grpcapi/gen/", "internal/*/store/", "internal/identity/blocklist/"]
