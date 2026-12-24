@@ -150,6 +150,26 @@ func TestApplicationRole_CannotChangeSchema(t *testing.T) {
 	require.Equal(t, "42501", pgErr.Code)
 }
 
+func TestApplicationRole_OnlyReadsViews(t *testing.T) {
+	t.Parallel()
+	db := testkit.Postgres(t).Connect(t)
+
+	var writable []string
+	rows, err := db.Pool().Query(t.Context(), `
+		SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'v'
+		  AND (has_table_privilege('wallet_app', oid, 'INSERT') OR has_table_privilege('wallet_app', oid, 'UPDATE')
+		    OR has_table_privilege('wallet_app', oid, 'DELETE'))`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		writable = append(writable, name)
+	}
+	require.NoError(t, rows.Err())
+
+	require.Empty(t, writable, "views the application role may write to")
+}
+
 func schemaCheck(tb testing.TB, database testkit.Database) *postgres.SchemaCheck {
 	tb.Helper()
 	check, err := postgres.NewSchemaCheck(database.Connect(tb), migrations.FS)
