@@ -117,7 +117,7 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 	c := &Client{
 		cfg: cfg,
 		// otelhttp sends traceparent, so the bank's side of a call joins our trace.
-		http:   &http.Client{Transport: otelhttp.NewTransport(&http.Transport{DialContext: (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext})},
+		http:   &http.Client{Transport: otelhttp.NewTransport(newTransport(cfg.ConnectTimeout))},
 		tracer: otel.Tracer("github.com/ndgkhoa/digital-wallet-api/internal/bank"),
 		calls:  calls,
 		state:  state,
@@ -136,6 +136,14 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 		OnStateChange: func(_ string, _, to gobreaker.State) { state.Set(float64(to)) },
 	})
 	return c, nil
+}
+
+// newTransport starts from Go's default transport, keeping its idle, TLS and HTTP/2 settings, and only
+// bounds how long a connection may take to open.
+func newTransport(connectTimeout time.Duration) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	return t
 }
 
 // Payout retries with backoff because the idempotency key makes a repeat harmless; 4xx is never retried.
