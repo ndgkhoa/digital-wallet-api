@@ -47,22 +47,20 @@ func (c *reconcileCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.days
 }
 
-// Collect reports a failed read as an error, never as a zero.
+// Collect reports a failed read as an error, never a zero; reads stand alone.
 func (c *reconcileCollector) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := context.WithTimeout(context.Background(), scrapeTimeout)
 	defer cancel()
+	c.collectBreaks(ctx, ch)
+	c.collectDays(ctx, ch)
+}
+
+func (c *reconcileCollector) collectBreaks(ctx context.Context, ch chan<- prometheus.Metric) {
 	rows, err := c.breaks.Unresolved(ctx)
 	if err != nil {
 		ch <- prometheus.NewInvalidMetric(c.unresolved, err)
 		return
 	}
-	days, err := c.breaks.Timeliness(ctx)
-	if err != nil {
-		ch <- prometheus.NewInvalidMetric(c.days, err)
-		return
-	}
-	ch <- prometheus.MustNewConstMetric(c.days, prometheus.CounterValue, float64(days.OnTime), "true")
-	ch <- prometheus.MustNewConstMetric(c.days, prometheus.CounterValue, float64(days.Days-days.OnTime), "false")
 	now := c.clock.Now()
 	for _, t := range breakTypes {
 		var count int64
@@ -75,4 +73,14 @@ func (c *reconcileCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(c.unresolved, prometheus.GaugeValue, float64(count), string(t))
 		ch <- prometheus.MustNewConstMetric(c.oldest, prometheus.GaugeValue, age, string(t))
 	}
+}
+
+func (c *reconcileCollector) collectDays(ctx context.Context, ch chan<- prometheus.Metric) {
+	days, err := c.breaks.Timeliness(ctx)
+	if err != nil {
+		ch <- prometheus.NewInvalidMetric(c.days, err)
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(c.days, prometheus.CounterValue, float64(days.OnTime), "true")
+	ch <- prometheus.MustNewConstMetric(c.days, prometheus.CounterValue, float64(days.Days-days.OnTime), "false")
 }

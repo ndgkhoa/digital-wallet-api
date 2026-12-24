@@ -17,9 +17,10 @@ import (
 
 // breaksFrom stands in for the reconciliation read, tested in reconcile.
 type breaksFrom struct {
-	rows []reconcile.Unresolved
-	days reconcile.Timeliness
-	err  error
+	rows    []reconcile.Unresolved
+	days    reconcile.Timeliness
+	err     error
+	daysErr error
 }
 
 func (b breaksFrom) Unresolved(context.Context) ([]reconcile.Unresolved, error) {
@@ -27,7 +28,7 @@ func (b breaksFrom) Unresolved(context.Context) ([]reconcile.Unresolved, error) 
 }
 
 func (b breaksFrom) Timeliness(context.Context) (reconcile.Timeliness, error) {
-	return b.days, b.err
+	return b.days, errors.Join(b.err, b.daysErr)
 }
 
 func TestReconcileCollector_ReportsEveryTypeOfBreak(t *testing.T) {
@@ -72,4 +73,20 @@ func TestReconcileCollector_ShowsAFailedReadAsAnError(t *testing.T) {
 	_, err := registry.Gather()
 
 	require.ErrorContains(t, err, "database is down")
+}
+
+func TestReconcileCollector_KeepsTheBreakGaugesWhenTimelinessFails(t *testing.T) {
+	t.Parallel()
+	collector := newReconcileCollector(breaksFrom{daysErr: errors.New("statement timeout")}, testkit.NewClock(time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)))
+	registry := prometheus.NewRegistry()
+	require.NoError(t, registry.Register(collector))
+
+	families, err := registry.Gather()
+
+	require.ErrorContains(t, err, "statement timeout")
+	var names []string
+	for _, family := range families {
+		names = append(names, family.GetName())
+	}
+	require.Contains(t, names, "wallet_reconcile_break_oldest_unresolved_seconds", "the alert on old breaks must not go blind")
 }
