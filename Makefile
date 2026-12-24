@@ -135,7 +135,7 @@ LOAD := $(COMPOSE) -f deploy/compose.load.yaml
 LOAD_CUSTOMERS ?= 1000
 LOAD_DURATION ?= 10m
 LOAD_SCENARIO ?= transfers
-LOAD_RATE ?= 200
+LOAD_RATE ?= 100
 
 load-up: image $(CERTS) ## Start the stack for load tests and seed LOAD_CUSTOMERS customers
 	$(LOAD) up -d --wait --build
