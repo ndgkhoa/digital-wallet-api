@@ -43,8 +43,12 @@ linters:
     - unconvert
     - unparam
     - usestdlibvars
+    - usetesting
     - wastedassign
   settings:
+    usetesting:
+      context-background: true
+      context-todo: true
     testpackage:
       # White-box tests live in *_internal_test.go, so the exception is visible in the file name.
       skip-regexp: _internal_test\.go$

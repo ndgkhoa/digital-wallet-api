@@ -134,7 +134,7 @@ func TestLog_AppCannotChangeARecord(t *testing.T) {
 	require.NoError(t, f.write(t, audit.Record{Action: "settlement_break.resolved", SubjectID: subject}))
 	app, err := pgx.Connect(t.Context(), f.database.AppURL)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	t.Cleanup(func() { _ = app.Close(context.WithoutCancel(t.Context())) })
 	tests := []struct {
 		name string
 		sql  string

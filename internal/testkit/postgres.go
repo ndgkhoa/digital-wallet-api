@@ -65,7 +65,7 @@ func (d Database) AsOwner(tb testing.TB, sql string, args ...any) {
 	tb.Helper()
 	conn, err := pgx.Connect(tb.Context(), d.OwnerURL)
 	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
+	defer func() { _ = conn.Close(tb.Context()) }()
 	_, err = conn.Exec(tb.Context(), sql, args...)
 	require.NoError(tb, err)
 }
@@ -163,7 +163,8 @@ func roleURL(admin *url.URL, role, database string) string {
 
 func exec(tb testing.TB, admin *url.URL, sql string) {
 	tb.Helper()
-	require.NoError(tb, execContext(context.Background(), admin, sql))
+	// Without cancel: it also drops the database from a cleanup, after the test context ends.
+	require.NoError(tb, execContext(context.WithoutCancel(tb.Context()), admin, sql))
 }
 
 func execContext(ctx context.Context, admin *url.URL, sql string) error {

@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"log/slog"
 	"testing"
@@ -27,7 +26,7 @@ func TestNewLogger_AddsServiceAndContextIDs(t *testing.T) {
 	traceID := trace.TraceID{1, 2, 3}
 	spanID := trace.SpanID{4, 5, 6}
 	span := trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled})
-	ctx := trace.ContextWithSpanContext(WithRequestID(context.Background(), "req-1"), span)
+	ctx := trace.ContextWithSpanContext(WithRequestID(t.Context(), "req-1"), span)
 
 	logger.InfoContext(ctx, "http request")
 
@@ -45,7 +44,7 @@ func TestNewLogger_RedactsDeniedKeys(t *testing.T) {
 	var out bytes.Buffer
 	logger := NewLogger(&out, LoggerConfig{Level: slog.LevelInfo})
 
-	logger.InfoContext(context.Background(), "login attempt",
+	logger.InfoContext(t.Context(), "login attempt",
 		slog.String(keyPassword, "hunter2"),
 		slog.Group(keyRequest, slog.String(keyAuthorization, "Bearer abc")),
 		slog.String(keyUserID, "u-1"),
@@ -64,7 +63,7 @@ func TestNewLogger_TimeIsUTC(t *testing.T) {
 	var out bytes.Buffer
 	logger := NewLogger(&out, LoggerConfig{Level: slog.LevelInfo})
 
-	logger.InfoContext(context.Background(), "service started")
+	logger.InfoContext(t.Context(), "service started")
 
 	require.Regexp(t, `Z$`, decode(t, &out)[slog.TimeKey])
 }
@@ -76,11 +75,11 @@ func TestNewLogger_RespectsLevel(t *testing.T) {
 	level.Set(slog.LevelWarn)
 	logger := NewLogger(&out, LoggerConfig{Level: level})
 
-	logger.InfoContext(context.Background(), "hidden")
+	logger.InfoContext(t.Context(), "hidden")
 	require.Empty(t, out.String())
 
 	level.Set(slog.LevelInfo)
-	logger.InfoContext(context.Background(), "shown")
+	logger.InfoContext(t.Context(), "shown")
 	require.Equal(t, "shown", decode(t, &out)[slog.MessageKey])
 }
 
