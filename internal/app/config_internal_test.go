@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -213,4 +214,13 @@ func TestWebhookConfig_Keyring(t *testing.T) {
 			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+func TestSampleData_UsesTheDefaultPrivacyPolicy(t *testing.T) {
+	t.Parallel()
+	field, ok := reflect.TypeFor[Config]().FieldByName("PrivacyPolicy")
+	require.True(t, ok)
+
+	require.Equal(t, field.Tag.Get("envDefault"), sample.Get().PrivacyPolicyVersion,
+		"internal/sample/data.json must name the privacy policy the service accepts by default")
 }

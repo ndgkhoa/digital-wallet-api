@@ -17,46 +17,22 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
-// SeedPassword and SeedPIN belong to every seeded user, in local and test only.
-const (
-	SeedPassword = "seed-password-1"
-	SeedPIN      = "147258"
-	// SeedMerchantIdentity is the URI `wallet certs` puts in the sample merchant's client certificate.
-	SeedMerchantIdentity = "spiffe://digital-wallet-api/merchant/sample-shop"
-)
+// seedWorkers bounds how many load-test customers are seeded at once.
+const seedWorkers = 4
 
-const (
-	loadCustomerBalance = 1_000_000
-	maxLoadCustomers    = 10_000
-	seedWorkers         = 4
-)
-
-var seedUsers = []struct {
-	phone   string
-	name    string
-	role    identity.Role
-	balance int64
-}{
-	{"0900000001", "Khách hàng Một", identity.RoleCustomer, 10_000_000},
-	{"0900000002", "Khách hàng Hai", identity.RoleCustomer, 10_000_000},
-	{"0900000003", "Cửa hàng Mẫu", identity.RoleCustomer, 0},
-	{"0900000004", "Nhân viên Hỗ trợ", identity.RoleSupport, 0},
-	{"0900000005", "Nhân viên Vận hành", identity.RoleOperator, 0},
-	{"0900000006", "Quản trị viên", identity.RoleAdmin, 0},
-	{"0900000007", "Cửa hàng Thanh toán", identity.RoleMerchant, 0},
-}
-
-// SeedOptions adds load-test customers: 0910000000 and up, each with 1,000,000 VND.
+// SeedOptions adds load-test customers, numbered and funded as internal/sample/data.json says.
 type SeedOptions struct {
 	Customers int
 }
 
 // Seed creates sample users once; running it again changes nothing.
 func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err error) {
-	if opts.Customers < 0 || opts.Customers > maxLoadCustomers {
-		return fmt.Errorf("seed at most %d load-test customers", maxLoadCustomers)
+	samples := sample.Get()
+	if opts.Customers < 0 || opts.Customers > samples.LoadCustomers.Max {
+		return fmt.Errorf("seed at most %d load-test customers", samples.LoadCustomers.Max)
 	}
 	if cfg.Env != "local" && cfg.Env != "test" {
 		return fmt.Errorf("seed runs only in local and test, not %s", cfg.Env)
@@ -75,17 +51,17 @@ func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err err
 		return err
 	}
 	defer func() { err = errors.Join(err, d.close()) }()
-	for _, u := range seedUsers {
-		if err := seedUser(ctx, cfg, db, d, logger, u.phone, u.name, u.role, u.balance); err != nil {
-			return fmt.Errorf("seed %s %s: %w", u.role, u.phone, err)
+	for _, u := range samples.Users {
+		if err := seedUser(ctx, cfg, db, d, logger, u.Phone, u.Name, identity.Role(u.Role), u.Balance); err != nil {
+			return fmt.Errorf("seed %s %s: %w", u.Role, u.Phone, err)
 		}
 	}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(seedWorkers)
 	for i := range opts.Customers {
-		phone := fmt.Sprintf("091%07d", i)
+		phone := sample.LoadCustomerPhone(i)
 		group.Go(func() error {
-			return seedUser(groupCtx, cfg, db, d, logger, phone, "Khách hàng tải", identity.RoleCustomer, loadCustomerBalance)
+			return seedUser(groupCtx, cfg, db, d, logger, phone, "Khách hàng tải", identity.RoleCustomer, samples.LoadCustomers.Balance)
 		})
 	}
 	if err := group.Wait(); err != nil {
@@ -108,7 +84,7 @@ func connect(ctx context.Context, cfg Config) (*postgres.DB, error) {
 // seedUser is idempotent: the deposit reference is the phone number.
 func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logger *slog.Logger, phone, name string, role identity.Role, balance int64) error {
 	_, err := d.identity.CreateUser(ctx, identity.RegisterCommand{
-		PhoneNumber: phone, FullName: name, Password: SeedPassword, PrivacyPolicyVersion: cfg.PrivacyPolicy,
+		PhoneNumber: phone, FullName: name, Password: sample.Password(), PrivacyPolicyVersion: cfg.PrivacyPolicy,
 	}, role)
 	if err != nil && !errors.Is(err, identity.ErrPhoneNumberTaken) {
 		return err
@@ -118,11 +94,11 @@ func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logge
 		return err
 	}
 	actor := identity.Actor{UserID: wallet.UserID, SessionID: ids.New(), Role: role}
-	if err := d.identity.SetPIN(ctx, actor, identity.SetPINCommand{Password: SeedPassword, PIN: SeedPIN}); err != nil {
+	if err := d.identity.SetPIN(ctx, actor, identity.SetPINCommand{Password: sample.Password(), PIN: sample.PIN()}); err != nil {
 		return err
 	}
 	if role == identity.RoleMerchant {
-		if err := d.identity.BindMerchant(ctx, wallet.UserID, SeedMerchantIdentity); err != nil {
+		if err := d.identity.BindMerchant(ctx, wallet.UserID, sample.Get().MerchantIdentity); err != nil {
 			return err
 		}
 	}
