@@ -69,8 +69,8 @@ Required: **R** for `wallet serve` and `wallet worker`, **M** for `wallet migrat
 | `WALLET_TRANSFER_FEE_BPS` | `0` | percentage fee in basis points; set this or the flat fee |
 | `WALLET_TRANSFER_FEE_MIN` | `0` | smallest percentage fee, in VND |
 | `WALLET_TRANSFER_FEE_MAX` | `0` | largest percentage fee, in VND; 0 means no cap |
-| `WALLET_LIMIT_PER_TRANSFER` | `20000000` | most one transfer or withdrawal may send, in VND |
-| `WALLET_LIMIT_DAILY` | `50000000` | most sent by transfers and withdrawals per business day |
+| `WALLET_LIMIT_PER_TRANSFER` | `20000000` | most one transfer, withdrawal or approved payment may take, in VND |
+| `WALLET_LIMIT_DAILY` | `50000000` | most taken by transfers, withdrawals and payments still held per business day |
 | `WALLET_LIMIT_MONTHLY` | `100000000` | most sent per business month, the State Bank cap for e-wallets |
 
 ## Bank
