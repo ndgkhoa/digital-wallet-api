@@ -18,9 +18,13 @@ func Spec() (*openapi3.T, error) {
 }
 
 func load(data []byte) (*openapi3.T, error) {
-	spec, err := openapi3.NewLoader().LoadFromData(data)
+	loader := openapi3.NewLoader()
+	spec, err := loader.LoadFromData(data)
 	if err != nil {
 		return nil, fmt.Errorf("load OpenAPI document: %w", err)
+	}
+	if err := spec.Validate(loader.Context); err != nil {
+		return nil, fmt.Errorf("validate OpenAPI document: %w", err)
 	}
 	return spec, nil
 }
