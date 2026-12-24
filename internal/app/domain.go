@@ -226,8 +226,12 @@ func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, 
 	if err != nil {
 		return jobServices{}, err
 	}
+	staff, err := identity.NewStaff(db)
+	if err != nil {
+		return jobServices{}, err
+	}
 	s.reconcile, err = reconcile.NewService(reconcile.Deps{
-		DB: db, Ledger: ledgerService, Bank: client, Audit: auditLog, Keys: s.keys, Calendar: calendar, Clock: clk,
+		DB: db, Ledger: ledgerService, Bank: client, Staff: staff, Audit: auditLog, Keys: s.keys, Calendar: calendar, Clock: clk,
 	})
 	return s, err
 }

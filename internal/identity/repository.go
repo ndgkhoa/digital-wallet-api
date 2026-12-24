@@ -179,6 +179,17 @@ func (r *repository) RevokeSession(ctx context.Context, id uuid.UUID, reason str
 	return nil
 }
 
+func (r *repository) ActiveRole(ctx context.Context, userID uuid.UUID) (Role, error) {
+	role, err := r.q.GetActiveRole(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrUserNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("get active role: %w", err)
+	}
+	return Role(role), nil
+}
+
 func (r *repository) PasswordHash(ctx context.Context, userID uuid.UUID) (string, error) {
 	hash, err := r.q.GetPasswordHash(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {

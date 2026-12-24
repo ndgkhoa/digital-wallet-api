@@ -241,8 +241,10 @@ func newReconcileForTest(tb testing.TB, db *postgres.DB, ledgerService *ledger.S
 	require.NoError(tb, err)
 	calendar, err := clock.NewCalendar("Asia/Ho_Chi_Minh")
 	require.NoError(tb, err)
+	staff, err := identity.NewStaff(db)
+	require.NoError(tb, err)
 	service, err := reconcile.NewService(reconcile.Deps{
-		DB: db, Ledger: ledgerService, Bank: client, Audit: auditLog, Keys: keys, Calendar: calendar, Clock: clk,
+		DB: db, Ledger: ledgerService, Bank: client, Staff: staff, Audit: auditLog, Keys: keys, Calendar: calendar, Clock: clk,
 	})
 	require.NoError(tb, err)
 	return service

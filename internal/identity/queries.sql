@@ -140,3 +140,6 @@ SELECT * FROM wallets WHERE id = @id FOR UPDATE;
 -- name: SetWalletStatus :one
 UPDATE wallets SET status = @status, updated_at = @updated_at WHERE id = @id
 RETURNING updated_at;
+
+-- name: GetActiveRole :one
+SELECT role FROM users WHERE id = @id AND status = 'active';

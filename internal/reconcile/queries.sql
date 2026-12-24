@@ -25,15 +25,6 @@ WHERE f.business_date BETWEEN @first AND @last;
 SELECT business_date FROM settlement_files WHERE business_date BETWEEN @first AND @last;
 
 -- Deposits and settled withdrawals are what the bank's file lists: money that moved at the bank.
--- name: SettledRecords :many
-SELECT d.id, 'deposit'::text AS direction, d.bank_transaction_id, d.reference, d.amount, d.currency, d.created_at AS posted_at
-FROM deposits d
-WHERE d.created_at >= @from_time AND d.created_at < @to_time
-UNION ALL
-SELECT w.id, 'payout'::text, coalesce(w.bank_transaction_id, ''), w.reference, w.amount, w.currency, w.updated_at
-FROM withdrawals w
-WHERE w.status = 'succeeded' AND w.updated_at >= @from_time AND w.updated_at < @to_time;
-
 -- name: BreaksOn :many
 SELECT * FROM settlement_breaks WHERE business_date = @business_date;
 
@@ -78,9 +69,6 @@ SELECT type, count(*)::bigint AS count, min(created_at)::timestamptz AS oldest
 FROM settlement_breaks
 WHERE status <> 'resolved'
 GROUP BY type;
-
--- name: StaffRole :one
-SELECT role FROM users WHERE id = @id AND status = 'active';
 
 -- A day's file and run are batch work: for this transaction only, a statement may take the reports' 60 s, and
 -- a run may wait as long for another run of its date to finish, instead of the app's 5 s and 2 s.

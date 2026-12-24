@@ -43,6 +43,17 @@ func (q *Queries) CloseWallet(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const getActiveRole = `-- name: GetActiveRole :one
+SELECT role FROM users WHERE id = $1 AND status = 'active'
+`
+
+func (q *Queries) GetActiveRole(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getActiveRole, id)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
 const getConsent = `-- name: GetConsent :one
 SELECT privacy_policy_version, consented_at FROM users WHERE id = $1
 `
