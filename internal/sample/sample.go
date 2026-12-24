@@ -25,6 +25,7 @@ type User struct {
 
 // LoadCustomers describes the customers seeded for load tests: PhonePrefix followed by seven digits.
 type LoadCustomers struct {
+	Name        string `json:"name"`
 	PhonePrefix string `json:"phone_prefix"`
 	Balance     int64  `json:"balance"`
 	Max         int    `json:"max"`
@@ -112,7 +113,7 @@ func parse(b []byte) (Data, error) {
 	if t := d.TestData; t.CustomerName == "" || t.MerchantName == "" || t.StaffName == "" || t.TransferNote == "" || t.PaymentDescription == "" {
 		return Data{}, errors.New("sample: test_data in data.json needs every name, the transfer note and the payment description")
 	}
-	if !prefixPattern.MatchString(d.LoadCustomers.PhonePrefix) || d.LoadCustomers.Max <= 0 {
+	if !prefixPattern.MatchString(d.LoadCustomers.PhonePrefix) || d.LoadCustomers.Max <= 0 || d.LoadCustomers.Name == "" {
 		return Data{}, errors.New("sample: load_customers in data.json needs a three-digit mobile prefix and a maximum")
 	}
 	return d, nil

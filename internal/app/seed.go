@@ -51,18 +51,20 @@ func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err err
 		return err
 	}
 	defer func() { err = errors.Join(err, d.close()) }()
+	seed := seeder{cfg: cfg, db: db, d: d, logger: logger}
 	for _, u := range samples.Users {
-		if err := seedUser(ctx, cfg, db, d, logger, u.Phone, u.Name, identity.Role(u.Role), u.Balance); err != nil {
+		if err := seed.user(ctx, u); err != nil {
 			return fmt.Errorf("seed %s %s: %w", u.Role, u.Phone, err)
 		}
 	}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(seedWorkers)
 	for i := range opts.Customers {
-		phone := sample.LoadCustomerPhone(i)
-		group.Go(func() error {
-			return seedUser(groupCtx, cfg, db, d, logger, phone, "Load Customer", identity.RoleCustomer, samples.LoadCustomers.Balance)
-		})
+		u := sample.User{
+			Phone: sample.LoadCustomerPhone(i), Name: samples.LoadCustomers.Name,
+			Role: string(identity.RoleCustomer), Balance: samples.LoadCustomers.Balance,
+		}
+		group.Go(func() error { return seed.user(groupCtx, u) })
 	}
 	if err := group.Wait(); err != nil {
 		return fmt.Errorf("seed load-test customers: %w", err)
@@ -81,10 +83,19 @@ func connect(ctx context.Context, cfg Config) (*postgres.DB, error) {
 	})
 }
 
-// seedUser is idempotent: the deposit reference is the phone number.
-func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logger *slog.Logger, phone, name string, role identity.Role, balance int64) error {
+// seeder creates sample users through the real services.
+type seeder struct {
+	cfg    Config
+	db     *postgres.DB
+	d      *domain
+	logger *slog.Logger
+}
+
+// user is idempotent: the deposit reference is the phone number.
+func (s seeder) user(ctx context.Context, u sample.User) error {
+	cfg, d, phone, role := s.cfg, s.d, u.Phone, identity.Role(u.Role)
 	_, err := d.identity.CreateUser(ctx, identity.RegisterCommand{
-		PhoneNumber: phone, FullName: name, Password: sample.Password(), PrivacyPolicyVersion: cfg.PrivacyPolicy,
+		PhoneNumber: phone, FullName: u.Name, Password: sample.Password(), PrivacyPolicyVersion: cfg.PrivacyPolicy,
 	}, role)
 	if err != nil && !errors.Is(err, identity.ErrPhoneNumberTaken) {
 		return err
@@ -102,18 +113,18 @@ func seedUser(ctx context.Context, cfg Config, db *postgres.DB, d *domain, logge
 			return err
 		}
 	}
-	if balance > 0 {
-		if err := seedDeposit(ctx, db, d.ledger, wallet.AccountID, phone, balance); err != nil && !errors.Is(err, ledger.ErrDuplicateEntry) {
+	if u.Balance > 0 {
+		if err := s.deposit(ctx, wallet.AccountID, phone, u.Balance); err != nil && !errors.Is(err, ledger.ErrDuplicateEntry) {
 			return err
 		}
 	}
 	number, _ := identity.ParsePhoneNumber(phone)
-	logger.InfoContext(ctx, "seeded user", slog.String(logkey.Role, string(role)), slog.Any(logkey.PhoneNumber, number))
+	s.logger.InfoContext(ctx, "seeded user", slog.String(logkey.Role, string(role)), slog.Any(logkey.PhoneNumber, number))
 	return nil
 }
 
-func seedDeposit(ctx context.Context, db *postgres.DB, ledgerService *ledger.Service, accountID uuid.UUID, reference string, minor int64) error {
-	bank, err := ledgerService.SystemAccount(ctx, ledger.Shard(ledger.BankSettlement, accountID), money.VND)
+func (s seeder) deposit(ctx context.Context, accountID uuid.UUID, reference string, minor int64) error {
+	bank, err := s.d.ledger.SystemAccount(ctx, ledger.Shard(ledger.BankSettlement, accountID), money.VND)
 	if err != nil {
 		return err
 	}
@@ -125,8 +136,8 @@ func seedDeposit(ctx context.Context, db *postgres.DB, ledgerService *ledger.Ser
 	if err != nil {
 		return err
 	}
-	return db.InTx(ctx, func(tx pgx.Tx) error {
-		_, err := ledgerService.Post(ctx, tx, entry)
+	return s.db.InTx(ctx, func(tx pgx.Tx) error {
+		_, err := s.d.ledger.Post(ctx, tx, entry)
 		return err
 	})
 }
