@@ -264,28 +264,50 @@ func TestRun_ReadsTheLedgerInsideItsTransaction(t *testing.T) {
 
 func TestTimeliness_CountsDatesReconciledBy0600TheNextDay(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	importAt := func(date time.Time) {
-		t.Helper()
-		_, err := f.service.Import(t.Context(), date, reconcile.Upload, file())
-		require.NoError(t, err)
+	// Offsets from start, 10:00 on the 21st; a date is due at 06:00 the day after.
+	type upload struct {
+		after time.Duration
+		date  int
 	}
+	tests := []struct {
+		name    string
+		uploads []upload
+		now     time.Duration
+		want    reconcile.Timeliness
+	}{
+		{name: "no file yet", now: 91 * time.Hour},
+		{
+			name: "in at 01:00, before its deadline", uploads: []upload{{after: 15 * time.Hour, date: 0}}, now: 21 * time.Hour,
+			want: reconcile.Timeliness{Days: 1, OnTime: 1},
+		},
+		{
+			name: "in at 07:00, after its deadline", uploads: []upload{{after: 21 * time.Hour, date: 0}}, now: 22 * time.Hour,
+			want: reconcile.Timeliness{Days: 1},
+		},
+		{
+			name: "a missing date is late once due", uploads: []upload{{after: 15 * time.Hour, date: 0}}, now: 45 * time.Hour,
+			want: reconcile.Timeliness{Days: 2, OnTime: 1},
+		},
+		{
+			name: "a missing date is not counted before it is due", uploads: []upload{{after: 15 * time.Hour, date: 0}}, now: 43 * time.Hour,
+			want: reconcile.Timeliness{Days: 1, OnTime: 1},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			for _, u := range tt.uploads {
+				f.clock.Advance(u.after - f.clock.Now().Sub(start))
+				_, err := f.service.Import(t.Context(), day.AddDate(0, 0, u.date), reconcile.Upload, file())
+				require.NoError(t, err)
+			}
+			f.clock.Advance(tt.now - f.clock.Now().Sub(start))
 
-	none, err := f.service.Timeliness(t.Context())
-	require.NoError(t, err)
-	f.clock.Advance(15 * time.Hour)
-	importAt(day)
-	f.clock.Advance(30 * time.Hour)
-	importAt(day.AddDate(0, 0, 1))
-	f.clock.Advance(46 * time.Hour)
-	got, err := f.service.Timeliness(t.Context())
-	require.NoError(t, err)
-	importAt(day.AddDate(0, 0, 3))
-	early, err := f.service.Timeliness(t.Context())
-	require.NoError(t, err)
+			got, err := f.service.Timeliness(t.Context())
 
-	require.Equal(t, reconcile.Timeliness{}, none, "nothing counts before the first file")
-	require.Equal(t, reconcile.Timeliness{Days: 3, OnTime: 1}, got,
-		"the 21st at 01:00 is on time, the 22nd at 07:00 late, the 23rd never came")
-	require.Equal(t, reconcile.Timeliness{Days: 4, OnTime: 2}, early, "the 24th is in before its deadline")
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
 }
