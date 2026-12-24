@@ -1,6 +1,8 @@
 # Versioning and compatibility
 
-The service is versioned with [Semantic Versioning](https://semver.org/). release-please reads the commit types and proposes the next version; before `1.0.0`, a breaking change raises the minor number.
+The service is versioned with [Semantic Versioning](https://semver.org/). release-please reads the commit types and proposes the next version.
+
+Each release publishes the image as `ghcr.io/ndgkhoa/digital-wallet-api:<version>` (`1.2.3`), `:<major>.<minor>` (`1.2`) and `:<major>` (`1`), plus `sha-<commit>`. Deploy by version or digest; the shorter tags follow the newest release of that line for those who choose to.
 
 ## What each number means
 

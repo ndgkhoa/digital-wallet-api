@@ -64,6 +64,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag }}
+            type=semver,pattern={{major}},value=${{ needs.release-please.outputs.tag }}
             type=sha,format=long
       - id: build
         name: Build and push for amd64 and arm64, with SBOM and provenance
