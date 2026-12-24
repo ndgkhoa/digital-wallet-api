@@ -52,7 +52,7 @@ func (a *Approvals) Get(ctx context.Context, userID, id uuid.UUID) (Hold, error)
 
 // Approve checks the PIN, then holds the payment in the customer's wallet after the checks of a transfer.
 func (a *Approvals) Approve(ctx context.Context, cmd ApproveCommand) (Result, error) {
-	if err := validKey(cmd.IdempotencyKey); err != nil {
+	if err := idempotency.ValidKey(cmd.IdempotencyKey); err != nil {
 		return Result{}, err
 	}
 	if err := a.payers.VerifyPIN(ctx, cmd.UserID, cmd.PIN); err != nil {

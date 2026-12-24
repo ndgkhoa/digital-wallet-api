@@ -95,7 +95,7 @@ func TestCreate_RefusesBadInput(t *testing.T) {
 		change  func(*hold.CreateCommand)
 		wantErr error
 	}{
-		{name: "short key", change: func(c *hold.CreateCommand) { c.IdempotencyKey = "short" }, wantErr: hold.ErrIdempotencyKey},
+		{name: "short key", change: func(c *hold.CreateCommand) { c.IdempotencyKey = "short" }, wantErr: idempotency.ErrInvalidKey},
 		{name: "zero amount", change: func(c *hold.CreateCommand) { c.Amount = testkit.VND(t, 0) }, wantErr: hold.ErrAmountOutOfRange},
 		{name: "long description", change: func(c *hold.CreateCommand) { c.Description = string(make([]rune, 141)) }, wantErr: hold.ErrInvalidDescription},
 		{name: "markup in the description", change: func(c *hold.CreateCommand) { c.Description = "<script>" }, wantErr: hold.ErrInvalidDescription},

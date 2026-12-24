@@ -19,6 +19,7 @@ var (
 	ErrInProgress = errors.New("a request with this idempotency key has not finished")
 	ErrReused     = errors.New("idempotency key was used for a different request")
 	ErrLeaseLost  = errors.New("idempotency key was taken over after its lease ran out")
+	ErrInvalidKey = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
 )
 
 // Request names one attempt: the same user, key and fingerprint mean the same request.

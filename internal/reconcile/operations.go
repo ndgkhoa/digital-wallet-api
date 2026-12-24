@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -20,8 +19,6 @@ import (
 
 // adjustmentKind is the journal entry kind of an approved correction; its reference is the break's ID.
 const adjustmentKind = "settlement_adjustment"
-
-var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 type AssignCommand struct {
 	Actor      identity.Actor
@@ -105,8 +102,8 @@ func (s *Service) Reject(ctx context.Context, cmd RejectCommand) (Break, error) 
 // Approve posts a proposed correction as a second operator. A retry with the same key returns the break;
 // a refusal is not stored, because the break's status gives the same refusal again.
 func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (Approval, error) {
-	if !idempotencyKeyPattern.MatchString(cmd.IdempotencyKey) {
-		return Approval{}, ErrIdempotencyKey
+	if err := idempotency.ValidKey(cmd.IdempotencyKey); err != nil {
+		return Approval{}, err
 	}
 	claim, err := s.deps.Keys.Claim(ctx, idempotency.Request{
 		UserID: cmd.Actor.UserID, Key: cmd.IdempotencyKey, Operation: "settlement_break_approve", Fingerprint: sha256.Sum256(cmd.BreakID[:]),

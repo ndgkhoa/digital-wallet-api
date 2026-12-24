@@ -98,7 +98,7 @@ func TestWithdraw_RefusesBadInput(t *testing.T) {
 		change  func(*funding.WithdrawCommand)
 		wantErr error
 	}{
-		{name: "short key", change: func(cmd *funding.WithdrawCommand) { cmd.IdempotencyKey = "short" }, wantErr: funding.ErrIdempotencyKey},
+		{name: "short key", change: func(cmd *funding.WithdrawCommand) { cmd.IdempotencyKey = "short" }, wantErr: idempotency.ErrInvalidKey},
 		{name: "account with letters", change: func(cmd *funding.WithdrawCommand) { cmd.AccountNumber = "01234ABC" }, wantErr: funding.ErrBankAccountInvalid},
 		{name: "amount above the maximum", change: func(cmd *funding.WithdrawCommand) { cmd.Amount = testkit.VND(t, 1_000_000_000_001) }, wantErr: funding.ErrAmountOutOfRange},
 	}

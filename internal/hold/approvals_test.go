@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
@@ -103,7 +104,7 @@ func TestPending_RefusesWhatNeedsAnApproval(t *testing.T) {
 
 	require.ErrorIs(t, refund, hold.ErrInvalidState)
 	require.ErrorIs(t, release, hold.ErrInvalidState)
-	require.ErrorIs(t, key, hold.ErrIdempotencyKey)
+	require.ErrorIs(t, key, idempotency.ErrInvalidKey)
 	require.Zero(t, f.entries(t))
 }
 

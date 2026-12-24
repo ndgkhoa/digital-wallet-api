@@ -110,7 +110,7 @@ func TestSend_Rejects(t *testing.T) {
 		wantErr error
 	}{
 		{name: "zero amount", change: func(c *transfer.SendCommand) { c.Amount = testkit.VND(t, 0) }, wantErr: transfer.ErrAmountOutOfRange},
-		{name: "short key", change: func(c *transfer.SendCommand) { c.IdempotencyKey = "short" }, wantErr: transfer.ErrIdempotencyKey},
+		{name: "short key", change: func(c *transfer.SendCommand) { c.IdempotencyKey = "short" }, wantErr: idempotency.ErrInvalidKey},
 		{name: "long note", change: func(c *transfer.SendCommand) { c.Note = string(make([]rune, 141)) }, wantErr: transfer.ErrNoteTooLong},
 		{name: "to self", change: func(c *transfer.SendCommand) { c.Recipient = identity.WalletRef{PhoneNumber: alice.phone} }, wantErr: transfer.ErrSameWallet},
 		{name: "unknown phone", change: func(c *transfer.SendCommand) { c.Recipient = identity.WalletRef{PhoneNumber: "0933333333"} }, wantErr: identity.ErrWalletNotFound},

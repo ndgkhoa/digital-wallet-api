@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
@@ -30,11 +31,9 @@ const (
 
 var (
 	ErrAmountOutOfRange   = errors.New("amount is zero, negative or above the maximum")
-	ErrIdempotencyKey     = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
 	ErrWalletFrozen       = errors.New("wallet is frozen")
 	ErrWithdrawalNotFound = errors.New("withdrawal not found")
 	ErrInvalidTransition  = errors.New("withdrawal cannot move to that status")
-	idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 	failureReasonPattern  = regexp.MustCompile(`^[a-z][a-z_]{0,63}$`)
 	withdrawalTransitions = map[WithdrawalStatus][]WithdrawalStatus{
 		Pending:    {Processing, Succeeded, Failed},
@@ -94,8 +93,8 @@ func (w *Withdrawal) transition(to WithdrawalStatus, at time.Time) error {
 
 func (c WithdrawCommand) validate(maxAmount int64) error {
 	switch {
-	case !idempotencyKeyPattern.MatchString(c.IdempotencyKey):
-		return ErrIdempotencyKey
+	case idempotency.ValidKey(c.IdempotencyKey) != nil:
+		return idempotency.ErrInvalidKey
 	case !c.Amount.IsPositive() || c.Amount.Minor() > maxAmount:
 		return ErrAmountOutOfRange
 	case !accountNumberPattern.MatchString(c.AccountNumber):

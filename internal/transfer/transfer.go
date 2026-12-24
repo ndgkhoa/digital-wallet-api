@@ -3,13 +3,13 @@ package transfer
 
 import (
 	"crypto/sha256"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
@@ -23,8 +23,6 @@ const (
 	Completed Status = "completed"
 	Rejected  Status = "rejected"
 )
-
-var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 type Status string
 
@@ -66,8 +64,8 @@ func (t Transfer) CreatedAt() time.Time         { return t.createdAt }
 
 func (c SendCommand) validate(maxAmount int64) error {
 	switch {
-	case !idempotencyKeyPattern.MatchString(c.IdempotencyKey):
-		return ErrIdempotencyKey
+	case idempotency.ValidKey(c.IdempotencyKey) != nil:
+		return idempotency.ErrInvalidKey
 	case !c.Amount.IsPositive() || c.Amount.Minor() > maxAmount:
 		return ErrAmountOutOfRange
 	case utf8.RuneCountInString(c.Note) > maxNoteRunes || !utf8.ValidString(c.Note):

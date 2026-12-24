@@ -201,7 +201,7 @@ func TestApprove_Refuses(t *testing.T) {
 	}{
 		{name: "by the operator who proposed it", cmd: reconcile.ApproveCommand{Actor: maker, BreakID: b.ID(), IdempotencyKey: "key-000000000002"}, wantErr: reconcile.ErrSecondOperator},
 		{name: "an unknown break", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: ids.New(), IdempotencyKey: "key-000000000003"}, wantErr: reconcile.ErrBreakNotFound},
-		{name: "a malformed key", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "a key"}, wantErr: reconcile.ErrIdempotencyKey},
+		{name: "a malformed key", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "a key"}, wantErr: idempotency.ErrInvalidKey},
 		{name: "a key used for another break", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: ids.New(), IdempotencyKey: "key-000000000001"}, wantErr: idempotency.ErrReused},
 	}
 	for _, tt := range tests {

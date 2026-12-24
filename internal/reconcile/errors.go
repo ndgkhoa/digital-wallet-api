@@ -11,6 +11,5 @@ var (
 	ErrInvalidAssignee = errors.New("a break is assigned to an active operator or admin")
 	ErrInvalidReason   = errors.New("a resolution needs a reason of 1 to 500 printable characters")
 	ErrInvalidAdjust   = errors.New("invalid adjustment")
-	ErrIdempotencyKey  = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
 	ErrDateNotFinished = errors.New("a business date is reconciled once it has ended")
 )

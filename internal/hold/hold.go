@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
@@ -43,11 +43,9 @@ var (
 	// ErrPayerClosed refuses a refund that would credit a wallet nobody can use any more.
 	ErrPayerClosed        = fmt.Errorf("%w: the payer closed their wallet", ErrInvalidState)
 	ErrAmountOutOfRange   = errors.New("amount is zero, negative or above the maximum")
-	ErrIdempotencyKey     = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
 	ErrInvalidDescription = errors.New("description must be at most 140 characters, without < or >")
 	ErrExpiryOutOfRange   = errors.New("expiry must be between one minute and seven days")
 	ErrWalletFrozen       = errors.New("wallet is frozen")
-	idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 )
 
 type Status string
@@ -174,13 +172,6 @@ func (h *Hold) refund(amount int64, at time.Time) error {
 	return nil
 }
 
-func validKey(key string) error {
-	if !idempotencyKeyPattern.MatchString(key) {
-		return ErrIdempotencyKey
-	}
-	return nil
-}
-
 func validAmount(a money.Amount, maxAmount int64) error {
 	if !a.IsPositive() || a.Minor() > maxAmount {
 		return ErrAmountOutOfRange
@@ -189,7 +180,7 @@ func validAmount(a money.Amount, maxAmount int64) error {
 }
 
 func (c CreateCommand) validate(maxAmount int64) error {
-	if err := validKey(c.IdempotencyKey); err != nil {
+	if err := idempotency.ValidKey(c.IdempotencyKey); err != nil {
 		return err
 	}
 	if err := validAmount(c.Amount, maxAmount); err != nil {
