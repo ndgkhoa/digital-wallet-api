@@ -361,3 +361,21 @@ func TestClose_RefusedWhileAPaymentIsHeld(t *testing.T) {
 
 	require.ErrorIs(t, err, identity.ErrBalanceNotZero, "a release or expiry would return money to a closed wallet")
 }
+
+func TestRefund_RefusedOnceThePayerClosed(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	wallet, shop, h := f.authorized(t, 1_000_000)
+	_, err := f.holds.Capture(t.Context(), change(t, shop, h, 1_000_000))
+	require.NoError(t, err)
+	actor := identity.Actor{UserID: wallet.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}
+	require.NoError(t, f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password}), "nothing is held any more")
+
+	_, err = f.holds.Refund(t.Context(), change(t, shop, h, 400_000))
+
+	require.ErrorIs(t, err, hold.ErrPayerClosed)
+	require.ErrorIs(t, err, hold.ErrInvalidState)
+	require.Equal(t, int64(1_000_000), f.merchantBalance(t, shop))
+	require.Zero(t, f.balance(t, wallet.AccountID))
+	f.requireLedgerConsistent(t)
+}
