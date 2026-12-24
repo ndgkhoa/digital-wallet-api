@@ -45,6 +45,7 @@ Based on [Go Doc Comments](https://go.dev/doc/comment), [Go Code Review Comments
 | Shell and Makefile | `make help` text per target; a line only for a non-obvious command |
 
 ## Enforced by tools
+- `make lint-comments` (pre-push and CI): every comment, in every file type above, is one line of at most 80 characters; directives, generated code and released migrations are left out.
 - `godot`: top-level comments end with a period.
 - `nolintlint`: every `//nolint` names the linter and gives a reason.
 - `revive` rules `package-comments` and `comment-spacings`. The `exported` rule is off: not every exported name needs a comment.
