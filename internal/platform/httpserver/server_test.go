@@ -27,10 +27,10 @@ func TestMain(m *testing.M) {
 
 func TestServe_FinishesRequestInFlightOnShutdown(t *testing.T) {
 	t.Parallel()
-	started := make(chan struct{})
+	started, release := make(chan struct{}), make(chan struct{})
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		close(started)
-		time.Sleep(200 * time.Millisecond)
+		<-release
 		_, _ = io.WriteString(w, "done")
 	})
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -47,7 +47,7 @@ func TestServe_FinishesRequestInFlightOnShutdown(t *testing.T) {
 	}
 	responded := make(chan result, 1)
 	go func() {
-		request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+listener.Addr().String(), nil)
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+listener.Addr().String(), nil)
 		if err != nil {
 			responded <- result{err: err}
 			return
@@ -63,6 +63,15 @@ func TestServe_FinishesRequestInFlightOnShutdown(t *testing.T) {
 	}()
 	<-started
 	cancel()
+	// A refused dial shows the shutdown has begun, so the reply below came after it.
+	require.Eventually(t, func() bool {
+		conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err != nil
+	}, 5*time.Second, 10*time.Millisecond)
+	close(release)
 
 	got := <-responded
 	require.NoError(t, got.err)
