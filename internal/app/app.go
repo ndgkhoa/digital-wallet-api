@@ -48,7 +48,12 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	if err := errors.Join(cfg.requireServeSettings(), cfg.requireGRPC()); err != nil {
 		return err
 	}
-	logger, level := newLogger(cfg, info)
+	p, err := startProcess(ctx, cfg, info, serviceName)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, p.stop(context.WithoutCancel(ctx))) }()
+	logger, db, registry := p.logger, p.db, p.registry
 	logger.InfoContext(ctx, "service starting",
 		slog.String(logkey.Addr, cfg.HTTP.Addr),
 		slog.String(logkey.AdminAddr, cfg.Admin.Addr),
@@ -57,29 +62,6 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	)
 	if cfg.Env != EnvLocal {
 		gin.SetMode(gin.ReleaseMode)
-	}
-
-	shutdownTracing, err := telemetry.SetupTracing(ctx, telemetry.TracingConfig{
-		Endpoint: cfg.OTLPEndpoint, Service: serviceName, Version: info.Version, Env: string(cfg.Env),
-	})
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, shutdownTracing(context.WithoutCancel(ctx))) }()
-
-	db, err := connect(ctx, cfg)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	schema, err := postgres.NewSchemaCheck(db, migrations.FS)
-	if err != nil {
-		return err
-	}
-
-	registry := telemetry.NewRegistry()
-	if err := registry.Register(db.PoolCollector()); err != nil {
-		return fmt.Errorf("register pool metrics: %w", err)
 	}
 	deps, err := newDomain(ctx, cfg, db, registry, logger)
 	if err != nil {
@@ -111,33 +93,15 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 	if err != nil {
 		return err
 	}
-	admin := httpserver.NewAdminHandler(httpserver.AdminDeps{
-		Logger:   logger,
-		Level:    level,
-		Registry: registry,
-		Checks: []httpserver.Check{
-			{Name: "postgres", Run: db.Ping},
-			{Name: "schema", Run: schema.Check},
-		},
-	})
-
-	serverConfig := httpserver.Config{
-		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
-		ReadTimeout:       cfg.HTTP.ReadTimeout,
-		WriteTimeout:      cfg.HTTP.WriteTimeout,
-		IdleTimeout:       cfg.HTTP.IdleTimeout,
-		MaxHeaderBytes:    cfg.HTTP.MaxHeaderBytes,
-		ShutdownTimeout:   cfg.HTTP.ShutdownTimeout,
-	}
 	grpcServer, err := newGRPCServer(cfg, db, deps, registry, logger)
 	if err != nil {
 		return err
 	}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		return serveAll(groupCtx, logger, serverConfig, map[string]server{
+		return serveAll(groupCtx, logger, cfg.HTTP.server(), map[string]server{
 			"public": {addr: cfg.HTTP.Addr, handler: router},
-			"admin":  {addr: cfg.Admin.Addr, handler: admin},
+			"admin":  {addr: cfg.Admin.Addr, handler: p.admin},
 		})
 	})
 	group.Go(func() error { return serveGRPC(groupCtx, logger, cfg.GRPC.Addr, grpcServer, cfg.HTTP.ShutdownTimeout) })
