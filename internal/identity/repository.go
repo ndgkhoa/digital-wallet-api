@@ -17,6 +17,8 @@ import (
 const (
 	uniqueViolation     = "23505"
 	phoneNumberKey      = "users_phone_number_key"
+	checkViolation      = "23514"
+	moneyInFlight       = "wallets_closed_without_money_in_flight"
 	revokedOnLogout     = "logout"
 	revokedOnTokenReuse = "refresh_reuse"
 )
@@ -267,6 +269,10 @@ func (r *repository) CloseUser(ctx context.Context, userID, walletID uuid.UUID) 
 		return fmt.Errorf("pseudonymise user: %w", err)
 	}
 	if err := r.q.CloseWallet(ctx, walletID); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == checkViolation && pgErr.ConstraintName == moneyInFlight {
+			return ErrBalanceNotZero
+		}
 		return fmt.Errorf("close wallet: %w", err)
 	}
 	if err := r.q.ClearPIN(ctx, userID); err != nil {

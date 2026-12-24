@@ -12,6 +12,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 )
 
 func TestAuthorize_HoldsTheMoney(t *testing.T) {
@@ -347,4 +348,16 @@ func TestAuthorize_CountsAgainstTheDailyLimitUntilReleased(t *testing.T) {
 
 	require.ErrorIs(t, overLimit, limits.ErrExceeded, "open holds count like transfers")
 	require.NoError(t, afterRelease, "what a hold released stops counting")
+}
+
+func TestClose_RefusedWhileAPaymentIsHeld(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	wallet, _, _ := f.authorized(t, 1_000_000)
+	require.Zero(t, f.balance(t, wallet.AccountID), "the wallet shows nothing left")
+	actor := identity.Actor{UserID: wallet.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}
+
+	err := f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password})
+
+	require.ErrorIs(t, err, identity.ErrBalanceNotZero, "a release or expiry would return money to a closed wallet")
 }
