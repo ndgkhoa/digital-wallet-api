@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
@@ -136,7 +135,7 @@ func TestDepositsConfirm_BankDownCreditsNothing(t *testing.T) {
 
 	_, err := deposits.Confirm(t.Context(), "DP1")
 
-	require.ErrorIs(t, err, bank.ErrUnavailable)
+	require.ErrorIs(t, err, funding.ErrBankUnavailable)
 	require.Zero(t, f.count(t, "SELECT count(*) FROM deposits"))
 }
 

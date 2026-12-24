@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
@@ -60,7 +59,7 @@ func (d Deposit) CreatedAt() time.Time      { return d.createdAt }
 
 // BankLookup is the part of the bank client that confirms a callback.
 type BankLookup interface {
-	Transaction(ctx context.Context, id string) (bank.Transaction, error)
+	Transaction(ctx context.Context, id string) (BankTransaction, error)
 }
 
 type DepositsDeps struct {
@@ -123,7 +122,7 @@ func (d *Deposits) Confirm(ctx context.Context, bankTransactionID string) (Depos
 // draft trusts the bank's record, never the callback's.
 func (d *Deposits) draft(ctx context.Context, bankTransactionID string) (Deposit, identity.Wallet, error) {
 	t, err := d.deps.Bank.Transaction(ctx, bankTransactionID)
-	if errors.Is(err, bank.ErrNotFound) {
+	if errors.Is(err, ErrBankNotFound) {
 		return Deposit{}, identity.Wallet{}, fmt.Errorf("%w: %s", ErrNotADeposit, bankTransactionID)
 	}
 	if err != nil {

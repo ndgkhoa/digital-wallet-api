@@ -10,7 +10,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
@@ -123,7 +122,7 @@ func TestAdvance_UnknownOutcomeKeepsProcessingAndPaysOnce(t *testing.T) {
 			f.settle(t, w, false)
 			settled, err := f.payouts.Advance(t.Context(), w.ID())
 
-			require.ErrorIs(t, unknown, bank.ErrUnavailable)
+			require.ErrorIs(t, unknown, funding.ErrBankUnavailable)
 			require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 			require.NoError(t, err)
 			require.Equal(t, funding.Succeeded, settled.Status())
@@ -272,8 +271,8 @@ func TestAdvance_RefusedStatusQueryKeepsTheMoneyHeld(t *testing.T) {
 
 	_, err := f.newPayouts(t, newBankClient(t, refusing.URL)).Advance(t.Context(), w.ID())
 
-	require.ErrorIs(t, err, bank.ErrUnavailable)
-	require.NotErrorIs(t, err, bank.ErrRejected)
+	require.ErrorIs(t, err, funding.ErrBankUnavailable)
+	require.NotErrorIs(t, err, funding.ErrBankRejected)
 	f.requireStatus(t, w, funding.Processing)
 	require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID), "the bank may have paid, so nothing is released")
 }

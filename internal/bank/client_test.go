@@ -15,6 +15,7 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -50,8 +51,8 @@ func newHarness(tb testing.TB) harness {
 	return harness{client: client, registry: registry, hits: hits, faults: faults}
 }
 
-func payout(key string) bank.PayoutRequest {
-	return bank.PayoutRequest{IdempotencyKey: key, Reference: "WDR-" + key, AccountNumber: "0123456789", Amount: 100_000, Currency: "VND"}
+func payout(key string) funding.PayoutOrder {
+	return funding.PayoutOrder{IdempotencyKey: key, Reference: "WDR-" + key, AccountNumber: "0123456789", Amount: 100_000, Currency: "VND"}
 }
 
 func TestClient_Payout(t *testing.T) {

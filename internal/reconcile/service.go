@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
@@ -49,7 +48,7 @@ type Summary struct {
 	NextFile bool
 }
 
-// SettlementFiles is the part of the bank client that hands over the daily file.
+// SettlementFiles hands over the bank's daily file, or an error wrapping ErrFileNotFound before it exists.
 type SettlementFiles interface {
 	SettlementFile(ctx context.Context, date string) ([]byte, error)
 }
@@ -112,7 +111,7 @@ func (s *Service) Fetch(ctx context.Context, date time.Time) (File, error) {
 		return File{}, err
 	}
 	data, err := s.deps.Bank.SettlementFile(ctx, date.Format(time.DateOnly))
-	if errors.Is(err, bank.ErrNotFound) {
+	if errors.Is(err, ErrFileNotFound) {
 		return File{}, fmt.Errorf("bank has no file for %s yet: %w", date.Format(time.DateOnly), ErrFileNotFound)
 	}
 	if err != nil {

@@ -26,8 +26,10 @@ var internalErrors = []string{
 	// a merchant meets these over gRPC; approving takes no amount, description or expiry
 	"hold.ErrCaptureExceedsHold", "hold.ErrRefundExceedsCapture", "hold.ErrAmountOutOfRange",
 	"hold.ErrInvalidDescription", "hold.ErrExpiryOutOfRange",
-	"funding.ErrNotADeposit",       // the deposit job cancels on it
-	"funding.ErrPayoutProcessing",  // the payout job snoozes on it
+	"funding.ErrNotADeposit",      // the deposit job cancels on it
+	"funding.ErrPayoutProcessing", // the payout job snoozes on it
+	// only workers call the bank; their jobs retry or settle on these
+	"funding.ErrBankUnavailable", "funding.ErrBankRejected", "funding.ErrBankNotFound",
 	"identity.ErrInvalidToken",     // authentication answers it as unauthenticated before any handler runs
 	"identity.ErrMerchantNotFound", // only the gRPC server looks merchants up, and answers unauthenticated
 	"identity.ErrMalformedPINHash", // a stored hash that does not parse is corrupt data: 500
