@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/riverqueue/river"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
@@ -42,6 +43,7 @@ type WithdrawalRequestedWorker struct {
 type WithdrawalReportedWorker struct {
 	river.WorkerDefaults[WithdrawalReportedArgs]
 	payouts PayoutAdvancer
+	delay   prometheus.Histogram
 }
 
 func (WithdrawalRequestedArgs) Kind() string { return "withdrawal.requested" }
@@ -62,8 +64,13 @@ func (w *WithdrawalRequestedWorker) Work(ctx context.Context, job *river.Job[Wit
 	return advance(ctx, w.payouts, job.Args.WithdrawalID)
 }
 
+// Work measures from the callback, which is when the bank answered.
 func (w *WithdrawalReportedWorker) Work(ctx context.Context, job *river.Job[WithdrawalReportedArgs]) error {
-	return advance(ctx, w.payouts, job.Args.WithdrawalID)
+	err := advance(ctx, w.payouts, job.Args.WithdrawalID)
+	if err == nil {
+		observeSince(w.delay, job.CreatedAt)
+	}
+	return err
 }
 
 func (e *Events) WithdrawalRequested(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {

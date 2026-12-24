@@ -49,7 +49,9 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 		Name: "wallet_ledger_inconsistencies",
 		Help: "Accounts and entries the last ledger check found wrong; anything above zero is a page.",
 	})
+	delays := jobs.NewDelays()
 	workers := services.workers()
+	workers.Delays = delays
 	workers.Reconciliation = jobs.Reconciliation{Reconciler: services.reconcile, Ledger: ledgerService, Inconsistencies: inconsistencies}
 	client, err := jobs.NewClient(db.Pool(), logger,
 		jobs.Config{Concurrency: cfg.Worker.Concurrency, SoftStopTimeout: cfg.Worker.SoftStopTimeout}, workers)
@@ -58,12 +60,12 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	}
 	services.webhookJobs.Attach(client)
 	// Only the worker reports these gauges: they describe the whole database.
-	for _, collector := range []prometheus.Collector{
+	for _, collector := range append([]prometheus.Collector{
 		newFundingCollector(services.payouts, ledgerService, clock.System{}),
 		newReconcileCollector(services.reconcile, clock.System{}),
 		newJobsCollector(backlogOf(db.Pool()), clock.System{}),
 		inconsistencies,
-	} {
+	}, delays.Collectors()...) {
 		if err := registry.Register(collector); err != nil {
 			return fmt.Errorf("register worker metrics: %w", err)
 		}
