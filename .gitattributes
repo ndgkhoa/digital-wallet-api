@@ -1,3 +1,4 @@
 * text=auto eol=lf
 internal/httpapi/gen/** linguist-generated=true
+internal/grpcapi/gen/** linguist-generated=true
 **/store/*.go linguist-generated=true
