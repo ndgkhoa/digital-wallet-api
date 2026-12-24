@@ -86,7 +86,7 @@ services:
       WALLET_TRANSFER_FEE_BPS: ${WALLET_TRANSFER_FEE_BPS:-50}
       WALLET_TRANSFER_FEE_MIN: ${WALLET_TRANSFER_FEE_MIN:-1000}
       WALLET_TRANSFER_FEE_MAX: ${WALLET_TRANSFER_FEE_MAX:-10000}
-      # Local only, like the keys above; the simulator signs its callbacks with the same secret.
+      # Local only; the simulator signs its callbacks with the same secret.
       WALLET_BANK_CALLBACK_SECRET: ${WALLET_BANK_CALLBACK_SECRET:-local-bank-callback-secret-000000}
       # From `make certs`; the merchant certificate there is the seeded merchant's.
       WALLET_GRPC_TLS_CERT: /certs/server.pem
@@ -131,7 +131,7 @@ services:
     image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: [observability]
     command: ["--config=/etc/otelcol/config.yaml"]
-    # Root only to read the container logs Docker writes as root; it opens no port to the host.
+    # Root only to read Docker's root-owned logs; it opens no port to the host.
     user: "0"
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro

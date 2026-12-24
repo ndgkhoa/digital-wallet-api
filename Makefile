@@ -1,9 +1,8 @@
-# Recipes stop at the first failure, including one inside a pipe, and a file target left half-made is deleted,
-# as in "bash strict mode" for make (tech.davis-hansson.com/p/make).
+# Stop at any failure, even in a pipe, and delete half-made file targets.
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DELETE_ON_ERROR:
-# A misspelled variable warns instead of expanding to nothing; no implicit rules, since every target is explicit.
+# Warn on a misspelled variable; no implicit rules, every target is explicit.
 MAKEFLAGS += --warn-undefined-variables --no-builtin-rules
 
 GOLANGCI_LINT_VERSION := v2.16.0
@@ -98,7 +97,7 @@ test-e2e: seed ## Seed the stack started by make up and run the Bruno collection
 	@$(MAKE) --no-print-directory bruno
 
 bruno: $(NODE_DEPS) ## Run the Bruno collection against a running, seeded stack, with BRUNO_FLAGS
-	# The bru CLI cannot call gRPC, nor what needs a payment made over it; Go tests cover both.
+	# bru cannot call gRPC, nor what needs a gRPC payment; Go tests cover both.
 	cd bruno && $(BRU) run --env local --exclude-tags=grpc,needs-grpc $(BRUNO_FLAGS)
 
 vuln: ## Check dependencies for known vulnerabilities

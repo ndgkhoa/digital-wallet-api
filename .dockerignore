@@ -1,5 +1,4 @@
-# Allowlist: the build needs only the Go sources and what the binary embeds (migrations, the OpenAPI document).
-# Anything else, such as .env, backups, deploy/certs or the Node.js tools, never reaches the build context.
+# Allowlist: only the Go sources and what the binary embeds reach the build.
 *
 !go.mod
 !go.sum

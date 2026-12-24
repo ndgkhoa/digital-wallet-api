@@ -1,4 +1,4 @@
-# promtool test rules: each alert fires when it should and stays quiet when it should not.
+# promtool tests: each alert fires when it should and only then.
 rule_files:
   - recording.yml
   - alerts.yml

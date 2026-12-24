@@ -1,6 +1,6 @@
 name: restore
 
-# Weekly, as the release checklist asks: a backup is only good if it restores and the ledger still balances.
+# Weekly: a backup is good only if it restores and the ledger balances.
 on:
   schedule:
     - cron: "30 2 * * 1"

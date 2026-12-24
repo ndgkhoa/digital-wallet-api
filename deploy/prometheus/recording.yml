@@ -1,6 +1,5 @@
-# SLIs of docs/service-level-objectives.md, over the windows the burn-rate alerts compare.
-# Moving money counts the HTTP calls and the merchants' gRPC payment calls; a gRPC status that is the
-# server's fault (Internal, Unknown, Unavailable, DataLoss, DeadlineExceeded) counts as an error, as a 5xx does.
+# SLIs of docs/service-level-objectives.md, over the alerts' windows.
+# Moving money adds merchants' gRPC calls; server-fault statuses are errors.
 groups:
   - name: slo
     rules:
