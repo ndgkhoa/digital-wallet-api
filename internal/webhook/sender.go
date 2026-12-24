@@ -40,21 +40,26 @@ type Sender struct {
 }
 
 func NewSender(cfg SenderConfig) *Sender {
-	dialer := &net.Dialer{Timeout: sendTimeout, Control: guard(cfg.AllowPrivateNetworks)}
-	transport := &http.Transport{
-		DialContext:         dialer.DialContext,
-		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: cfg.RootCAs},
-		TLSHandshakeTimeout: sendTimeout,
-		MaxIdleConnsPerHost: 2,
-		// Proxies are refused: they would hide the address the guard checks.
-		Proxy: nil,
-	}
 	return &Sender{client: &http.Client{
-		Transport: otelhttp.NewTransport(transport),
+		Transport: otelhttp.NewTransport(newTransport(cfg)),
 		Timeout:   sendTimeout,
 		// A redirect could lead to an address the guard never saw.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+}
+
+// newTransport dials only addresses the guard allows; idle connections close as in Go's default transport.
+func newTransport(cfg SenderConfig) *http.Transport {
+	dialer := &net.Dialer{Timeout: sendTimeout, Control: guard(cfg.AllowPrivateNetworks)}
+	return &http.Transport{
+		DialContext:         dialer.DialContext,
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: cfg.RootCAs},
+		TLSHandshakeTimeout: sendTimeout,
+		MaxIdleConnsPerHost: 2,
+		IdleConnTimeout:     http.DefaultTransport.(*http.Transport).IdleConnTimeout,
+		// Proxies are refused: they would hide the address the guard checks.
+		Proxy: nil,
+	}
 }
 
 // Send signs payload with the endpoint's secret under msgID, which stays the same on every retry.
