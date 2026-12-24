@@ -9,7 +9,7 @@ import (
 
 const validData = `{"password":"p","pin":"582047","privacy_policy_version":"v","merchant_identity":"m",
 "users":[{"key":"a","phone":"0900000001","name":"A","role":"customer","balance":1}],
-"load_customers":{"phone_prefix":"091","balance":1,"max":1},
+"load_customers":{"name":"L","phone_prefix":"091","balance":1,"max":1},
 "test_data":{"customer_name":"C","merchant_name":"M","staff_name":"S","transfer_note":"N","payment_description":"D"}}`
 
 func TestParse_RefusesDataThatCallersCannotRelyOn(t *testing.T) {
