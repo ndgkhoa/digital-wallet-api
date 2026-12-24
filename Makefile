@@ -27,7 +27,7 @@ endif
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-comments lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability chaos backup restore down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-comments lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability upgrade-test chaos backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -151,6 +151,11 @@ load: ## Run test/load/LOAD_SCENARIO.js (transfers, spike, hot-account, funding)
 	k6 run -e CUSTOMERS=$(LOAD_CUSTOMERS) -e DURATION=$(LOAD_DURATION) -e RATE=$(LOAD_RATE) test/load/$(LOAD_SCENARIO).js
 
 CHAOS_SECONDS ?= 600
+
+PREVIOUS ?= $(shell git describe --tags --abbrev=0 --match 'v*' origin/main 2>/dev/null | sed 's/^v//')
+
+upgrade-test: $(NODE_DEPS) $(CERTS) ## Run PREVIOUS (the last release) under the new migrations, then the new image on its data
+	test/upgrade/run.sh $(PREVIOUS)
 
 chaos: image $(CERTS) ## Kill the service, the worker and Postgres and cut the bank under load for CHAOS_SECONDS, then check every invariant
 	$(COMPOSE) -f deploy/compose.load.yaml -f deploy/compose.chaos.yaml down -v
