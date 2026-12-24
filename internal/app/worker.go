@@ -80,6 +80,7 @@ func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	for _, collector := range []prometheus.Collector{
 		newFundingCollector(services.payouts, ledgerService, clock.System{}),
 		newReconcileCollector(services.reconcile, clock.System{}),
+		newJobsCollector(backlogOf(db.Pool()), clock.System{}),
 		db.PoolCollector(),
 		inconsistencies,
 	} {
