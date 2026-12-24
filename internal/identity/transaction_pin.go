@@ -16,8 +16,7 @@ import (
 const (
 	maxPINAttempts = 5
 	pinLockout     = 15 * time.Minute
-	// maxPINLockouts blocks the PIN after this many lockouts in a row, 15 wrong PINs, far below the 100
-	// consecutive failures NIST SP 800-63B allows, so a million PINs cannot be walked through 5 every 15 minutes.
+	// maxPINLockouts caps wrong PINs at 15 in a row, within NIST's limit of 100.
 	maxPINLockouts = 3
 )
 
@@ -37,7 +36,7 @@ type PINIncorrectError struct {
 
 type PINLockedError struct {
 	Until time.Time
-	// RetryAfter is measured on the service clock, so callers need no clock of their own.
+	// RetryAfter uses the service clock, so callers need no clock of their own.
 	RetryAfter time.Duration
 }
 
@@ -132,7 +131,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 	return outcome
 }
 
-// wrongPIN counts a wrong PIN: the fifth in a row locks the PIN for a while, the third such lock blocks it.
+// wrongPIN locks the PIN at the fifth wrong one, and blocks it at the third lock.
 func (s *Service) wrongPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID, a pinAttempts, now time.Time) (error, error) {
 	repo := s.repo.WithTx(tx)
 	if a.failedAttempts+1 < maxPINAttempts {

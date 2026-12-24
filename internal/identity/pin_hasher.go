@@ -17,10 +17,10 @@ const pinKeySize = 32
 
 var ErrMalformedPINHash = errors.New("malformed PIN hash")
 
-// PINParams is light because a PIN is checked on every transfer; the pepper does the heavy lifting.
+// PINParams is light: every transfer checks the PIN, and the pepper protects it.
 var PINParams = Argon2Params{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 
-// PINHasher peppers the PIN with an HMAC key kept outside the database, then hashes it with argon2id.
+// PINHasher peppers the PIN with a key outside the database, then uses argon2id.
 type PINHasher struct {
 	keys     map[string][]byte
 	activeID string

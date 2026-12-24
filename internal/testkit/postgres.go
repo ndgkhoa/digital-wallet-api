@@ -70,7 +70,7 @@ func (d Database) AsOwner(tb testing.TB, sql string, args ...any) {
 	require.NoError(tb, err)
 }
 
-// FailOn makes every kind of statement (INSERT, UPDATE, DELETE) on table fail, as a broken disk would.
+// FailOn makes every kind of statement on table fail, as a broken disk would.
 func (d Database) FailOn(tb testing.TB, kind, table string) {
 	tb.Helper()
 	d.AsOwner(tb, `CREATE OR REPLACE FUNCTION fail_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
@@ -163,7 +163,7 @@ func roleURL(admin *url.URL, role, database string) string {
 
 func exec(tb testing.TB, admin *url.URL, sql string) {
 	tb.Helper()
-	// Without cancel: it also drops the database from a cleanup, after the test context ends.
+	// Without cancel: a cleanup drops the database after the test context ends.
 	require.NoError(tb, execContext(context.WithoutCancel(tb.Context()), admin, sql))
 }
 

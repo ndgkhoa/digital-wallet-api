@@ -26,7 +26,7 @@ func typesOf(breaks []reconcile.Break, status reconcile.Status) map[reconcile.Br
 	return out
 }
 
-// faultyDay books one deposit and one payout cleanly and one of each fault the bank can make on day.
+// faultyDay books a clean deposit and payout and one of each bank fault.
 func (f fixture) faultyDay(tb testing.TB) customer {
 	tb.Helper()
 	c := f.customer(tb, "0901000001", 5_000_000)

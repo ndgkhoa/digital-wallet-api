@@ -18,7 +18,7 @@ import (
 
 const breaksPath = "/v1/admin/settlement-breaks"
 
-// staff is a signed-in staff user who exists in the database, as resolutions and audit rows name them.
+// staff is a stored staff user, as resolutions and audit rows name them.
 type staff struct {
 	id    uuid.UUID
 	token string
@@ -35,7 +35,7 @@ func (a api) staff(tb testing.TB, role identity.Role, phone string) staff {
 	return staff{id: id, token: token.Value}
 }
 
-// breaks imports a file of 18 December that the ledger knows nothing of: each line is a break.
+// breaks imports a file the ledger knows nothing of: each line is a break.
 func (a api) breaks(tb testing.TB, lines int) []string {
 	tb.Helper()
 	var data strings.Builder

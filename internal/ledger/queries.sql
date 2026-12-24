@@ -60,6 +60,6 @@ WHERE p.account_id = @account_id AND (sqlc.narg(before_id)::uuid IS NULL OR p.id
 ORDER BY p.id DESC
 LIMIT @row_limit;
 
--- The check reads every posting, so it gets the reports' 60 s instead of the app's 5 s, for its transaction only.
+-- The check reads every posting: 60 s for this transaction, not the app's 5 s.
 -- name: AllowReportStatements :exec
 SELECT set_config('statement_timeout', '60s', true);

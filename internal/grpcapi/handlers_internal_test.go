@@ -12,7 +12,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 )
 
-// Handlers are called here without the validation interceptor, to show they never panic on a bad ID.
+// Handlers run here without the validator, to show a bad ID never panics.
 func TestWebhookHandlers_RefuseABadIDWithoutTheValidator(t *testing.T) {
 	t.Parallel()
 	ctx := context.WithValue(t.Context(), merchantKey{}, identity.Merchant{})

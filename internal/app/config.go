@@ -37,7 +37,7 @@ type Config struct {
 	Webhook WebhookConfig `envPrefix:"WALLET_WEBHOOK_"`
 }
 
-// WebhookConfig seals merchants' signing secrets; private networks are for local runs and tests only.
+// WebhookConfig seals signing secrets; private networks only in local and test.
 type WebhookConfig struct {
 	// SecretKeys is key-ID:base64-key pairs that encrypt webhook signing secrets.
 	SecretKeys           map[string]string `env:"SECRET_KEYS" envKeyValSeparator:":"`
@@ -98,12 +98,12 @@ type AuthConfig struct {
 	// SigningKeys is key-ID:base64-seed pairs, as `wallet keygen` prints them.
 	SigningKeys map[string]string `env:"SIGNING_KEYS" envKeyValSeparator:":"`
 	ActiveKeyID string            `env:"ACTIVE_KEY_ID"`
-	// PINKeys is key-ID:base64-key pairs for the transaction PIN HMAC, in the same format.
+	// PINKeys is key-ID:base64-key pairs for the PIN HMAC, in the same format.
 	PINKeys        map[string]string `env:"PIN_KEYS" envKeyValSeparator:":"`
 	PINActiveKeyID string            `env:"PIN_ACTIVE_KEY_ID"`
 }
 
-// MoneyConfig holds the amounts, fees and limits of business-rules.md, in whole dong.
+// MoneyConfig holds the amounts, fees and limits of business-rules.md, in dong.
 type MoneyConfig struct {
 	MaxAmount        int64         `env:"MAX_AMOUNT" envDefault:"1000000000000"`
 	IdempotencyLease time.Duration `env:"IDEMPOTENCY_LEASE" envDefault:"30s"`
@@ -118,7 +118,7 @@ type FeeConfig struct {
 	Max         int64 `env:"MAX" envDefault:"0"`
 }
 
-// LimitsConfig defaults to 100,000,000 VND a month, the State Bank cap for e-wallets.
+// LimitsConfig defaults to the State Bank's 100,000,000 VND a month.
 type LimitsConfig struct {
 	PerTransfer int64 `env:"PER_TRANSFER" envDefault:"20000000"`
 	Daily       int64 `env:"DAILY" envDefault:"50000000"`
@@ -228,7 +228,7 @@ func (b BankConfig) accountKeys() (map[string][]byte, []byte, error) {
 	return keys, lookup, nil
 }
 
-// keyring decodes the secret keys; staging and production refuse the local key and private networks.
+// keyring decodes the keys; deployed environments refuse local ones.
 func (w WebhookConfig) keyring(env Environment) (*sealing.Keyring, error) {
 	if w.AllowPrivateNetworks && env != EnvLocal && env != EnvTest {
 		return nil, errors.New("WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS is for local and test only")
@@ -284,7 +284,7 @@ func (a AuthConfig) signingKeys() (map[string]ed25519.PrivateKey, error) {
 	return keys, nil
 }
 
-// requireWorkSettings checks what the worker needs: the database, the bank and its worker pool.
+// requireWorkSettings checks the database, the bank and the worker pool.
 func (c Config) requireWorkSettings() error {
 	err := c.requireDBAndBank()
 	if c.Worker.Concurrency <= 0 || c.Worker.SoftStopTimeout <= 0 {
@@ -353,7 +353,7 @@ func (m MoneyConfig) walletLimits() limits.Limits {
 	return limits.Limits{PerTransaction: m.Limits.PerTransfer, Daily: m.Limits.Daily, Monthly: m.Limits.Monthly}
 }
 
-// validate keeps the lease longer than a request, so a retry cannot take over a live one.
+// validate keeps the lease longer than a request, so a retry cannot steal it.
 func (m MoneyConfig) validate(requestTimeout time.Duration) error {
 	var errs []error
 	if m.MaxAmount <= 0 {

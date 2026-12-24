@@ -11,9 +11,9 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
-// Errors a bank adapter returns, so funding decides without knowing the bank's wire format.
+// Bank adapter errors, so funding decides without the bank's wire format.
 var (
-	// ErrBankUnavailable means no definite answer: the request may or may not have taken effect.
+	// ErrBankUnavailable means no definite answer: it may or may not have happened.
 	ErrBankUnavailable = errors.New("bank did not give a definite answer")
 	ErrBankRejected    = errors.New("bank refused the request")
 	ErrBankNotFound    = errors.New("bank has no such transaction")
@@ -50,20 +50,19 @@ type BankPayouts interface {
 	PayoutByReference(ctx context.Context, reference string) (BankTransaction, error)
 }
 
-// BankTotals is what moved through the bank by our books: all deposits, succeeded withdrawals, and
-// withdrawals still waiting, which the bank may already have paid.
+// BankTotals is what crossed the bank by our books, waiting payouts included.
 type BankTotals struct {
 	Deposited int64
 	PaidOut   int64
 	Unsettled int64
 }
 
-// TotalsOf sums deposits and paid withdrawals, for the invariant checker to compare with the bank.
+// TotalsOf sums our side of the bank, for the invariant checker.
 func TotalsOf(ctx context.Context, db *postgres.DB) (BankTotals, error) {
 	return newRepository(db.Pool()).bankTotals(ctx)
 }
 
-// SettledRecord is money that crossed the bank by our books: a deposit, or a withdrawal the bank paid.
+// SettledRecord is a deposit, or a paid withdrawal, by our books.
 type SettledRecord struct {
 	ID                uuid.UUID
 	Payout            bool
@@ -73,7 +72,7 @@ type SettledRecord struct {
 	PostedAt          time.Time
 }
 
-// Settled lists the deposits and paid withdrawals posted in [start, end), for reconciliation.
+// Settled lists deposits and paid withdrawals in [start, end), for reconcile.
 func Settled(ctx context.Context, db *postgres.DB, start, end time.Time) ([]SettledRecord, error) {
 	return newRepository(db.Pool()).settled(ctx, start, end)
 }

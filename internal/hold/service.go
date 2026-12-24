@@ -53,7 +53,7 @@ type Service struct {
 	repo *repository
 }
 
-// Result says whether the call was replayed from an earlier request with the same key.
+// Result says whether the call replayed an earlier one with the same key.
 type Result struct {
 	Hold     Hold
 	Replayed bool
@@ -69,7 +69,7 @@ func NewService(cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
 
-// Create asks for a payment; no money moves until a customer approves it within ApprovalWindow.
+// Create asks for a payment; no money moves until a customer approves it.
 func (s *Service) Create(ctx context.Context, cmd CreateCommand) (Result, error) {
 	if err := cmd.validate(s.cfg.MaxAmount); err != nil {
 		return Result{}, err
@@ -99,7 +99,7 @@ func (s *Service) Release(ctx context.Context, cmd ChangeCommand) (Result, error
 	})
 }
 
-// Refund returns captured money from the merchant to the customer, never more than was captured.
+// Refund returns captured money to the customer, never more than captured.
 func (s *Service) Refund(ctx context.Context, cmd ChangeCommand) (Result, error) {
 	if err := errors.Join(idempotency.ValidKey(cmd.IdempotencyKey), validAmount(cmd.Amount, s.cfg.MaxAmount)); err != nil {
 		return Result{}, err
@@ -121,7 +121,7 @@ func (s *Service) Get(ctx context.Context, merchant identity.Merchant, id uuid.U
 	return h, nil
 }
 
-// ReleaseExpired ends up to limit payments past their deadline, unapproved or held, and reports how many.
+// ReleaseExpired ends up to limit payments past their deadline.
 func (s *Service) ReleaseExpired(ctx context.Context, limit int) (int, error) {
 	now := s.deps.Clock.Now()
 	due, err := s.repo.due(ctx, now, limit)
@@ -146,7 +146,7 @@ func (s *Service) ReleaseExpired(ctx context.Context, limit int) (int, error) {
 	return released, nil
 }
 
-// keyed claims the key, replays a stored result, and stores a final rejection or frees the key otherwise.
+// keyed claims the key, replays a result, or stores a rejection or frees it.
 func (s *Service) keyed(ctx context.Context, merchantID uuid.UUID, key, op string, fp [32]byte, run func(idempotency.Lease) (Hold, error)) (Result, error) {
 	claim, err := s.deps.Keys.Claim(ctx, idempotency.Request{UserID: merchantID, Key: key, Operation: op, Fingerprint: fp})
 	if err != nil {
@@ -184,7 +184,7 @@ func (s *Service) create(ctx context.Context, lease idempotency.Lease, cmd Creat
 	return h, nil
 }
 
-// change loads the merchant's own hold and applies one operation to it under its row lock.
+// change applies one operation to the merchant's own hold under its lock.
 func (s *Service) change(ctx context.Context, lease idempotency.Lease, cmd ChangeCommand, op operation) (Hold, error) {
 	h, err := s.Get(ctx, cmd.Merchant, cmd.HoldID)
 	if err != nil {
@@ -193,7 +193,7 @@ func (s *Service) change(ctx context.Context, lease idempotency.Lease, cmd Chang
 	return s.apply(ctx, h, op, cmd.Amount.Minor(), &lease)
 }
 
-// apply reads the system account before the transaction, so it never needs a second connection inside one.
+// apply reads the system account first, so the transaction needs one connection.
 func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount int64, lease *idempotency.Lease) (Hold, error) {
 	held, err := s.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.Holds, loaded.accountID), loaded.amount.Currency())
 	if err != nil {
@@ -214,7 +214,7 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 	return done, nil
 }
 
-// holdChange is one operation on a hold and the accounts it may move money between.
+// holdChange is one operation on a hold and the accounts it may use.
 type holdChange struct {
 	id       uuid.UUID
 	op       operation
@@ -224,8 +224,7 @@ type holdChange struct {
 	lease    *idempotency.Lease
 }
 
-// applyLocked runs the change on the hold under its row lock and posts what moved.
-// A capture pays into one of the merchant's receipt accounts; a refund first sweeps them all back.
+// applyLocked runs the change under the hold's lock.
 func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, c holdChange) (Hold, error) {
 	repo := s.repo.WithTx(tx)
 	h, err := repo.lock(ctx, c.id)
@@ -248,7 +247,7 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, c holdChange) (Hol
 			return Hold{}, err
 		}
 	}
-	// Read after the posting has locked the payer's account, so a closure cannot slip in between.
+	// Read after the payer's account is locked, so a closure cannot slip in.
 	if c.op == opRefund {
 		if err := s.refundable(ctx, tx, h.walletID); err != nil {
 			return Hold{}, err
@@ -292,7 +291,7 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, h Hold, op operation, m m
 	return s.repo.WithTx(tx).insertOperation(ctx, operationRow{id: opID, holdID: h.id, entryID: posted.ID(), kind: op, amount: m.amount, at: at})
 }
 
-// refundable refuses a refund to a closed wallet; a frozen one still gets its money back.
+// refundable refuses a closed wallet; a frozen one still gets its money back.
 func (s *Service) refundable(ctx context.Context, tx pgx.Tx, walletID uuid.UUID) error {
 	statuses, err := s.deps.Wallets.Statuses(ctx, tx, walletID)
 	if err != nil {
@@ -304,7 +303,7 @@ func (s *Service) refundable(ctx context.Context, tx pgx.Tx, walletID uuid.UUID)
 	return nil
 }
 
-// checkWallet reads the status after the ledger lock, so a freeze cannot slip in between.
+// checkWallet reads the status after the ledger lock, so a freeze cannot slip in.
 func (s *Service) checkWallet(ctx context.Context, tx pgx.Tx, walletID uuid.UUID) error {
 	statuses, err := s.deps.Wallets.Statuses(ctx, tx, walletID)
 	if err != nil {

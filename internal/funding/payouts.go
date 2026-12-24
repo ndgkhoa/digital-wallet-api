@@ -38,7 +38,7 @@ type PayoutsDeps struct {
 	Clock    clock.Clock
 }
 
-// Payouts takes withdrawals to the bank and settles or releases them on its answer.
+// Payouts sends withdrawals to the bank and settles or releases them.
 type Payouts struct {
 	deps PayoutsDeps
 	repo *repository
@@ -94,7 +94,7 @@ func (p *Payouts) current(ctx context.Context, w Withdrawal) (BankTransaction, e
 	case errors.Is(err, ErrBankNotFound):
 		return p.send(ctx, w)
 	case errors.Is(err, ErrBankRejected):
-		// A refused status query says nothing about the payout, so it must not release the money.
+		// A refused status query says nothing of the payout: keep the money held.
 		return t, fmt.Errorf("%w: status query refused: %s", ErrBankUnavailable, err.Error())
 	}
 	return t, err

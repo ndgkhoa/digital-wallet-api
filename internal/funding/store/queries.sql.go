@@ -25,7 +25,6 @@ type BankTotalsRow struct {
 	Unsettled int64
 }
 
-// What moved through the bank by our books, to compare with the bank's own totals.
 func (q *Queries) BankTotals(ctx context.Context) (BankTotalsRow, error) {
 	row := q.db.QueryRow(ctx, bankTotals)
 	var i BankTotalsRow
@@ -69,7 +68,6 @@ const failedWithdrawals = `-- name: FailedWithdrawals :one
 SELECT count(*)::bigint FROM withdrawals WHERE status = 'failed'
 `
 
-// A failed withdrawal stays failed, so the count only grows and is reported as a counter.
 func (q *Queries) FailedWithdrawals(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, failedWithdrawals)
 	var column_1 int64

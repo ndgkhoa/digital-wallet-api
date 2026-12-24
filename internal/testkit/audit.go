@@ -10,7 +10,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
-// AuditLog is the real audit log on a test database, for services that must record what they do.
+// AuditLog is the real audit log on a test database.
 func AuditLog(tb testing.TB, db *postgres.DB, clk clock.Clock) *audit.Log {
 	tb.Helper()
 	log, err := audit.NewLog(db, clk)

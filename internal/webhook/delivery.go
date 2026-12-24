@@ -63,7 +63,7 @@ func (d *Delivery) attempted(statusCode int, sendErr error, at time.Time) {
 	d.lastError = truncate(sendErr.Error())
 }
 
-// abandon ends a pending delivery whose retries ran out; the merchant may redeliver it.
+// abandon ends a delivery whose retries ran out; the merchant may redeliver.
 func (d *Delivery) abandon(at time.Time) {
 	d.status, d.updatedAt = Failed, at
 }

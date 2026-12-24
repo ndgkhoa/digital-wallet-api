@@ -212,12 +212,10 @@ func (d *Deposits) post(ctx context.Context, tx pgx.Tx, deposit Deposit, wallet 
 	return deposit, d.repo.WithTx(tx).insertDeposit(ctx, deposit)
 }
 
-// depositReferencePattern finds a deposit reference as banks pass on what the payer wrote: in any case, with the
-// dash kept, dropped or turned into a space, among other words.
+// depositReferencePattern finds a reference in any case, dash kept or not.
 var depositReferencePattern = regexp.MustCompile(`(?i)\bDEP[- ]?([A-Z2-7]{10})\b`)
 
-// depositReferenceIn returns the one reference in text, written as DEP-XXXXXXXXXX. With none, or two different
-// ones, it returns what the payer wrote, cut to what a deposit keeps, and false: the money goes to suspense.
+// depositReferenceIn returns the one reference in text, or false for suspense.
 func depositReferenceIn(text string) (string, bool) {
 	found := ""
 	for _, m := range depositReferencePattern.FindAllStringSubmatch(text, -1) {

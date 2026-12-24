@@ -26,14 +26,14 @@ type (
 	callKey     struct{}
 )
 
-// call collects what inner interceptors learn, for the one log line the outer one writes.
+// call collects what inner interceptors learn, for the outer one's log line.
 type call struct {
 	clientService string
-	// cause is the error behind an internal status: logged here, never sent to the caller.
+	// cause is the error behind an internal status: logged, never sent.
 	cause error
 }
 
-// metrics are the RED numbers of the gRPC API; methods are a fixed set, so they are labels.
+// metrics are the gRPC API's RED numbers; the method set is fixed, so labels.
 type metrics struct {
 	requests *prometheus.CounterVec
 	duration *prometheus.HistogramVec
@@ -60,7 +60,7 @@ func newMetrics(registerer prometheus.Registerer) (*metrics, error) {
 	return m, nil
 }
 
-// callLog writes one `grpc call` line per call, as docs/logging-conventions.md says, and counts it.
+// callLog writes one `grpc call` line per call and counts it.
 func callLog(logger *slog.Logger, m *metrics) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
@@ -92,7 +92,7 @@ func callLog(logger *slog.Logger, m *metrics) grpc.UnaryServerInterceptor {
 	}
 }
 
-// authenticate maps the verified client certificate to a merchant; health and reflection need only the certificate.
+// authenticate maps the client certificate to a merchant; health needs none.
 func authenticate(merchants MerchantFinder) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		if strings.HasPrefix(info.FullMethod, "/grpc.health.") || strings.HasPrefix(info.FullMethod, "/grpc.reflection.") {
@@ -116,7 +116,7 @@ func authenticate(merchants MerchantFinder) grpc.UnaryServerInterceptor {
 	}
 }
 
-// clientIdentity is the certificate's URI SAN, as SPIFFE names workloads; a name alone is not enough.
+// clientIdentity is the certificate's URI SAN, as SPIFFE names workloads.
 func clientIdentity(ctx context.Context) (string, bool) {
 	p, ok := peer.FromContext(ctx)
 	if !ok {

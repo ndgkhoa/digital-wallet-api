@@ -17,7 +17,7 @@ type Customer struct {
 	Wallet identity.Wallet
 }
 
-// NewCustomer registers a customer with the sample password and sets the sample PIN.
+// NewCustomer registers a customer with the sample password and PIN.
 func NewCustomer(tb testing.TB, service *identity.Service, phone string) Customer {
 	tb.Helper()
 	samples := sample.Get()

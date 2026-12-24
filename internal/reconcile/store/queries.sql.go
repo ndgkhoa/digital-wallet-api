@@ -16,8 +16,7 @@ const allowBatchStatements = `-- name: AllowBatchStatements :exec
 SELECT set_config('statement_timeout', '60s', true), set_config('lock_timeout', '60s', true)
 `
 
-// A day's file and run are batch work: for this transaction only, a statement may take the reports' 60 s, and
-// a run may wait as long for another run of its date to finish, instead of the app's 5 s and 2 s.
+// Batch work: 60 s statements and lock waits, for this transaction only.
 func (q *Queries) AllowBatchStatements(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, allowBatchStatements)
 	return err
@@ -27,7 +26,6 @@ const breaksOn = `-- name: BreaksOn :many
 SELECT id, business_date, subject_id, type, status, line_id, record_id, record_direction, bank_amount, ledger_amount, currency, assignee_id, reason, resolved_by, adjustment_amount, adjustment_direction, adjustment_account, approved_by, adjustment_entry_id, created_at, updated_at, resolved_at FROM settlement_breaks WHERE business_date = $1
 `
 
-// Deposits and settled withdrawals are what the bank's file lists: money that moved at the bank.
 func (q *Queries) BreaksOn(ctx context.Context, businessDate time.Time) ([]SettlementBreak, error) {
 	rows, err := q.db.Query(ctx, breaksOn, businessDate)
 	if err != nil {
@@ -286,7 +284,7 @@ const lockBusinessDate = `-- name: LockBusinessDate :exec
 SELECT pg_advisory_xact_lock(hashtextextended('reconcile:' || to_char($1::date, 'YYYY-MM-DD'), 0))
 `
 
-// Two runs of one date write its breaks one after the other; files are read-only, so no row lock.
+// Serialises runs of a date; files are read-only, so no row lock.
 func (q *Queries) LockBusinessDate(ctx context.Context, businessDate time.Time) error {
 	_, err := q.db.Exec(ctx, lockBusinessDate, businessDate)
 	return err

@@ -120,7 +120,7 @@ func (a Amount) sameCurrency(b Amount) error {
 
 const BasisPointsPerWhole = 10_000
 
-// MulBasisPoints rounds half up to a whole minor unit: 33,333 VND at 50 bp is 166.665 VND, so 167 VND.
+// MulBasisPoints rounds half up: 33,333 VND at 50 bp is 166.665, so 167.
 func (a Amount) MulBasisPoints(bps int64) (Amount, error) {
 	if a.minor < 0 || bps < 0 || bps > BasisPointsPerWhole {
 		return Amount{}, fmt.Errorf("%w: %s at %d bp", ErrInvalidAmount, a, bps)

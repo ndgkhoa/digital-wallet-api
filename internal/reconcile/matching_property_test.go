@@ -12,7 +12,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
-// drawWindow mixes pairs, lone lines and lone records over three days, from few bank IDs so they collide.
+// drawWindow mixes pairs and lone lines and records, with colliding bank IDs.
 func drawWindow(rt *rapid.T) reconcile.Window {
 	dates := rapid.SampledFrom([]time.Time{before, day, after})
 	directions := rapid.SampledFrom([]reconcile.Direction{reconcile.Deposit, reconcile.Payout})
@@ -37,7 +37,7 @@ func drawWindow(rt *rapid.T) reconcile.Window {
 	return reconcile.Window{Date: day, Lines: lines(rt, rows...), Records: records, NextFile: rapid.Bool().Draw(rt, "next file")}
 }
 
-// signature names each finding by what it points at, so outcomes from shuffled inputs compare equal.
+// signature names a finding by what it points at, to compare shuffled runs.
 func signature(o reconcile.Outcome) []string {
 	out := make([]string, 0, len(o.Findings))
 	for _, f := range o.Findings {

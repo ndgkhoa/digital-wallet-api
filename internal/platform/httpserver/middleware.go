@@ -79,7 +79,7 @@ func Deadline(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
-// SecurityHeaders sets the headers the OWASP REST Security Cheat Sheet asks of APIs.
+// SecurityHeaders sets the headers OWASP's REST cheat sheet asks of APIs.
 func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h := c.Writer.Header()

@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// Environment is where the process runs; only staging and production hold real money and keys.
+// Environment is where the process runs; staging and production hold real money.
 type Environment string
 
 const (
@@ -22,7 +22,7 @@ func (e Environment) valid() bool { return slices.Contains(environments, e) }
 // deployed is true where local defaults and sample data must be refused.
 func (e Environment) deployed() bool { return e == EnvStaging || e == EnvProduction }
 
-// localBankCallbackSecret is the callback secret the compose file and .env.example ship.
+// localBankCallbackSecret is the secret the compose file and .env.example ship.
 const localBankCallbackSecret = "local-bank-callback-secret-000000"
 
 // isLocalKey reports the all-zero key the compose file and .env.example ship.

@@ -13,7 +13,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
-// paymentRequest is a merchant asking for amount over gRPC, as the merchant's QR code would carry it.
+// paymentRequest is a merchant asking for amount, as a QR code would.
 func (a api) paymentRequest(tb testing.TB, amount int64) string {
 	tb.Helper()
 	const shop = "spiffe://wallet/merchant/shop"

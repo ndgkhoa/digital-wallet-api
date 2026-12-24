@@ -27,7 +27,7 @@ func VND(tb Helper, minor int64) money.Amount {
 	return a
 }
 
-// Ledger posts entries and reads balances for tests, through the real ledger service.
+// Ledger posts entries and reads balances through the real ledger service.
 type Ledger struct {
 	db      *postgres.DB
 	service *ledger.Service
@@ -48,7 +48,7 @@ func (l Ledger) Post(tb testing.TB, kind string, postings ...ledger.Posting) {
 	}))
 }
 
-// Deposit credits account with minor units from the bank, as a settled deposit would.
+// Deposit credits account from the bank, as a settled deposit would.
 func (l Ledger) Deposit(tb testing.TB, account uuid.UUID, minor int64) {
 	tb.Helper()
 	bank := l.SystemAccountID(tb, ledger.Shard(ledger.BankSettlement, account))

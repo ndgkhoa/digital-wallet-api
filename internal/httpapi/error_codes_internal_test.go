@@ -23,7 +23,7 @@ var domainPackages = []string{"audit", "funding", "hold", "idempotency", "identi
 // internalErrors never reach a client: caught, retried, or a 500 by design.
 var internalErrors = []string{
 	"funding.ErrInvalidTransition", // a bug: only the worker moves a withdrawal, through the transition table
-	// a merchant meets these over gRPC; approving takes no amount, description or expiry
+	// merchants meet these over gRPC; approving takes no amount or expiry
 	"hold.ErrCaptureExceedsHold", "hold.ErrRefundExceedsCapture", "hold.ErrAmountOutOfRange",
 	"hold.ErrInvalidDescription", "hold.ErrExpiryOutOfRange",
 	"funding.ErrNotADeposit",      // the deposit job cancels on it

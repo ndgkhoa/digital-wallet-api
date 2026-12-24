@@ -16,7 +16,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// openBreak leaves one break: a deposit the bank received and the ledger never booked.
+// openBreak leaves one break: a deposit the ledger never booked.
 func (f fixture) openBreak(tb testing.TB) reconcile.Break {
 	tb.Helper()
 	c := f.customer(tb, "0901000001", 0)

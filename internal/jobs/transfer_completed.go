@@ -12,7 +12,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
-// TransferCompletedArgs is the transfer.completed event; its shape never changes once released.
+// TransferCompletedArgs is the transfer.completed event; its shape is fixed.
 type TransferCompletedArgs struct {
 	TransferID        uuid.UUID `json:"transfer_id"`
 	Reference         string    `json:"reference"`

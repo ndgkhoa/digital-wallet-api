@@ -16,14 +16,14 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
-// NoWebhookJobs stands where a test registers no webhook endpoint, so nothing is ever queued.
+// NoWebhookJobs stands in where a test registers no endpoint.
 type NoWebhookJobs struct{}
 
 func (NoWebhookJobs) WebhookRequested(context.Context, pgx.Tx, uuid.UUID) error {
 	return errors.New("this test queues no webhook deliveries")
 }
 
-// Webhooks is the real webhook service on a test database, with a fixed secret key and http allowed.
+// Webhooks is the real webhook service on a test database, http allowed.
 func Webhooks(tb testing.TB, db *postgres.DB, clk clock.Clock, jobs webhook.Jobs, sender webhook.SenderConfig) *webhook.Service {
 	tb.Helper()
 	secrets, err := sealing.NewKeyring(map[string][]byte{"w1": bytes.Repeat([]byte{7}, sealing.KeySize)}, "w1")

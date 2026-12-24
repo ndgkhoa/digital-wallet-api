@@ -9,7 +9,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
-// breakTypes is every label value, so a type with no breaks reports zero rather than vanishing.
+// breakTypes lists every label, so a type with no breaks reports zero.
 var breakTypes = []reconcile.BreakType{
 	reconcile.MissingAtBank, reconcile.MissingInLedger, reconcile.AmountDiffers,
 	reconcile.ReferenceDiffers, reconcile.Duplicate, reconcile.Timing,

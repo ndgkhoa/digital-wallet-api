@@ -49,7 +49,7 @@ func (c Calendar) DateOf(t time.Time) time.Time {
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// DayOn is the business day of a date written without a zone, such as a bank's settlement date.
+// DayOn is the business day of a zoneless date, such as a settlement date.
 func (c Calendar) DayOn(date time.Time) Period {
 	start := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, c.location)
 	return Period{Start: start.UTC(), End: start.AddDate(0, 0, 1).UTC()}

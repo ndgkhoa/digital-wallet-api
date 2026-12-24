@@ -14,7 +14,7 @@ import (
 
 var ErrBalanceNotZero = errors.New("wallet balance must be zero to close the account")
 
-// Export is every piece of personal data held about a user, for the right of access.
+// Export is all personal data held about a user, for the right of access.
 type Export struct {
 	Profile              Profile
 	PrivacyPolicyVersion string
@@ -85,14 +85,14 @@ func (s *Service) Close(ctx context.Context, actor Actor, cmd CloseCommand) erro
 	return nil
 }
 
-// closeLocked closes a wallet whose account and receipt accounts are empty, and ends every session.
+// closeLocked closes an empty wallet and ends every session.
 func (s *Service) closeLocked(ctx context.Context, tx pgx.Tx, actor Actor) error {
 	repo := s.repo.WithTx(tx)
 	walletID, accountID, status, err := repo.lockWallet(ctx, actor.UserID)
 	if err != nil {
 		return err
 	}
-	// A frozen wallet is under review; its owner cannot close it until an operator lifts the freeze.
+	// A frozen wallet is under review; only an operator can lift the freeze.
 	if status == WalletFrozen {
 		return ErrWalletFrozen
 	}

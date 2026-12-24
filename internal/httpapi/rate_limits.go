@@ -30,7 +30,7 @@ var (
 	reauthPerUser     = ratelimit.Rule{Name: "reauth-user", Limit: redis_rate.Limit{Rate: 5, Burst: 5, Period: 15 * time.Minute}, FailClosed: true}
 	// transferPerUser fails open: Postgres caps PIN guesses and guards the money.
 	transferPerUser = ratelimit.Rule{Name: "transfer-user", Limit: redis_rate.PerMinute(30)}
-	// quotePerUser fails closed: each quote reveals a name, so it must not become a way to list them.
+	// quotePerUser fails closed: each quote reveals a name, so none may list them.
 	quotePerUser = ratelimit.Rule{Name: "transfer-quote-user", Limit: redis_rate.PerMinute(30), FailClosed: true}
 	// withdrawalPerUser fails open: PIN, locks and limits guard the money.
 	withdrawalPerUser = ratelimit.Rule{Name: "withdrawal-user", Limit: redis_rate.PerMinute(10)}
@@ -49,7 +49,7 @@ type rateLimiter struct {
 	logger  *slog.Logger
 }
 
-// perIP runs before authentication, so every response carries the rate limit headers.
+// perIP runs before authentication, so every response has the headers.
 func (r rateLimiter) perIP() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rule := perClientIP
@@ -111,7 +111,7 @@ func checksFor(c *gin.Context, request any) []check {
 	return nil
 }
 
-// enforce sets the rate limit headers and answers 429 or 503 when it stops a request.
+// enforce sets the headers and answers 429 or 503 when it stops a request.
 func (r rateLimiter) enforce(c *gin.Context, ch check) bool {
 	res, err := r.limiter.Allow(c.Request.Context(), ch.rule, ch.key)
 	if err != nil {

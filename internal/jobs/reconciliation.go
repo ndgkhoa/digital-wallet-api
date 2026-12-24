@@ -13,13 +13,13 @@ import (
 )
 
 const (
-	// reconcileEvery picks up the bank's file within an hour of it appearing; a run that finds nothing new writes nothing.
+	// reconcileEvery picks up the bank's file within an hour of it appearing.
 	reconcileEvery = time.Hour
-	// reconcileTimeout stays below rescueStuckJobsAfter, so a slow run is never started a second time.
+	// reconcileTimeout stays below rescueStuckJobsAfter, so no run starts twice.
 	reconcileTimeout = 100 * time.Second
 )
 
-// ReconciliationDueArgs is inserted by River's periodic scheduler; it has no arguments.
+// ReconciliationDueArgs is inserted by River's periodic scheduler.
 type ReconciliationDueArgs struct{}
 
 // Reconciler reconciles the last finished day and reruns the one before.
@@ -32,7 +32,7 @@ type LedgerVerifier interface {
 	Verify(ctx context.Context) (ledger.VerifyReport, error)
 }
 
-// Reconciliation is what the daily job needs; the gauge is set to what the ledger check lists.
+// Reconciliation is what the daily job needs; the gauge shows ledger issues.
 type Reconciliation struct {
 	Reconciler      Reconciler
 	Ledger          LedgerVerifier
@@ -50,7 +50,7 @@ func (w *ReconciliationDueWorker) Timeout(*river.Job[ReconciliationDueArgs]) tim
 	return reconcileTimeout
 }
 
-// Work checks the ledger first, so the gauge stays current while the bank has no file yet.
+// Work checks the ledger first, so the gauge stays current without a file.
 func (w *ReconciliationDueWorker) Work(ctx context.Context, _ *river.Job[ReconciliationDueArgs]) error {
 	report, err := w.deps.Ledger.Verify(ctx)
 	if err != nil {

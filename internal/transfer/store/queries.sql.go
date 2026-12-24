@@ -140,7 +140,6 @@ type TransferKeyMismatchesRow struct {
 	TransfersWithoutKey int64
 }
 
-// Finished keys must name a transfer, and every completed transfer must be named by a key; the checker counts both.
 func (q *Queries) TransferKeyMismatches(ctx context.Context) (TransferKeyMismatchesRow, error) {
 	row := q.db.QueryRow(ctx, transferKeyMismatches)
 	var i TransferKeyMismatchesRow

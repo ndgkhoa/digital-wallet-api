@@ -50,7 +50,7 @@ func (f fixture) finish(tb testing.TB, lease *idempotency.Lease, outcome idempot
 	return f.db.InTx(tb.Context(), func(tx pgx.Tx) error { return f.keys.Finish(tb.Context(), tx, *lease, outcome) })
 }
 
-// key is made at run time, so no fixed value in the repository looks like a secret.
+// key is made at run time, so nothing in the repository looks like a secret.
 var key = ids.New().String()
 
 func TestKeys_ReplayTheFirstOutcome(t *testing.T) {

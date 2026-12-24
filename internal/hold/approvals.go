@@ -14,15 +14,14 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
-// Payers finds a customer's own wallet and checks the PIN they approve payments with; it also names the
-// merchant who asks.
+// Payers finds a customer's wallet, checks their PIN and names the merchant.
 type Payers interface {
 	WalletOf(ctx context.Context, userID uuid.UUID) (identity.Wallet, error)
 	VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) error
 	FullName(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
-// Approvals is the customer's side of a payment: seeing what a merchant asks for and agreeing to it.
+// Approvals is the customer's side: seeing a merchant's request and agreeing.
 type Approvals struct {
 	holds  *Service
 	payers Payers
@@ -35,7 +34,7 @@ func NewApprovals(holds *Service, payers Payers) (*Approvals, error) {
 	return &Approvals{holds: holds, payers: payers}, nil
 }
 
-// Get shows a customer a pending payment, so they can decide, or one they approved; any other is not found.
+// Get shows a customer a payment they may approve or approved; else not found.
 func (a *Approvals) Get(ctx context.Context, userID, id uuid.UUID) (Hold, error) {
 	wallet, err := a.payers.WalletOf(ctx, userID)
 	if err != nil {
@@ -51,7 +50,7 @@ func (a *Approvals) Get(ctx context.Context, userID, id uuid.UUID) (Hold, error)
 	return a.withMerchantName(ctx, h)
 }
 
-// Approve checks the PIN, then holds the payment in the customer's wallet after the checks of a transfer.
+// Approve checks the PIN, then holds the payment after a transfer's checks.
 func (a *Approvals) Approve(ctx context.Context, cmd ApproveCommand) (Result, error) {
 	if err := idempotency.ValidKey(cmd.IdempotencyKey); err != nil {
 		return Result{}, err
@@ -98,7 +97,7 @@ func (a *Approvals) approve(ctx context.Context, lease idempotency.Lease, cmd Ap
 	return h, nil
 }
 
-// approveLocked locks the payment before the accounts, in the order captures take them.
+// approveLocked locks the payment before the accounts, as captures do.
 func (a *Approvals) approveLocked(ctx context.Context, tx pgx.Tx, lease idempotency.Lease, id uuid.UUID, wallet identity.Wallet, held uuid.UUID) (Hold, error) {
 	s := a.holds
 	repo := s.repo.WithTx(tx)
@@ -139,7 +138,6 @@ func (a *Approvals) approveLocked(ctx context.Context, tx pgx.Tx, lease idempote
 	return h, s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: h.id})
 }
 
-// withMerchantName adds the merchant's name for the customer deciding on the payment.
 func (a *Approvals) withMerchantName(ctx context.Context, h Hold) (Hold, error) {
 	name, err := a.payers.FullName(ctx, h.merchantID)
 	if err != nil {

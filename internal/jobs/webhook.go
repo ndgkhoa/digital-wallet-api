@@ -14,12 +14,12 @@ import (
 // webhookTimeout covers the 5 s request and the two short transactions around it.
 const webhookTimeout = 15 * time.Second
 
-// webhookRetries is the Svix schedule after the first try: about 27 hours, then the delivery is failed.
+// webhookRetries is the Svix schedule: about 27 hours, then the delivery fails.
 var webhookRetries = []time.Duration{
 	5 * time.Second, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 5 * time.Hour, 10 * time.Hour, 10 * time.Hour,
 }
 
-// WebhookRequestedArgs names one delivery; inserted in the transaction of the change it reports.
+// WebhookRequestedArgs names one delivery, inserted with the change it reports.
 type WebhookRequestedArgs struct {
 	DeliveryID uuid.UUID `json:"delivery_id"`
 }
@@ -54,7 +54,7 @@ func (w *WebhookRequestedWorker) NextRetry(job *river.Job[WebhookRequestedArgs])
 	return job.AttemptedAt.Add(delay)
 }
 
-// Work marks the delivery failed on its last attempt, so the merchant sees it and can redeliver.
+// Work fails the delivery on its last attempt, so the merchant can redeliver.
 func (w *WebhookRequestedWorker) Work(ctx context.Context, job *river.Job[WebhookRequestedArgs]) error {
 	err := w.webhooks.Deliver(ctx, job.Args.DeliveryID)
 	if err == nil || job.Attempt < job.MaxAttempts {
@@ -70,7 +70,7 @@ func (e *Events) WebhookRequested(ctx context.Context, tx pgx.Tx, deliveryID uui
 	return nil
 }
 
-// LateEvents is Events for a service the client's own workers need: built first, attached once the client exists.
+// LateEvents is built before the River client and attached once it exists.
 type LateEvents struct {
 	events *Events
 }

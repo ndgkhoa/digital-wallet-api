@@ -16,7 +16,6 @@ WHERE (sender_wallet_id = @wallet_id OR (recipient_wallet_id = @wallet_id AND st
 ORDER BY id DESC
 LIMIT @row_limit;
 
--- Finished keys must name a transfer, and every completed transfer must be named by a key; the checker counts both.
 -- name: TransferKeyMismatches :one
 SELECT
   (SELECT count(*) FROM idempotency_keys k

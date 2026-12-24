@@ -26,7 +26,7 @@ type harness struct {
 	faults   *atomic.Value
 }
 
-// newHarness puts a simulated bank behind a proxy that counts requests and adds this test's faults.
+// newHarness puts the simulated bank behind a proxy that counts and faults.
 func newHarness(tb testing.TB) harness {
 	tb.Helper()
 	clk := testkit.NewClock(time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC))

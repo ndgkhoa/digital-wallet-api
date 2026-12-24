@@ -24,7 +24,7 @@ var (
 	}
 )
 
-// webhooks adapts wallet.v1.WebhookService to the webhook service; validation already ran.
+// webhooks adapts wallet.v1.WebhookService to the webhook service.
 type webhooks struct {
 	walletv1.UnimplementedWebhookServiceServer
 	webhooks *webhook.Service

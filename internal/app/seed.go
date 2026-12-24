@@ -23,7 +23,7 @@ import (
 // seedWorkers bounds how many load-test customers are seeded at once.
 const seedWorkers = 4
 
-// SeedOptions adds load-test customers, numbered and funded as internal/sample/data.json says.
+// SeedOptions adds load-test customers as internal/sample/data.json says.
 type SeedOptions struct {
 	Customers int
 }

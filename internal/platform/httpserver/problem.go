@@ -55,7 +55,7 @@ func AbortWithProblem(c *gin.Context, code ErrorCode, detail string, fieldErrors
 	AbortWithProblemFunc(c, code, detail, func(p *Problem) { p.Errors = fieldErrors })
 }
 
-// AbortWithProblemFunc lets the caller add extension members, such as attempts_left.
+// AbortWithProblemFunc lets the caller add members, such as attempts_left.
 func AbortWithProblemFunc(c *gin.Context, code ErrorCode, detail string, extend func(*Problem)) {
 	c.Set(problemCodeKey, code.Code)
 	c.Header("Content-Type", ProblemContentType)

@@ -15,7 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// reconcileConfig points the worker settings at a fresh database and a simulated bank.
+// reconcileConfig points the worker at a fresh database and a simulated bank.
 func reconcileConfig(t *testing.T) Config {
 	t.Helper()
 	database := testkit.Postgres(t)

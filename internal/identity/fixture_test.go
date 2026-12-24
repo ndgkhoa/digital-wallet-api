@@ -19,7 +19,7 @@ const (
 	sessionTTL = 30 * 24 * time.Hour
 )
 
-// password, pin and policyVersion are every test user's, from the shared sample data.
+// password, pin and policyVersion are every test user's, from sample data.
 var (
 	password      = sample.Password()
 	pin           = sample.PIN()

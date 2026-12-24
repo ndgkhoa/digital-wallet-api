@@ -15,7 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
-// errorDomain names us in ErrorInfo, so a caller can tell our codes from a proxy's.
+// errorDomain names us in ErrorInfo, so callers can tell us from a proxy.
 const errorDomain = "digital-wallet-api"
 
 // errorMapping is one row from a domain error to docs/error-codes.md, gRPC column.
@@ -47,7 +47,7 @@ var domainErrors = []errorMapping{
 	{errInvalidPageToken, codes.InvalidArgument, "validation_failed"},
 }
 
-// domainStatus turns a domain error into its status; anything unknown is internal and says nothing more.
+// domainStatus maps a domain error to its status; anything else is internal.
 func domainStatus(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 	resp, err := handler(ctx, req)
 	if err == nil {
@@ -67,7 +67,7 @@ func domainStatus(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler
 	return nil, internalError(ctx, err)
 }
 
-// internalError keeps the cause for the call's log line and tells the caller nothing more.
+// internalError keeps the cause for the log and tells the caller nothing.
 func internalError(ctx context.Context, err error) error {
 	if c, ok := ctx.Value(callKey{}).(*call); ok {
 		c.cause = err
@@ -75,7 +75,7 @@ func internalError(ctx context.Context, err error) error {
 	return statusError(codes.Internal, "internal_error", "internal error")
 }
 
-// statusError carries the code of docs/error-codes.md in an ErrorInfo detail, as Google's API design guide does.
+// statusError puts the error code in ErrorInfo, as Google's API guide does.
 func statusError(code codes.Code, reason, message string) error {
 	st, err := status.New(code, message).WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: errorDomain})
 	if err != nil {

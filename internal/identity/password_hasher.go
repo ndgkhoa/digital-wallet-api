@@ -24,7 +24,7 @@ type Argon2Params struct {
 	KeyLength   uint32
 }
 
-// PasswordHasher bounds concurrent hashes, because each one holds MemoryKiB of RAM.
+// PasswordHasher bounds concurrent hashes: each holds MemoryKiB of RAM.
 type PasswordHasher struct {
 	params Argon2Params
 	slots  chan struct{}

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// FaultHeader carries the faults of one request, such as "delay=2s,error-after=503,duplicate-callback".
+// FaultHeader carries one request's faults, such as "delay=2s,error-after=503".
 const FaultHeader = "Bank-Simulate"
 
 // Faults are what a real bank does on a bad day, chosen per request by the caller.
@@ -67,7 +67,7 @@ func ParseFaults(header string) (Faults, error) {
 	return f, nil
 }
 
-// merge keeps every fault either set asked for; the first set's durations and codes win.
+// merge keeps every fault either set asked for; the first set's values win.
 func (f Faults) merge(other Faults) Faults {
 	f.Reject = f.Reject || other.Reject
 	f.WrongAmount = f.WrongAmount || other.WrongAmount

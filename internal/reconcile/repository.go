@@ -79,7 +79,7 @@ func (r *repository) file(ctx context.Context, date time.Time) (File, error) {
 	return toFile(row, err)
 }
 
-// lockFile serialises runs of a date until the transaction ends, then reads its file.
+// lockFile serialises runs of a date until the transaction ends.
 func (r *repository) lockFile(ctx context.Context, date time.Time) (File, error) {
 	if err := r.q.LockBusinessDate(ctx, date); err != nil {
 		return File{}, fmt.Errorf("lock business date: %w", err)

@@ -48,7 +48,7 @@ type pinState struct {
 	attempts pinAttempts
 }
 
-// pinAttempts counts wrong PINs since the last right one; lockouts counts the locks they caused in a row.
+// pinAttempts counts wrong PINs and the lockouts they caused in a row.
 type pinAttempts struct {
 	failedAttempts int
 	lockouts       int
@@ -226,7 +226,7 @@ func (r *repository) lockPIN(ctx context.Context, userID uuid.UUID) (pinState, e
 	return state, nil
 }
 
-// SavePINAttempts stores the counts and the lock; a zero lockedUntil clears the lock.
+// savePINAttempts stores the counts; a zero lockedUntil clears the lock.
 func (r *repository) savePINAttempts(ctx context.Context, userID uuid.UUID, a pinAttempts) error {
 	params := store.SavePINAttemptsParams{UserID: userID, FailedAttempts: int64(a.failedAttempts), Lockouts: int64(a.lockouts)}
 	if !a.lockedUntil.IsZero() {

@@ -125,7 +125,7 @@ func (f fixture) authorized(tb testing.TB, amount int64) (identity.Wallet, ident
 	return wallet, shop, result.Hold
 }
 
-// authorization is a merchant asking for a payment and the payer approving it, each with its own key.
+// authorization is a merchant's request and the payer's approval, each keyed.
 type authorization struct {
 	Create     hold.CreateCommand
 	Payer      identity.Wallet
@@ -163,7 +163,7 @@ func change(tb testing.TB, m identity.Merchant, h hold.Hold, amount int64) hold.
 	return cmd
 }
 
-// merchantBalance adds the wallet's own account to its receipt accounts, as the merchant's balance.
+// merchantBalance sums the wallet's account and its receipt accounts.
 func (f fixture) merchantBalance(tb testing.TB, m identity.Merchant) int64 {
 	tb.Helper()
 	receipts, err := f.wallets.ReceiptAccounts(tb.Context(), m.Wallet.AccountID)

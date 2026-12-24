@@ -14,7 +14,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
-// devCertLifetime covers a working stretch; rerun the command when local certificates expire.
+// devCertLifetime covers a working stretch; rerun the command when they expire.
 const devCertLifetime = 90 * 24 * time.Hour
 
 func newCertsCommand() *cobra.Command {
@@ -28,7 +28,7 @@ func newCertsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// The container runs as another user, so it must be able to enter the directory and read the files.
+			// The container runs as another user, so it must read these files.
 			if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // local development certificates, read by the container's non-root user
 				return err
 			}

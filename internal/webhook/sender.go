@@ -19,22 +19,22 @@ import (
 )
 
 const (
-	// sendTimeout is the whole request; an endpoint slower than this is tried again later.
+	// sendTimeout is the whole request; a slower endpoint is tried again later.
 	sendTimeout = 5 * time.Second
 	// maxResponse is read and dropped, so the connection can be reused.
 	maxResponse = 4 << 10
 )
 
-// carrierGradeNAT is 100.64.0.0/10, shared address space no merchant should resolve to.
+// carrierGradeNAT is 100.64.0.0/10, shared space no merchant should use.
 var carrierGradeNAT = netip.MustParsePrefix("100.64.0.0/10")
 
-// SenderConfig opens private networks only for local runs and tests; RootCAs nil means the system's.
+// SenderConfig opens private networks only locally; nil RootCAs is the system's.
 type SenderConfig struct {
 	AllowPrivateNetworks bool
 	RootCAs              *x509.CertPool
 }
 
-// Sender posts signed deliveries, as the Standard Webhooks specification describes.
+// Sender posts signed deliveries, as Standard Webhooks describes.
 type Sender struct {
 	client *http.Client
 }
@@ -48,7 +48,7 @@ func NewSender(cfg SenderConfig) *Sender {
 	}}
 }
 
-// newTransport dials only addresses the guard allows; idle connections close as in Go's default transport.
+// newTransport dials only what the guard allows and closes idle connections.
 func newTransport(cfg SenderConfig) *http.Transport {
 	dialer := &net.Dialer{Timeout: sendTimeout, Control: guard(cfg.AllowPrivateNetworks)}
 	return &http.Transport{
@@ -62,7 +62,7 @@ func newTransport(cfg SenderConfig) *http.Transport {
 	}
 }
 
-// Send signs payload with the endpoint's secret under msgID, which stays the same on every retry.
+// Send signs payload under msgID, which stays the same on every retry.
 func (s *Sender) Send(ctx context.Context, endpoint, secret, msgID string, payload []byte, at time.Time) (int, error) {
 	signer, err := standardwebhooks.NewWebhook(secret)
 	if err != nil {
@@ -93,7 +93,7 @@ func (s *Sender) Send(ctx context.Context, endpoint, secret, msgID string, paylo
 	return response.StatusCode, nil
 }
 
-// guard checks the address after DNS resolution, so a name that points inside is refused too.
+// guard checks the address after DNS, so a name pointing inside is refused.
 func guard(allowPrivate bool) func(network, address string, _ syscall.RawConn) error {
 	return func(_, address string, _ syscall.RawConn) error {
 		if allowPrivate {

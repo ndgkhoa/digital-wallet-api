@@ -25,8 +25,7 @@ type Quote struct {
 	Total             money.Amount
 }
 
-// Quote finds the recipient and prices the transfer; it moves nothing. The balance and the daily and monthly
-// limits depend on what happens before the transfer is sent, so Send checks them, not this.
+// Quote finds the recipient and prices it; Send checks balance and limits.
 func (s *Service) Quote(ctx context.Context, cmd QuoteCommand) (Quote, error) {
 	if !cmd.Amount.IsPositive() || cmd.Amount.Minor() > s.cfg.MaxAmount {
 		return Quote{}, ErrAmountOutOfRange
