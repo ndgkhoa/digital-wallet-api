@@ -2,12 +2,10 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
@@ -25,15 +23,6 @@ func simulatorTotals(t *testing.T, body string) string {
 	return server.URL
 }
 
-func asOwner(t *testing.T, database testkit.Database, sql string, args ...any) {
-	t.Helper()
-	owner, err := pgx.Connect(t.Context(), database.OwnerURL)
-	require.NoError(t, err)
-	defer func() { _ = owner.Close(context.Background()) }()
-	_, err = owner.Exec(t.Context(), sql, args...)
-	require.NoError(t, err)
-}
-
 func TestVerify_ChecksTheInvariants(t *testing.T) {
 	database := testkit.Postgres(t)
 	t.Setenv("WALLET_DB_URL", database.AppURL)
@@ -48,13 +37,13 @@ func TestVerify_ChecksTheInvariants(t *testing.T) {
 	bankAhead := Verify(t.Context(), cfg, Info{Stdout: &logs}, VerifyOptions{SimulatorURL: simulatorTotals(t, `{"deposited":250000,"paid_out":0}`)})
 	require.ErrorIs(t, bankAhead, ErrLedgerInconsistent, "a deposit the bank took and the wallet never booked")
 
-	asOwner(t, database, `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
+	database.AsOwner(t, `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
 		VALUES ('01a29e00-0000-7000-8000-000000000001', '+84900000099', $1, 'x', 'customer', $2, now())`,
 		sample.Get().TestData.CustomerName, sample.Get().PrivacyPolicyVersion)
-	asOwner(t, database, `INSERT INTO idempotency_keys (user_id, key, operation, request_hash, result_id, created_at, updated_at)
+	database.AsOwner(t, `INSERT INTO idempotency_keys (user_id, key, operation, request_hash, result_id, created_at, updated_at)
 		VALUES ('01a29e00-0000-7000-8000-000000000001', 'key-0000000000000001', 'transfer', decode(repeat('00', 32), 'hex'),
 		'01a29e00-0000-7000-8000-0000000000ff', now(), now())`)
-	asOwner(t, database, "UPDATE ledger_accounts SET credits = credits + 1 WHERE code = 'suspense'")
+	database.AsOwner(t, "UPDATE ledger_accounts SET credits = credits + 1 WHERE code = 'suspense'")
 
 	err = Verify(t.Context(), cfg, Info{Stdout: &logs}, VerifyOptions{})
 	require.ErrorIs(t, err, ErrLedgerInconsistent)
@@ -97,11 +86,11 @@ func TestVerify_FailsWhenATableOrTheSimulatorCannotBeRead(t *testing.T) {
 
 	unavailable := verify(failing.URL)
 	badURL := verify("http://[::1")
-	asOwner(t, database, "REVOKE SELECT ON deposits FROM wallet_app")
+	database.AsOwner(t, "REVOKE SELECT ON deposits FROM wallet_app")
 	noDeposits := verify(simulatorTotals(t, `{"deposited":0,"paid_out":0}`))
-	asOwner(t, database, "REVOKE SELECT ON withdrawals FROM wallet_app")
+	database.AsOwner(t, "REVOKE SELECT ON withdrawals FROM wallet_app")
 	noWithdrawals := verify("")
-	asOwner(t, database, "REVOKE SELECT ON transfers FROM wallet_app")
+	database.AsOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
 	noTransfers := verify("")
 
 	require.ErrorContains(t, unavailable, "503")

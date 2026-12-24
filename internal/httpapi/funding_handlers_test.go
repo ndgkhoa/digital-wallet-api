@@ -100,8 +100,8 @@ func TestFundingHandlers_HideDatabaseFailures(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	c := a.customer(t, "0901000001", 0)
-	a.failInserts(t, "deposit_references")
-	a.failInserts(t, "bank_callbacks")
+	a.database.FailOn(t, "INSERT", "deposit_references")
+	a.database.FailOn(t, "INSERT", "bank_callbacks")
 	signature := bank.Sign([]byte(testBankSecret), a.clock.Now(), []byte(depositCallback))
 
 	reference := a.do(t, call{method: http.MethodGet, path: "/v1/wallets/me/deposit-reference", token: c.token})

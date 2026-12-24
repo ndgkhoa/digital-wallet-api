@@ -2,7 +2,6 @@ package httpapi_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"io"
@@ -66,7 +65,7 @@ type api struct {
 	identity  *identity.Service
 	holds     *hold.Service
 	reconcile *reconcile.Service
-	ownerURL  string
+	database  testkit.Database
 }
 
 func newAPI(tb testing.TB) api {
@@ -112,7 +111,7 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	return api{
 		registry: registry,
 		router:   router, tokens: tokens, ledger: ledgerService, db: db, logs: logs, clock: clk,
-		identity: service, holds: holds, reconcile: reconciliation, ownerURL: database.OwnerURL,
+		identity: service, holds: holds, reconcile: reconciliation, database: database,
 	}
 }
 
@@ -321,21 +320,6 @@ func transferCall(from customer, toPhone, amount, key string) call {
 		method: http.MethodPost, path: "/v1/transfers", token: from.token,
 		headers: map[string]string{"Idempotency-Key": key, "Transaction-PIN": testPIN},
 		body:    map[string]any{"recipient": map[string]string{"phone_number": toPhone}, "amount": amount, "currency": "VND", "note": sample.Get().TestData.TransferNote},
-	}
-}
-
-// failInserts makes every insert into table fail, as a broken disk or a full table would.
-func (a api) failInserts(tb testing.TB, table string) {
-	tb.Helper()
-	conn, err := pgx.Connect(tb.Context(), a.ownerURL)
-	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
-	for _, sql := range []string{
-		`CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`,
-		"CREATE TRIGGER fail_insert BEFORE INSERT ON " + table + " FOR EACH ROW EXECUTE FUNCTION fail_insert()",
-	} {
-		_, err := conn.Exec(tb.Context(), sql)
-		require.NoError(tb, err)
 	}
 }
 

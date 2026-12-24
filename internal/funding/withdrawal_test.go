@@ -12,11 +12,12 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 func withdraw(tb testing.TB, c customer, amount int64, key string) funding.WithdrawCommand {
 	tb.Helper()
-	return funding.WithdrawCommand{UserID: c.id, IdempotencyKey: key, PIN: pin, Amount: vnd(tb, amount), AccountNumber: accountNumber}
+	return funding.WithdrawCommand{UserID: c.id, IdempotencyKey: key, PIN: pin, Amount: testkit.VND(tb, amount), AccountNumber: accountNumber}
 }
 
 func TestWithdraw_HoldsTheMoneyAndSchedulesThePayout(t *testing.T) {
@@ -31,12 +32,12 @@ func TestWithdraw_HoldsTheMoneyAndSchedulesThePayout(t *testing.T) {
 	require.Equal(t, funding.Pending, w.Status())
 	require.Regexp(t, `^WDR-[A-Z2-7]{10}$`, w.Reference())
 	require.Equal(t, "6789", w.AccountLast4())
-	require.Equal(t, int64(600_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(600_000), f.books.Balance(t, c.wallet.AccountID))
 	require.Equal(t, int64(400_000), f.total(t, ledger.WithdrawalsInFlight))
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM river_job WHERE kind = 'withdrawal.requested' AND args->>'withdrawal_id' = $1", w.ID().String()))
 	require.Zero(t, f.count(t, "SELECT count(*) FROM withdrawals WHERE position('0123456789' in encode(bank_account_ciphertext, 'escape')) > 0"),
 		"the account number is never stored in clear")
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestWithdraw_SameKeyReplaysTheFirstResult(t *testing.T) {
@@ -54,7 +55,7 @@ func TestWithdraw_SameKeyReplaysTheFirstResult(t *testing.T) {
 	require.True(t, again.Replayed)
 	require.Equal(t, first.Withdrawal.ID(), again.Withdrawal.ID())
 	require.ErrorIs(t, reused, idempotency.ErrReused)
-	require.Equal(t, int64(900_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(900_000), f.books.Balance(t, c.wallet.AccountID))
 }
 
 func TestWithdraw_Rejects(t *testing.T) {
@@ -74,7 +75,7 @@ func TestWithdraw_Rejects(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			c := f.customer(t, "0901000001", 1_000_000)
-			f.asOwner(t, "UPDATE wallets SET status = coalesce(nullif($1, ''), status) WHERE id = $2", tt.status, c.wallet.ID)
+			f.database.AsOwner(t, "UPDATE wallets SET status = coalesce(nullif($1, ''), status) WHERE id = $2", tt.status, c.wallet.ID)
 			cmd := withdraw(t, c, tt.amount, ids.New().String())
 
 			_, err := f.withdrawals.Withdraw(t.Context(), cmd)
@@ -82,7 +83,7 @@ func TestWithdraw_Rejects(t *testing.T) {
 
 			require.ErrorIs(t, err, tt.wantErr)
 			require.ErrorIs(t, replayed, tt.wantErr, "the rejection is stored with the key")
-			require.Equal(t, int64(1_000_000), f.balance(t, c.wallet.AccountID))
+			require.Equal(t, int64(1_000_000), f.books.Balance(t, c.wallet.AccountID))
 			require.Zero(t, f.count(t, "SELECT count(*) FROM withdrawals"))
 		})
 	}
@@ -99,7 +100,7 @@ func TestWithdraw_RefusesBadInput(t *testing.T) {
 	}{
 		{name: "short key", change: func(cmd *funding.WithdrawCommand) { cmd.IdempotencyKey = "short" }, wantErr: funding.ErrIdempotencyKey},
 		{name: "account with letters", change: func(cmd *funding.WithdrawCommand) { cmd.AccountNumber = "01234ABC" }, wantErr: funding.ErrBankAccountInvalid},
-		{name: "amount above the maximum", change: func(cmd *funding.WithdrawCommand) { cmd.Amount = vnd(t, 1_000_000_000_001) }, wantErr: funding.ErrAmountOutOfRange},
+		{name: "amount above the maximum", change: func(cmd *funding.WithdrawCommand) { cmd.Amount = testkit.VND(t, 1_000_000_000_001) }, wantErr: funding.ErrAmountOutOfRange},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,8 +181,8 @@ func TestWithdraw_ConcurrentRequestsNeverOverdraw(t *testing.T) {
 		require.ErrorIs(t, err, ledger.ErrInsufficientFunds)
 	}
 	require.Equal(t, 10, accepted, "exactly what the balance covers")
-	require.Zero(t, f.balance(t, c.wallet.AccountID))
-	f.requireLedgerConsistent(t)
+	require.Zero(t, f.books.Balance(t, c.wallet.AccountID))
+	f.books.RequireConsistent(t)
 }
 
 func TestClose_RefusedWhileAWithdrawalWaitsForTheBank(t *testing.T) {
@@ -191,7 +192,7 @@ func TestClose_RefusedWhileAWithdrawalWaitsForTheBank(t *testing.T) {
 	_, err := f.withdrawals.Withdraw(t.Context(), withdraw(t, c, 1_000_000, ids.New().String()))
 	require.NoError(t, err)
 	actor := identity.Actor{UserID: c.id, SessionID: ids.New(), Role: identity.RoleCustomer}
-	require.Zero(t, f.balance(t, c.wallet.AccountID), "the wallet shows nothing left")
+	require.Zero(t, f.books.Balance(t, c.wallet.AccountID), "the wallet shows nothing left")
 
 	err = f.identity.Close(t.Context(), actor, identity.CloseCommand{Password: password})
 

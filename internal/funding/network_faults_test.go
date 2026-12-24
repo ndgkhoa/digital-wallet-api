@@ -71,9 +71,9 @@ func TestAdvance_NetworkFaultsKeepTheWithdrawalProcessing(t *testing.T) {
 			require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 			require.NoError(t, err)
 			require.Equal(t, funding.Succeeded, settled.Status())
-			require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
+			require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID))
 			require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"), "paid once")
-			f.requireLedgerConsistent(t)
+			f.books.RequireConsistent(t)
 		})
 	}
 }

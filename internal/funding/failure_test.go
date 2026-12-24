@@ -15,8 +15,8 @@ func TestDeposits_ReportsUnwritableTables(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	wallet := f.wallet(t, "0901000001")
-	f.failInserts(t, "deposit_references")
-	f.failInserts(t, "bank_callbacks")
+	f.database.FailOn(t, "INSERT", "deposit_references")
+	f.database.FailOn(t, "INSERT", "bank_callbacks")
 
 	_, referenceErr := f.deposits.Reference(t.Context(), wallet.ID)
 	_, callbackErr := f.inbox.Record(t.Context(), callback("payout.succeeded", "PO1"))
@@ -31,19 +31,19 @@ func TestDeposits_ReportsUnreadableTables(t *testing.T) {
 	wallet := f.wallet(t, "0901000001")
 	received := f.bank.Deposit(f.reference(t, wallet), 100_000, "VND", banksim.Faults{})
 
-	f.asOwner(t, "REVOKE SELECT ON deposits FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON deposits FROM wallet_app")
 	_, depositErr := f.deposits.Confirm(t.Context(), received.ID)
-	f.asOwner(t, "GRANT SELECT ON deposits TO wallet_app")
-	f.asOwner(t, "REVOKE SELECT ON deposit_references FROM wallet_app")
+	f.database.AsOwner(t, "GRANT SELECT ON deposits TO wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON deposit_references FROM wallet_app")
 	_, lookupErr := f.deposits.Confirm(t.Context(), received.ID)
-	f.asOwner(t, "GRANT SELECT ON deposit_references TO wallet_app")
-	f.asOwner(t, "REVOKE SELECT ON wallets FROM wallet_app")
+	f.database.AsOwner(t, "GRANT SELECT ON deposit_references TO wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON wallets FROM wallet_app")
 	_, walletErr := f.deposits.Confirm(t.Context(), received.ID)
 
 	require.ErrorContains(t, depositErr, "read deposit")
 	require.ErrorContains(t, lookupErr, "find deposit reference")
 	require.ErrorContains(t, walletErr, "get wallet")
-	require.Zero(t, f.balance(t, wallet.AccountID), "nothing was credited while the tables were unreadable")
+	require.Zero(t, f.books.Balance(t, wallet.AccountID), "nothing was credited while the tables were unreadable")
 }
 
 func TestWithdraw_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
@@ -62,17 +62,17 @@ func TestWithdraw_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 			f := newFixture(t)
 			c := f.customer(t, "0901000001", 1_000_000)
 			cmd := withdraw(t, c, 300_000, ids.New().String())
-			f.failInserts(t, tt.table)
+			f.database.FailOn(t, "INSERT", tt.table)
 
 			_, failed := f.withdrawals.Withdraw(t.Context(), cmd)
-			f.healInserts(t, tt.table)
+			f.database.Heal(t, tt.table)
 			retried, err := f.withdrawals.Withdraw(t.Context(), cmd)
 
 			require.ErrorContains(t, failed, "injected failure")
 			require.NoError(t, err, "the failure released the key for a retry")
 			require.False(t, retried.Replayed)
-			require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID), "only the retry moved money")
-			f.requireLedgerConsistent(t)
+			require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID), "only the retry moved money")
+			f.books.RequireConsistent(t)
 		})
 	}
 }
@@ -87,7 +87,7 @@ func TestWithdraw_WrongPINHoldsNothing(t *testing.T) {
 	_, err := f.withdrawals.Withdraw(t.Context(), cmd)
 
 	require.ErrorAs(t, err, new(*identity.PINIncorrectError))
-	require.Equal(t, int64(1_000_000), f.balance(t, c.wallet.AccountID))
+	require.Equal(t, int64(1_000_000), f.books.Balance(t, c.wallet.AccountID))
 }
 
 func TestNewWithdrawals_Rejects(t *testing.T) {
@@ -107,7 +107,7 @@ func TestWithdrawals_ReportUnreadableTables(t *testing.T) {
 	payout := callback("payout.succeeded", "PO1")
 	payout.Reference = w.Reference()
 
-	f.asOwner(t, "REVOKE SELECT ON withdrawals FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON withdrawals FROM wallet_app")
 	_, getErr := f.withdrawals.Get(t.Context(), c.id, w.ID())
 	_, advanceErr := f.payouts.Advance(t.Context(), w.ID())
 	_, callbackErr := f.inbox.Record(t.Context(), payout)

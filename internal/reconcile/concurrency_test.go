@@ -11,13 +11,14 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 func TestApprove_TwoOperatorsAtOnceOnePosts(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	b := f.openBreak(t)
-	f.proposed(t, b, f.staff(t, identity.RoleOperator), reconcile.Adjustment{Amount: vnd(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
+	f.proposed(t, b, f.staff(t, identity.RoleOperator), reconcile.Adjustment{Amount: testkit.VND(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
 	checkers := []identity.Actor{f.staff(t, identity.RoleOperator), f.staff(t, identity.RoleAdmin)}
 
 	errs := make([]error, len(checkers))
@@ -41,7 +42,7 @@ func TestApprove_TwoOperatorsAtOnceOnePosts(t *testing.T) {
 	}
 	require.Equal(t, 1, succeeded)
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'settlement_adjustment'"))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestRun_RunsOfOneDayAtOnceWriteItsBreaksOnce(t *testing.T) {

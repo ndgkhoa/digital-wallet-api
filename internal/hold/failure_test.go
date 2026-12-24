@@ -31,17 +31,17 @@ func TestAuthorize_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 			_, _, err := f.webhooks.CreateEndpoint(t.Context(), shop.UserID, "https://shop.example/hooks")
 			require.NoError(t, err)
 			cmd := authorize(t, shop, wallet, 300_000)
-			f.failOn(t, tt.kind, tt.table)
+			f.database.FailOn(t, tt.kind, tt.table)
 
 			_, failed := f.authorize(t, cmd)
-			f.heal(t, tt.table)
+			f.database.Heal(t, tt.table)
 			retried, err := f.authorize(t, cmd)
 
 			require.ErrorContains(t, failed, "injected failure")
 			require.NoError(t, err, "the failure released the key for a retry")
 			require.False(t, retried.Replayed)
-			require.Equal(t, int64(700_000), f.balance(t, wallet.AccountID), "only the retry moved money")
-			f.requireLedgerConsistent(t)
+			require.Equal(t, int64(700_000), f.books.Balance(t, wallet.AccountID), "only the retry moved money")
+			f.books.RequireConsistent(t)
 		})
 	}
 }
@@ -51,24 +51,24 @@ func TestCapture_FailedWriteIsRetriedOnce(t *testing.T) {
 	f := newFixture(t)
 	_, shop, h := f.authorized(t, 300_000)
 	cmd := change(t, shop, h, 100_000)
-	f.failOn(t, "UPDATE", "holds")
+	f.database.FailOn(t, "UPDATE", "holds")
 
 	_, failed := f.holds.Capture(t.Context(), cmd)
-	f.heal(t, "holds")
+	f.database.Heal(t, "holds")
 	captured, err := f.holds.Capture(t.Context(), cmd)
 
 	require.ErrorContains(t, failed, "injected failure")
 	require.NoError(t, err)
 	require.Equal(t, int64(100_000), captured.Hold.Captured())
 	require.Equal(t, int64(100_000), f.merchantBalance(t, shop), "the failed attempt posted nothing")
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestHolds_ReportUnreadableTables(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	_, shop, h := f.authorized(t, 100_000)
-	f.asOwner(t, "REVOKE SELECT ON holds FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON holds FROM wallet_app")
 
 	payer, err := f.wallets.Find(t.Context(), h.WalletID())
 	require.NoError(t, err)

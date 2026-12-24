@@ -29,7 +29,7 @@ func TestCreate_MovesNothingUntilTheCustomerApproves(t *testing.T) {
 	require.Equal(t, start.Add(hold.ApprovalWindow), created.Hold.ExpiresAt())
 	require.Equal(t, sample.Get().TestData.MerchantName, seen.MerchantName(), "the customer sees who asks")
 	require.Zero(t, f.entries(t))
-	require.Equal(t, int64(1_000_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(1_000_000), f.books.Balance(t, wallet.AccountID))
 }
 
 func TestApprove_Refuses(t *testing.T) {
@@ -82,8 +82,8 @@ func TestApprove_Refuses(t *testing.T) {
 			err = tt.approve(f, payer, other, created.Hold)
 
 			require.ErrorIs(t, err, tt.wantErr)
-			require.Equal(t, int64(1_000_000), f.balance(t, other.AccountID))
-			f.requireLedgerConsistent(t)
+			require.Equal(t, int64(1_000_000), f.books.Balance(t, other.AccountID))
+			f.books.RequireConsistent(t)
 		})
 	}
 }
@@ -163,8 +163,8 @@ func TestApprove_TwoCustomersAtOnceOnlyOnePays(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, failed)
-	require.Equal(t, int64(1_700_000), f.balance(t, payers[0].AccountID)+f.balance(t, payers[1].AccountID))
-	f.requireLedgerConsistent(t)
+	require.Equal(t, int64(1_700_000), f.books.Balance(t, payers[0].AccountID)+f.books.Balance(t, payers[1].AccountID))
+	f.books.RequireConsistent(t)
 }
 
 func TestReleaseExpired_EndsAnUnapprovedPaymentWithoutPosting(t *testing.T) {

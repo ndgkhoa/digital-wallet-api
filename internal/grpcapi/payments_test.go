@@ -154,7 +154,7 @@ func TestPaymentService_HidesInternalErrors(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.merchant(t, "0902000001", shopID)
-	f.asOwner(t, "REVOKE SELECT ON holds FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON holds FROM wallet_app")
 
 	_, err := f.client(t, shopID).GetPayment(t.Context(), &walletv1.GetPaymentRequest{PaymentId: key()})
 
