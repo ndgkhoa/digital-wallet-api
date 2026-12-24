@@ -25,6 +25,8 @@ type Amount struct {
 	currency Currency
 }
 
+const BasisPointsPerWhole = 10_000
+
 func New(minor int64, currency Currency) (Amount, error) {
 	if _, err := ParseCurrency(string(currency)); err != nil {
 		return Amount{}, err
@@ -117,8 +119,6 @@ func (a Amount) sameCurrency(b Amount) error {
 	}
 	return nil
 }
-
-const BasisPointsPerWhole = 10_000
 
 // MulBasisPoints rounds half up: 33,333 VND at 50 bp is 166.665, so 167.
 func (a Amount) MulBasisPoints(bps int64) (Amount, error) {

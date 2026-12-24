@@ -44,6 +44,18 @@ type Payouts struct {
 	repo *repository
 }
 
+// outcome is the bank's definite answer about a payout.
+type outcome struct {
+	status WithdrawalStatus
+	reason string
+	bankID string
+}
+
+type payoutAccounts struct {
+	inFlight   uuid.UUID
+	settlement uuid.UUID
+}
+
 func NewPayouts(deps PayoutsDeps) (*Payouts, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Bank == nil || deps.Accounts == nil || deps.Clock == nil {
 		return nil, errors.New("payouts need a database, the ledger, the bank, an account cipher and a clock")
@@ -139,18 +151,6 @@ func (p *Payouts) finish(ctx context.Context, w Withdrawal, o outcome) (Withdraw
 		return Withdrawal{}, fmt.Errorf("finish withdrawal %s: %w", w.id, err)
 	}
 	return done, nil
-}
-
-// outcome is the bank's definite answer about a payout.
-type outcome struct {
-	status WithdrawalStatus
-	reason string
-	bankID string
-}
-
-type payoutAccounts struct {
-	inFlight   uuid.UUID
-	settlement uuid.UUID
 }
 
 // accounts reads outside the transaction; the hold's shard is the wallet's.

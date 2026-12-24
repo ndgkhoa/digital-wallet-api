@@ -28,6 +28,14 @@ type SeedOptions struct {
 	Customers int
 }
 
+// seeder creates sample users through the real services.
+type seeder struct {
+	cfg    Config
+	db     *postgres.DB
+	d      *domain
+	logger *slog.Logger
+}
+
 // Seed creates sample users once; running it again changes nothing.
 func Seed(ctx context.Context, cfg Config, info Info, opts SeedOptions) (err error) {
 	samples := sample.Get()
@@ -81,14 +89,6 @@ func connect(ctx context.Context, cfg Config) (*postgres.DB, error) {
 		LockTimeout:            cfg.DB.LockTimeout,
 		IdleInTxSessionTimeout: cfg.DB.IdleInTxSessionTimeout,
 	})
-}
-
-// seeder creates sample users through the real services.
-type seeder struct {
-	cfg    Config
-	db     *postgres.DB
-	d      *domain
-	logger *slog.Logger
 }
 
 // user is idempotent: the deposit reference is the phone number.

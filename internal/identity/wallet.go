@@ -36,6 +36,11 @@ type WalletRef struct {
 	ID          uuid.UUID
 }
 
+// Wallets reads wallets without sign-in machinery, for the worker.
+type Wallets struct {
+	repo *repository
+}
+
 func (s *Service) WalletOf(ctx context.Context, userID uuid.UUID) (Wallet, error) {
 	return s.repo.walletByUser(ctx, userID)
 }
@@ -79,11 +84,6 @@ func (s *Service) FullName(ctx context.Context, userID uuid.UUID) (string, error
 // WalletStatuses reads in the caller's transaction, after its ledger locks.
 func (s *Service) WalletStatuses(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
 	return s.repo.WithTx(tx).walletStatuses(ctx, ids)
-}
-
-// Wallets reads wallets without sign-in machinery, for the worker.
-type Wallets struct {
-	repo *repository
 }
 
 func NewWallets(db *postgres.DB) (*Wallets, error) {

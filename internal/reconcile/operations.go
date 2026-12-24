@@ -53,6 +53,12 @@ type RejectCommand struct {
 	Reason  string
 }
 
+// adjustmentAccounts covers both counterparts: the proposal may change.
+type adjustmentAccounts struct {
+	settlement   uuid.UUID
+	counterparts map[Counterpart]uuid.UUID
+}
+
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (Break, error) {
 	return s.repo.breakByID(ctx, id)
 }
@@ -137,12 +143,6 @@ func (s *Service) approve(ctx context.Context, cmd ApproveCommand, lease idempot
 		return s.approveLocked(ctx, tx, cmd, lease, accounts)
 	})
 	return b, err
-}
-
-// adjustmentAccounts covers both counterparts: the proposal may change.
-type adjustmentAccounts struct {
-	settlement   uuid.UUID
-	counterparts map[Counterpart]uuid.UUID
 }
 
 func (s *Service) adjustmentAccounts(ctx context.Context, b Break) (adjustmentAccounts, error) {

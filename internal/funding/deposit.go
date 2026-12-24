@@ -48,15 +48,6 @@ type Deposit struct {
 	createdAt         time.Time
 }
 
-func (d Deposit) ID() uuid.UUID             { return d.id }
-func (d Deposit) BankTransactionID() string { return d.bankTransactionID }
-func (d Deposit) Reference() string         { return d.reference }
-func (d Deposit) WalletID() uuid.UUID       { return d.walletID }
-func (d Deposit) Amount() money.Amount      { return d.amount }
-func (d Deposit) Status() DepositStatus     { return d.status }
-func (d Deposit) EntryID() uuid.UUID        { return d.entryID }
-func (d Deposit) CreatedAt() time.Time      { return d.createdAt }
-
 type DepositsDeps struct {
 	DB      *postgres.DB
 	Ledger  *ledger.Service
@@ -69,6 +60,23 @@ type Deposits struct {
 	deps DepositsDeps
 	repo *repository
 }
+
+type systemAccounts struct {
+	settlement uuid.UUID
+	suspense   uuid.UUID
+}
+
+// depositReferencePattern finds a reference in any case, dash kept or not.
+var depositReferencePattern = regexp.MustCompile(`(?i)\bDEP[- ]?([A-Z2-7]{10})\b`)
+
+func (d Deposit) ID() uuid.UUID             { return d.id }
+func (d Deposit) BankTransactionID() string { return d.bankTransactionID }
+func (d Deposit) Reference() string         { return d.reference }
+func (d Deposit) WalletID() uuid.UUID       { return d.walletID }
+func (d Deposit) Amount() money.Amount      { return d.amount }
+func (d Deposit) Status() DepositStatus     { return d.status }
+func (d Deposit) EntryID() uuid.UUID        { return d.entryID }
+func (d Deposit) CreatedAt() time.Time      { return d.createdAt }
 
 func NewDeposits(deps DepositsDeps) (*Deposits, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Wallets == nil || deps.Bank == nil || deps.Clock == nil {
@@ -164,11 +172,6 @@ func (d *Deposits) wallet(ctx context.Context, reference string) (identity.Walle
 	return wallet, err
 }
 
-type systemAccounts struct {
-	settlement uuid.UUID
-	suspense   uuid.UUID
-}
-
 // accounts picks the wallet's settlement shard, or the first with no wallet.
 func (d *Deposits) accounts(ctx context.Context, currency money.Currency, walletAccount uuid.UUID) (systemAccounts, error) {
 	settlement, err := d.deps.Ledger.SystemAccountID(ctx, ledger.Shard(ledger.BankSettlement, walletAccount), currency)
@@ -211,9 +214,6 @@ func (d *Deposits) post(ctx context.Context, tx pgx.Tx, deposit Deposit, wallet 
 	deposit.entryID = posted.ID()
 	return deposit, d.repo.WithTx(tx).insertDeposit(ctx, deposit)
 }
-
-// depositReferencePattern finds a reference in any case, dash kept or not.
-var depositReferencePattern = regexp.MustCompile(`(?i)\bDEP[- ]?([A-Z2-7]{10})\b`)
 
 // depositReferenceIn returns the one reference in text, or false for suspense.
 func depositReferenceIn(text string) (string, bool) {

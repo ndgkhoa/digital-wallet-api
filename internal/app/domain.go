@@ -47,6 +47,20 @@ type domain struct {
 	jobs         *river.Client[pgx.Tx]
 }
 
+// jobServices are built by serve, which inserts jobs, and the worker.
+type jobServices struct {
+	deposits  *funding.Deposits
+	payouts   *funding.Payouts
+	holds     *hold.Service
+	accounts  *funding.AccountCipher
+	keys      *idempotency.Keys
+	limits    *limits.Checker
+	reconcile *reconcile.Service
+	webhooks  *webhook.Service
+	// webhookJobs is attached once the River client exists, which needs it first.
+	webhookJobs *jobs.LateEvents
+}
+
 func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer, logger *slog.Logger) (*domain, error) {
 	d := &domain{clock: clock.System{}}
 	var err error
@@ -155,20 +169,6 @@ func (d *domain) close() error {
 func (d *domain) closeAfter(err error) error {
 	_ = d.redis.Close()
 	return err
-}
-
-// jobServices are built by serve, which inserts jobs, and the worker.
-type jobServices struct {
-	deposits  *funding.Deposits
-	payouts   *funding.Payouts
-	holds     *hold.Service
-	accounts  *funding.AccountCipher
-	keys      *idempotency.Keys
-	limits    *limits.Checker
-	reconcile *reconcile.Service
-	webhooks  *webhook.Service
-	// webhookJobs is attached once the River client exists, which needs it first.
-	webhookJobs *jobs.LateEvents
 }
 
 func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (jobServices, error) {

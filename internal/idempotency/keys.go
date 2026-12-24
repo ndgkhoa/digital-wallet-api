@@ -63,6 +63,8 @@ type Keys struct {
 	leaseTTL time.Duration
 }
 
+var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+
 // NewKeys needs a lease longer than any request, or a takeover double-commits.
 func NewKeys(db *postgres.DB, clk clock.Clock, leaseTTL time.Duration) (*Keys, error) {
 	if db == nil || clk == nil || leaseTTL <= 0 {
@@ -116,8 +118,6 @@ func (k *Keys) Release(ctx context.Context, lease Lease) error {
 	}
 	return nil
 }
-
-var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // ValidKey checks a key before any claim, one rule for every operation.
 func ValidKey(key string) error {

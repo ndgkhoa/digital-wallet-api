@@ -27,7 +27,7 @@ endif
 BASE_REF ?= origin/develop
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certs generate generated tidy lint lint-tests lint-comments lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability upgrade-test chaos backup restore down logs commitlint
+.PHONY: help setup certs generate generated tidy lint lint-tests lint-comments lint-declarations lint-contracts lint-alerts lint-sql test test-short test-e2e bruno seed load-up load vuln secrets secrets-all check binary image up up-observability upgrade-test chaos backup restore down logs commitlint
 
 help: ## Show the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -80,6 +80,9 @@ COMMENT_FILES := '*.go' '*.sh' '*.yml' '*.yaml' '*.toml' Makefile deploy/Dockerf
 lint-comments: ## Check that every comment is one line of at most 80 characters
 	@git ls-files -z $(COMMENT_FILES) | xargs -0 awk -f test/lint/comments.awk
 
+lint-declarations: ## Check that no type, constant or variable follows a function
+	@git ls-files -z '*.go' ':!*_test.go' ':!*/gen/*' ':!internal/*/store/*' | xargs -0 go run ./test/lint/declarations
+
 generated: generate ## Fail if generated code is not up to date
 	git diff --exit-code -- internal/httpapi/gen internal/grpcapi/gen 'internal/*/store'
 
@@ -115,7 +118,7 @@ secrets: ## Scan the commits not yet on BASE_REF for secrets; the pre-commit hoo
 secrets-all: ## Scan every commit on every branch for secrets, as the nightly job does
 	$(TOOL) gitleaks git --no-banner --redact --log-opts="--all"
 
-check: tidy generated lint lint-tests lint-comments lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
+check: tidy generated lint lint-tests lint-comments lint-declarations lint-sql test vuln secrets ## Everything CI checks except e2e and the contract diff
 
 binary: ## Compile bin/wallet
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/wallet ./cmd/wallet
