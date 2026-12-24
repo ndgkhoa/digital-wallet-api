@@ -206,7 +206,7 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 		}
 	}
 	done, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Hold, error) {
-		return s.applyLocked(ctx, tx, loaded.id, op, amount, held, receipts, lease)
+		return s.applyLocked(ctx, tx, holdChange{id: loaded.id, op: op, amount: amount, held: held, receipts: receipts, lease: lease})
 	})
 	if err != nil {
 		return Hold{}, fmt.Errorf("%s payment: %w", op, err)
@@ -214,34 +214,42 @@ func (s *Service) apply(ctx context.Context, loaded Hold, op operation, amount i
 	return done, nil
 }
 
-// applyLocked runs op on the hold under its row lock and posts what moved.
+// holdChange is one operation on a hold and the accounts it may move money between.
+type holdChange struct {
+	id       uuid.UUID
+	op       operation
+	amount   int64
+	held     uuid.UUID
+	receipts identity.ReceiptAccounts
+	lease    *idempotency.Lease
+}
+
+// applyLocked runs the change on the hold under its row lock and posts what moved.
 // A capture pays into one of the merchant's receipt accounts; a refund first sweeps them all back.
-func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op operation, amount int64, held uuid.UUID,
-	receipts identity.ReceiptAccounts, lease *idempotency.Lease,
-) (Hold, error) {
+func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, c holdChange) (Hold, error) {
 	repo := s.repo.WithTx(tx)
-	h, err := repo.lock(ctx, id)
+	h, err := repo.lock(ctx, c.id)
 	if err != nil {
 		return Hold{}, err
 	}
 	now := s.deps.Clock.Now()
-	m, err := h.operate(op, amount, held, now)
+	m, err := h.operate(c.op, c.amount, c.held, now)
 	if err != nil {
 		return Hold{}, err
 	}
-	if op == opCapture {
-		m.credit = receipts.For(m.credit, h.id)
+	if c.op == opCapture {
+		m.credit = c.receipts.For(m.credit, h.id)
 	}
-	if op == opRefund {
-		m.sweep = receipts
+	if c.op == opRefund {
+		m.sweep = c.receipts
 	}
 	if m.amount > 0 {
-		if err := s.post(ctx, tx, h, op, m, "", now); err != nil {
+		if err := s.post(ctx, tx, h, c.op, m, "", now); err != nil {
 			return Hold{}, err
 		}
 	}
 	// Read after the posting has locked the payer's account, so a closure cannot slip in between.
-	if op == opRefund {
+	if c.op == opRefund {
 		if err := s.refundable(ctx, tx, h.walletID); err != nil {
 			return Hold{}, err
 		}
@@ -249,11 +257,11 @@ func (s *Service) applyLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, op o
 	if err := repo.update(ctx, h); err != nil {
 		return Hold{}, err
 	}
-	if err := s.publish(ctx, tx, h, op, m.amount, now); err != nil {
+	if err := s.publish(ctx, tx, h, c.op, m.amount, now); err != nil {
 		return Hold{}, err
 	}
-	if lease != nil {
-		err = s.deps.Keys.Finish(ctx, tx, *lease, idempotency.Outcome{ResultID: h.id})
+	if c.lease != nil {
+		err = s.deps.Keys.Finish(ctx, tx, *c.lease, idempotency.Outcome{ResultID: h.id})
 	}
 	return h, err
 }
@@ -281,7 +289,7 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, h Hold, op operation, m m
 	if err != nil {
 		return err
 	}
-	return s.repo.WithTx(tx).insertOperation(ctx, opID, h.id, op, m.amount, posted.ID(), at)
+	return s.repo.WithTx(tx).insertOperation(ctx, operationRow{id: opID, holdID: h.id, entryID: posted.ID(), kind: op, amount: m.amount, at: at})
 }
 
 // refundable refuses a refund to a closed wallet; a frozen one still gets its money back.
