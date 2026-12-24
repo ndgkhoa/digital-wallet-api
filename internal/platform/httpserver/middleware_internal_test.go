@@ -105,7 +105,8 @@ func TestRecoverAndRequestLog(t *testing.T) {
 	var logs bytes.Buffer
 	logger := telemetry.NewLogger(&logs, telemetry.LoggerConfig{Level: slog.LevelInfo})
 	registry := prometheus.NewRegistry()
-	metrics := NewMetrics(registry)
+	metrics, err := NewMetrics(registry)
+	require.NoError(t, err)
 	router := newRouter(RequestID(), RequestLog(logger, metrics), Recover(logger))
 	router.GET("/v1/boom/:id", func(*gin.Context) { panic("broken invariant") })
 
@@ -131,7 +132,9 @@ func TestRequestLog_ClientErrorIsInfo(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
 	logger := telemetry.NewLogger(&logs, telemetry.LoggerConfig{Level: slog.LevelInfo})
-	router := newRouter(RequestLog(logger, NewMetrics(prometheus.NewRegistry())))
+	metrics, err := NewMetrics(prometheus.NewRegistry())
+	require.NoError(t, err)
+	router := newRouter(RequestLog(logger, metrics))
 	router.NoRoute(func(c *gin.Context) { AbortWithProblem(c, CodeNotFound, "") })
 
 	serve(router, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nowhere", nil))
@@ -153,7 +156,8 @@ func TestRecover_LetsAbortHandlerThrough(t *testing.T) {
 
 func TestRequestLog_UnknownMethodIsOther(t *testing.T) {
 	t.Parallel()
-	metrics := NewMetrics(prometheus.NewRegistry())
+	metrics, err := NewMetrics(prometheus.NewRegistry())
+	require.NoError(t, err)
 	router := newRouter(RequestLog(slog.New(slog.DiscardHandler), metrics))
 
 	serve(router, httptest.NewRequestWithContext(t.Context(), "BREW", "/", nil))
@@ -194,4 +198,15 @@ func decodeLines(tb testing.TB, logs *bytes.Buffer) []map[string]any {
 		lines = append(lines, decoded)
 	}
 	return lines
+}
+
+func TestNewMetrics_RefusesARegistryThatHasThem(t *testing.T) {
+	t.Parallel()
+	registry := prometheus.NewRegistry()
+	_, err := NewMetrics(registry)
+	require.NoError(t, err)
+
+	_, again := NewMetrics(registry)
+
+	require.ErrorContains(t, again, "register HTTP metrics")
 }

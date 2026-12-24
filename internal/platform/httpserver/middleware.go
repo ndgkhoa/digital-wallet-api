@@ -37,7 +37,7 @@ type Metrics struct {
 	duration *prometheus.HistogramVec
 }
 
-func NewMetrics(registerer prometheus.Registerer) *Metrics {
+func NewMetrics(registerer prometheus.Registerer) (*Metrics, error) {
 	labels := []string{"method", "route", "status"}
 	m := &Metrics{
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -50,8 +50,12 @@ func NewMetrics(registerer prometheus.Registerer) *Metrics {
 			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
 		}, labels),
 	}
-	registerer.MustRegister(m.requests, m.duration)
-	return m
+	for _, collector := range []prometheus.Collector{m.requests, m.duration} {
+		if err := registerer.Register(collector); err != nil {
+			return nil, fmt.Errorf("register HTTP metrics: %w", err)
+		}
+	}
+	return m, nil
 }
 
 func RequestID() gin.HandlerFunc {

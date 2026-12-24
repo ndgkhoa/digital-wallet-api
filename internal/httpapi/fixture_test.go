@@ -79,6 +79,8 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	db := database.Connect(tb)
 	clk := testkit.NewClock(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 	registry := prometheus.NewRegistry()
+	httpMetrics, err := httpserver.NewMetrics(registry)
+	require.NoError(tb, err)
 	logs := &testkit.SyncBuffer{}
 	logger := telemetry.NewLogger(logs, telemetry.LoggerConfig{Level: slog.LevelDebug, Service: "test", Version: "test", Env: "test"})
 
@@ -102,7 +104,7 @@ func newAPIWithRedis(tb testing.TB, rdb *goredis.Client) api {
 	router, err := httpapi.NewRouter(
 		httpapi.RouterConfig{RequestTimeout: 5 * time.Second, BodyLimit: 64 << 10, BankCallbackSecret: []byte(testBankSecret)},
 		httpapi.RouterDeps{
-			Logger: logger, Metrics: httpserver.NewMetrics(registry), Registry: registry,
+			Logger: logger, Metrics: httpMetrics, Registry: registry,
 			Identity: service, Ledger: ledgerService, Transfers: transfers, AccessTokens: tokens, Limiter: limiter,
 			Deposits: deposits, Withdrawals: withdrawals, Payments: payments, Reconcile: reconciliation, Inbox: inbox, Clock: clk,
 		},
