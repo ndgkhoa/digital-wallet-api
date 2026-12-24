@@ -201,3 +201,4 @@ tests:
             exp_annotations:
               summary: "wallet at wallet:8081 spends 500m s a second waiting for a Postgres connection"
               runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#databasepoolexhausted
+
