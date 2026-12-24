@@ -57,6 +57,8 @@ func (s *Server) CreateWithdrawal(ctx context.Context, request gen.CreateWithdra
 		return nil, err
 	}
 	response := gen.CreateWithdrawal202JSONResponse{Body: toWithdrawal(result.Withdrawal)}
+	location := "/v1/withdrawals/" + result.Withdrawal.ID().String()
+	response.Headers.Location = &location
 	if result.Replayed {
 		response.Headers.IdempotentReplayed = &result.Replayed
 	}

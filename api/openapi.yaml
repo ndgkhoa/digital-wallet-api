@@ -858,6 +858,8 @@ paths:
               $ref: '#/components/headers/RateLimit-Reset'
             Idempotent-Replayed:
               $ref: '#/components/headers/Idempotent-Replayed'
+            Location:
+              $ref: '#/components/headers/TransferLocation'
           content:
             application/json:
               schema:
@@ -1119,6 +1121,8 @@ paths:
               $ref: '#/components/headers/RateLimit-Reset'
             Idempotent-Replayed:
               $ref: '#/components/headers/Idempotent-Replayed'
+            Location:
+              $ref: '#/components/headers/WithdrawalLocation'
           content:
             application/json:
               schema:
@@ -1433,6 +1437,22 @@ components:
         EdDSA JWT access token from createSession or refreshSession, valid for 15 minutes. Tokens follow
         RFC8725: the algorithm is fixed, and issuer, audience and expiry are always checked.
   headers:
+    TransferLocation:
+      description: Where the transfer can be read again, as /v1/transfers/{transfer_id}.
+      schema:
+        type: string
+        format: uri-reference
+        pattern: '^/v1/transfers/[0-9a-f-]{36}$'
+        maxLength: 50
+        example: /v1/transfers/0193b8f0-6a2e-7c1d-9b3a-5f4e2d1c0b9a
+    WithdrawalLocation:
+      description: Where to follow the withdrawal until the bank settles it, as /v1/withdrawals/{withdrawal_id}.
+      schema:
+        type: string
+        format: uri-reference
+        pattern: '^/v1/withdrawals/[0-9a-f-]{36}$'
+        maxLength: 52
+        example: /v1/withdrawals/0193b8f0-6a2e-7c1d-9b3a-5f4e2d1c0b9a
     Idempotent-Replayed:
       description: Present and true when the response repeats an earlier request with the same Idempotency-Key.
       schema:

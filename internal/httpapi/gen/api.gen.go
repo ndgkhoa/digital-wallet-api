@@ -9679,6 +9679,7 @@ type CreateTransferResponseObject interface {
 
 type CreateTransfer201ResponseHeaders struct {
 	IdempotentReplayed *bool
+	Location           *string
 	RateLimitLimit     *int32
 	RateLimitRemaining *int32
 	RateLimitReset     *int32
@@ -9703,6 +9704,15 @@ func (response CreateTransfer201JSONResponse) VisitCreateTransferResponse(w http
 				return fmt.Errorf("error styling response header Idempotent-Replayed: %w", err)
 			}
 			w.Header().Set("Idempotent-Replayed", v)
+		}
+	}
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uri-reference"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
 		}
 	}
 	if response.Headers.RateLimitLimit != nil {
@@ -11713,6 +11723,7 @@ type CreateWithdrawalResponseObject interface {
 
 type CreateWithdrawal202ResponseHeaders struct {
 	IdempotentReplayed *bool
+	Location           *string
 	RateLimitLimit     *int32
 	RateLimitRemaining *int32
 	RateLimitReset     *int32
@@ -11737,6 +11748,15 @@ func (response CreateWithdrawal202JSONResponse) VisitCreateWithdrawalResponse(w 
 				return fmt.Errorf("error styling response header Idempotent-Replayed: %w", err)
 			}
 			w.Header().Set("Idempotent-Replayed", v)
+		}
+	}
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uri-reference"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
 		}
 	}
 	if response.Headers.RateLimitLimit != nil {
