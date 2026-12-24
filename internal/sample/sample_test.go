@@ -31,19 +31,16 @@ func TestSampleData_MatchesBrunoEnvironments(t *testing.T) {
 		want[camel(u.Key)+"Phone"] = u.Phone
 		want[camel(u.Key)+"Name"] = u.Name
 	}
-	for _, env := range []string{"local", "ci"} {
-		t.Run(env, func(t *testing.T) {
-			t.Parallel()
-			content, err := os.ReadFile("../../bruno/environments/" + env + ".yml")
-			require.NoError(t, err)
-			got := map[string]string{}
-			for _, m := range brunoVariable.FindAllStringSubmatch(string(content), -1) {
-				got[m[1]] = m[2]
-			}
-			for name, value := range want {
-				require.Equal(t, value, got[name], "bruno/environments/%s.yml %s must match internal/sample/data.json", env, name)
-			}
-		})
+	content, err := os.ReadFile("../../bruno/environments/local.yml")
+	require.NoError(t, err)
+
+	got := map[string]string{}
+	for _, m := range brunoVariable.FindAllStringSubmatch(string(content), -1) {
+		got[m[1]] = m[2]
+	}
+
+	for name, value := range want {
+		require.Equal(t, value, got[name], "bruno/environments/local.yml %s must match internal/sample/data.json", name)
 	}
 }
 

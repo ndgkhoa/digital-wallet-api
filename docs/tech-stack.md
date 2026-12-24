@@ -108,7 +108,7 @@ Each tool is pinned to an exact version. No `latest`.
 
 ### Bruno
 - The collection is stored as OpenCollection YAML (the Bruno default) under `bruno/`. Every request has tests.
-- CI runs `bru run --env ci --reporter-junit` against the stack started by Docker Compose. Secrets go through `--env-var`, never into the collection.
+- CI runs `bru run --env local --reporter-junit`, the environment developers use, against the stack started by Docker Compose. Secrets go through `--env-var`, never into the collection.
 
 ### Releases
 - release-please with `include-component-in-tag: false`, so tags are `v1.2.3`, and `bump-minor-pre-major: true` until 1.0.
