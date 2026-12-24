@@ -198,3 +198,16 @@ func TestWallets_OperatorFreezesAndLifts(t *testing.T) {
 	require.Equal(t, "active", decode[map[string]any](t, lifted)["status"])
 	require.Equal(t, http.StatusCreated, a.do(t, transferCall(alice, "0987654321", "1000", ids.New().String())).Code)
 }
+
+func TestWallets_FreezeNamesABlankReasonAsTooShort(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	alice := a.customer(t, "0912345678", 0)
+	operator := a.staff(t, identity.RoleOperator, "+84900000101").token
+
+	blank := a.do(t, call{method: http.MethodPost, path: "/v1/admin/wallets/" + alice.walletID + "/freeze", token: operator, body: map[string]string{"reason": "   "}})
+
+	requireProblem(t, blank, http.StatusBadRequest, "validation_failed")
+	require.Equal(t, []httpserver.FieldError{{Field: "reason", Code: "min_length"}}, decode[httpserver.Problem](t, blank).Errors,
+		"the same code the schema gives an empty reason")
+}

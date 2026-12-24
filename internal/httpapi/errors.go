@@ -86,7 +86,7 @@ var moneyErrors = []errorMapping{
 	{identity.ErrWalletUnknown, httpserver.CodeNotFound, "No wallet has this ID.", nil},
 	{identity.ErrWalletStatus, codeInvalidState, "Only an active wallet can be frozen, and only a frozen one unfrozen.", nil},
 	{identity.ErrWalletFrozen, codeWalletFrozen, "The wallet is frozen; it cannot close until the freeze is lifted.", nil},
-	{identity.ErrInvalidReason, httpserver.CodeValidationFailed, "Give a reason of 1 to 500 characters.", []httpserver.FieldError{{Field: "reason", Code: "length"}}},
+	{identity.ErrInvalidReason, httpserver.CodeValidationFailed, "Give a reason of 1 to 500 characters.", []httpserver.FieldError{{Field: "reason", Code: "min_length"}}},
 	{transfer.ErrTransferNotFound, httpserver.CodeNotFound, "", nil},
 	{funding.ErrInvalidCallback, httpserver.CodeValidationFailed, "The callback names no transaction or event type.", nil},
 	{funding.ErrAmountOutOfRange, codeAmountOutOfRange, "", nil},
