@@ -1,0 +1,29 @@
+info:
+  name: freeze it again
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/admin/wallets/{{freezeWalletId}}/freeze"
+  auth:
+    type: bearer
+    token: "{{walletsOperatorToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "reason": "again"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("refuses: only an active wallet can be frozen", function() {
+          expect(res.status).to.equal(409);
+          expect(res.body.code).to.equal("invalid_state");
+        });
+
+settings:
+  encodeUrl: true
