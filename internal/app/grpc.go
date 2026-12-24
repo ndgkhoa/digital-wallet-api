@@ -17,7 +17,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
-// GRPCConfig is the internal payment API; its client CA decides which services may call it.
+// GRPCConfig is the payment API; its client CA decides who may call it.
 type GRPCConfig struct {
 	Addr         string `env:"ADDR" envDefault:":9090"`
 	CertFile     string `env:"TLS_CERT"`
@@ -25,7 +25,7 @@ type GRPCConfig struct {
 	ClientCAFile string `env:"CLIENT_CA"`
 }
 
-// requireGRPC checks what only serve needs; seed and the worker run no gRPC server.
+// requireGRPC checks what only serve needs.
 func (c Config) requireGRPC() error {
 	if c.GRPC.CertFile == "" || c.GRPC.KeyFile == "" || c.GRPC.ClientCAFile == "" {
 		return errors.New("WALLET_GRPC_TLS_CERT, WALLET_GRPC_TLS_KEY and WALLET_GRPC_CLIENT_CA are required")
@@ -48,7 +48,7 @@ func newGRPCServer(cfg Config, db *postgres.DB, d *domain, registry prometheus.R
 	)
 }
 
-// serveGRPC stops gracefully when ctx ends, and hard after timeout so a stuck stream cannot hold shutdown.
+// serveGRPC stops gracefully, then hard after timeout, so no stream blocks.
 func serveGRPC(ctx context.Context, logger *slog.Logger, addr string, srv *grpc.Server, timeout time.Duration) error {
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", addr)
 	if err != nil {

@@ -15,7 +15,7 @@ func New() uuid.UUID {
 	return uuid.Must(uuid.NewV7())
 }
 
-// Reference is prefix-XXXXXXXXXX in base32 (A-Z, 2-7), for codes people read or type.
+// Reference is prefix-XXXXXXXXXX in base32, for codes people read or type.
 func Reference(prefix string) string {
 	return prefix + "-" + rand.Text()[:referenceLength]
 }

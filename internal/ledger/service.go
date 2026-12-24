@@ -93,7 +93,7 @@ func (s *Service) SystemAccountID(ctx context.Context, code SystemAccount, curre
 	return account.ID(), nil
 }
 
-// Post joins the caller's transaction, so the entry commits with the caller's change.
+// Post joins the caller's transaction, so the entry commits with its change.
 func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, error) {
 	if entry.id == uuid.Nil {
 		return Entry{}, fmt.Errorf("%w: build it with NewEntry", ErrInvalidEntry)
@@ -131,13 +131,13 @@ func (s *Service) Post(ctx context.Context, tx pgx.Tx, entry Entry) (Entry, erro
 	return entry, nil
 }
 
-// Sweep empties From into Into, so an entry may spend what was paid into the receipt accounts.
+// Sweep empties From into Into, so an entry may spend receipt accounts.
 type Sweep struct {
 	Into uuid.UUID
 	From []uuid.UUID
 }
 
-// PostSwept sweeps, then posts entry; one ID-ordered lock takes every account of both, so it cannot deadlock.
+// PostSwept takes every account in one ID-ordered lock, so it cannot deadlock.
 func (s *Service) PostSwept(ctx context.Context, tx pgx.Tx, entry Entry, sweep Sweep) (Entry, error) {
 	if len(sweep.From) == 0 {
 		return s.Post(ctx, tx, entry)

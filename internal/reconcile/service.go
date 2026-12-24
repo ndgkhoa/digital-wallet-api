@@ -29,7 +29,7 @@ const (
 	Upload   Source = "upload"
 )
 
-// File is one imported settlement file; SHA256 lets the same file be imported again harmlessly.
+// File is one imported settlement file; SHA256 makes a re-import harmless.
 type File struct {
 	ID         uuid.UUID
 	Date       time.Time
@@ -55,7 +55,7 @@ type Staff interface {
 	ActiveRole(ctx context.Context, userID uuid.UUID) (identity.Role, error)
 }
 
-// SettlementFiles hands over the bank's daily file, or an error wrapping ErrFileNotFound before it exists.
+// SettlementFiles gives the day's file, or ErrFileNotFound before it exists.
 type SettlementFiles interface {
 	SettlementFile(ctx context.Context, date string) ([]byte, error)
 }
@@ -71,7 +71,7 @@ type Deps struct {
 	Clock    clock.Clock
 }
 
-// Service imports settlement files, matches them to the ledger and lets operators resolve the breaks.
+// Service matches settlement files to the ledger and tracks the breaks.
 type Service struct {
 	deps Deps
 	repo *repository
@@ -85,7 +85,7 @@ func NewService(deps Deps) (*Service, error) {
 	return &Service{deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
 
-// Import stores the file of a finished business date once; the same bytes again return the first import.
+// Import stores a finished date's file once; the same bytes return the first.
 func (s *Service) Import(ctx context.Context, date time.Time, source Source, data []byte) (File, error) {
 	if err := s.finished(date); err != nil {
 		return File{}, err
@@ -125,8 +125,7 @@ func (s *Service) Fetch(ctx context.Context, date time.Time) (File, error) {
 	return s.Import(ctx, date, FromBank, data)
 }
 
-// Run matches a date's file against the ledger and writes its breaks; running it again changes nothing
-// unless the inputs did. A break a rerun no longer finds is cleared, one that changed is updated.
+// Run writes a date's breaks; a rerun changes them only if the inputs did.
 func (s *Service) Run(ctx context.Context, date time.Time) (Summary, error) {
 	summary, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Summary, error) {
 		return s.runLocked(ctx, tx, date)
@@ -137,7 +136,7 @@ func (s *Service) Run(ctx context.Context, date time.Time) (Summary, error) {
 	return summary, nil
 }
 
-// Daily fetches and runs the last finished day, and reruns the day before, now that its next file is in.
+// Daily runs the last finished day and reruns the day before it.
 func (s *Service) Daily(ctx context.Context) ([]Summary, error) {
 	yesterday := s.deps.Calendar.DateOf(s.deps.Clock.Now()).AddDate(0, 0, -1)
 	dates := []time.Time{yesterday.AddDate(0, 0, -1), yesterday}
@@ -157,7 +156,7 @@ func (s *Service) Daily(ctx context.Context) ([]Summary, error) {
 	return summaries, nil
 }
 
-// Unresolved is what operators watch: an old break means money nobody has explained.
+// Unresolved is what operators watch: an old break is unexplained money.
 func (s *Service) Unresolved(ctx context.Context) ([]Unresolved, error) {
 	return s.repo.unresolved(ctx)
 }
@@ -187,7 +186,7 @@ func (s *Service) importLocked(ctx context.Context, tx pgx.Tx, f File, lines []L
 	})
 }
 
-// runLocked holds the date's file row, so two runs of a date write its breaks one after the other.
+// runLocked holds the date's file row, so runs of a date never overlap.
 func (s *Service) runLocked(ctx context.Context, tx pgx.Tx, date time.Time) (Summary, error) {
 	repo := s.repo.WithTx(tx)
 	if err := repo.allowBatch(ctx); err != nil {
@@ -226,7 +225,7 @@ func (s *Service) runLocked(ctx context.Context, tx pgx.Tx, date time.Time) (Sum
 	return plan.summary, nil
 }
 
-// runPlan is what a run writes: new breaks, and existing ones that changed or cleared.
+// runPlan is what a run writes: new breaks and changed or cleared ones.
 type runPlan struct {
 	opened  []Break
 	updated []Break
@@ -264,7 +263,7 @@ func (s *Service) plan(date time.Time, outcome Outcome, existing []Break) runPla
 	return p
 }
 
-// finished refuses a date that has not ended, whose file the bank cannot have closed.
+// finished refuses a date that has not ended: its file cannot be final.
 func (s *Service) finished(date time.Time) error {
 	if s.deps.Clock.Now().Before(s.deps.Calendar.DayOn(date).End) {
 		return ErrDateNotFinished
@@ -272,7 +271,7 @@ func (s *Service) finished(date time.Time) error {
 	return nil
 }
 
-// records are funding's deposits and paid withdrawals posted within period, dated by the calendar.
+// records are funding's settled money in period, dated by the calendar.
 func (s *Service) records(ctx context.Context, period clock.Period) ([]Record, error) {
 	settled, err := funding.Settled(ctx, s.deps.DB, period.Start, period.End)
 	if err != nil {

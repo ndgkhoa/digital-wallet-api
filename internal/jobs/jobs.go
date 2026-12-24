@@ -73,7 +73,7 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 	return river.NewClient(riverpgxv5.New(pool), config)
 }
 
-// addEventWorkers registers the workers of jobs that a change inserts in its transaction.
+// addEventWorkers registers the workers of jobs a change inserts.
 func addEventWorkers(workers *river.Workers, deps Workers) error {
 	if err := river.AddWorkerSafely(workers, &TransferCompletedWorker{}); err != nil {
 		return err
@@ -97,7 +97,7 @@ func addEventWorkers(workers *river.Workers, deps Workers) error {
 	return nil
 }
 
-// addPeriodicWorkers registers the workers River's scheduler starts, and their schedules.
+// addPeriodicWorkers registers the scheduled workers and their schedules.
 func addPeriodicWorkers(workers *river.Workers, deps Workers) ([]*river.PeriodicJob, error) {
 	var periodic []*river.PeriodicJob
 	if deps.Holds != nil {
@@ -136,7 +136,7 @@ func (m *jobLog) Work(ctx context.Context, job *rivertype.JobRow, doInner func(c
 	return err
 }
 
-// jobOutcome keeps waiting on a busy bank out of the error logs; a cancel is a definite no.
+// jobOutcome keeps a busy bank out of the error logs; a cancel is a definite no.
 func jobOutcome(err error) (slog.Level, string) {
 	var snoozed *rivertype.JobSnoozeError
 	var cancelled *rivertype.JobCancelError

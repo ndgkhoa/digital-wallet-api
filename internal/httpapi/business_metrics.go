@@ -8,7 +8,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
-// businessMetrics count what customers did, once per request that did it; a replay counts nothing.
+// businessMetrics count what customers did; a replay counts nothing.
 type businessMetrics struct {
 	transfers      *prometheus.CounterVec
 	transferAmount *prometheus.CounterVec

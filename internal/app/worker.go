@@ -24,7 +24,7 @@ type WorkerConfig struct {
 	SoftStopTimeout time.Duration `env:"SOFT_STOP_TIMEOUT" envDefault:"20s"`
 }
 
-// Work runs River jobs and the admin port until ctx ends, then drains running jobs.
+// Work runs jobs and the admin port until ctx ends, then drains running jobs.
 func Work(ctx context.Context, cfg Config, info Info) (err error) {
 	if err := cfg.requireWorkSettings(); err != nil {
 		return err

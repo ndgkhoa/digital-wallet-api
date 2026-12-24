@@ -45,7 +45,7 @@ func (r Role) Valid() bool {
 	return false
 }
 
-// Staff answers who may work on what, for services that run without the rest of identity, as workers do.
+// Staff looks up roles for services that run without the rest of identity.
 type Staff struct {
 	repo *repository
 }
@@ -57,7 +57,7 @@ func NewStaff(db *postgres.DB) (*Staff, error) {
 	return &Staff{repo: newRepository(db.Pool())}, nil
 }
 
-// ActiveRole is the role of an active user; a closed or unknown one is ErrUserNotFound.
+// ActiveRole is an active user's role; a closed or unknown one is not found.
 func (s *Staff) ActiveRole(ctx context.Context, userID uuid.UUID) (Role, error) {
 	return s.repo.activeRole(ctx, userID)
 }

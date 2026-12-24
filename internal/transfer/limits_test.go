@@ -33,7 +33,7 @@ func TestSend_MonthlyLimitCountsTheBusinessMonth(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	alice, bob := f.user(t, "0912345678", 300_000_000), f.user(t, "0987654321", 0)
-	// Five days of 20,000,000 from 27 to 31 December reach the 100,000,000 monthly limit.
+	// Five days of 20,000,000 at month's end reach the monthly limit.
 	f.clock.Advance(time.Date(2026, 12, 27, 3, 0, 0, 0, time.UTC).Sub(start))
 	for range 5 {
 		_, err := f.transfers.Send(t.Context(), send(t, alice, bob, 20_000_000, newKey()))

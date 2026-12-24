@@ -11,7 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
-// brunoVariable reads `- name: X` followed by `value: "Y"` from a Bruno environment file.
+// brunoVariable reads a name and its value from a Bruno environment file.
 var brunoVariable = regexp.MustCompile(`(?m)^\s*- name: (\w+)\n\s*value: "?([^"\n]*)"?$`)
 
 func TestSampleData_MatchesBrunoEnvironments(t *testing.T) {

@@ -25,7 +25,7 @@ func (r *repository) WithTx(tx pgx.Tx) *repository {
 	return &repository{q: r.q.WithTx(tx)}
 }
 
-// insertEndpoint stores the endpoint with its sealed secret, once the merchant is under the limit.
+// insertEndpoint stores the sealed secret once the merchant is under the limit.
 func (r *repository) insertEndpoint(ctx context.Context, e Endpoint, secret sealing.Sealed) error {
 	if err := r.q.LockMerchantEndpoints(ctx, e.merchantID); err != nil {
 		return fmt.Errorf("lock merchant endpoints: %w", err)

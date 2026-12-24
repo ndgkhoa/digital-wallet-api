@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newTransport is unexported, and what it sets is only visible on the transport itself.
+// newTransport's settings are only visible on the transport itself.
 func TestNewTransport_KeepsTheDefaultLimits(t *testing.T) {
 	t.Parallel()
 	defaults := http.DefaultTransport.(*http.Transport)

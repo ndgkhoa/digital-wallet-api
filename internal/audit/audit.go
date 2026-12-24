@@ -25,7 +25,7 @@ var (
 // maxUserAgent keeps a client from filling the audit log with one header.
 const maxUserAgent = 512
 
-// Action is `<domain>.<past_tense_verb>`, like an event; it is never renamed once released.
+// Action is `<domain>.<past_tense_verb>`, like an event; never renamed.
 type Action string
 
 // Record is one action on one subject; a zero ActorID is the system itself.
@@ -59,7 +59,7 @@ func NewLog(db *postgres.DB, clk clock.Clock) (*Log, error) {
 	return &Log{repo: newRepository(db.Pool()), clock: clk}, nil
 }
 
-// WithOrigin is set by the HTTP adapter, so domain code records where an action came from without passing it.
+// WithOrigin lets domain code record where an action came from.
 func WithOrigin(ctx context.Context, o Origin) context.Context {
 	if len(o.UserAgent) > maxUserAgent {
 		o.UserAgent = o.UserAgent[:maxUserAgent]
@@ -78,7 +78,7 @@ func (l *Log) Write(ctx context.Context, tx pgx.Tx, r Record) error {
 	return l.repo.WithTx(tx).insert(ctx, ids.New(), r)
 }
 
-// WriteAlone records an action that has no transaction of its own, such as a refused login.
+// WriteAlone records an action outside a transaction, such as a refused login.
 func (l *Log) WriteAlone(ctx context.Context, db *postgres.DB, r Record) error {
 	return db.InTx(ctx, func(tx pgx.Tx) error { return l.Write(ctx, tx, r) })
 }

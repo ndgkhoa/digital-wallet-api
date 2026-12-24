@@ -57,7 +57,6 @@ type UpdateBreaksParams struct {
 	ID                  uuid.UUID
 }
 
-// One round trip for all the breaks a run changed, or the one an operator did.
 func (q *Queries) UpdateBreaks(ctx context.Context, arg []UpdateBreaksParams) *UpdateBreaksBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {

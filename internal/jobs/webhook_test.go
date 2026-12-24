@@ -18,7 +18,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// deliverer stands in for the webhook service: every delivery fails, and it counts give-ups.
+// deliverer stands in for the webhook service: every delivery fails.
 type deliverer struct {
 	abandoned *atomic.Int64
 }

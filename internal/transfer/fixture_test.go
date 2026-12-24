@@ -118,7 +118,7 @@ func newKey() string {
 	return ids.New().String()
 }
 
-// events counts transfer.completed jobs, the events recorded with completed transfers.
+// events counts transfer.completed jobs.
 func (f fixture) events(tb testing.TB) int {
 	tb.Helper()
 	var n int
@@ -126,7 +126,7 @@ func (f fixture) events(tb testing.TB) int {
 	return n
 }
 
-// requireKeyFree retries cmd and expects a fresh attempt: neither in progress nor a stored answer.
+// requireKeyFree retries cmd and expects neither a lease nor a stored answer.
 func (f fixture) requireKeyFree(tb testing.TB, cmd transfer.SendCommand) {
 	tb.Helper()
 	result, err := f.transfers.Send(tb.Context(), cmd)

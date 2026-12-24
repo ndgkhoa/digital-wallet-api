@@ -1,5 +1,4 @@
-// Package sample holds the sample data that the seed command, the tests, the Bruno collection and the k6 scenarios
-// share, read from data.json so every one of them uses the same users, password and PIN.
+// Package sample holds the sample data seed, tests, Bruno and k6 all share.
 package sample
 
 import (
@@ -23,7 +22,7 @@ type User struct {
 	Balance int64  `json:"balance"`
 }
 
-// LoadCustomers describes the customers seeded for load tests: PhonePrefix followed by seven digits.
+// LoadCustomers are the load-test customers: PhonePrefix and seven digits.
 type LoadCustomers struct {
 	Name        string `json:"name"`
 	PhonePrefix string `json:"phone_prefix"`
@@ -58,7 +57,7 @@ var (
 	data          = mustParse(raw)
 )
 
-// Get returns the sample data with its own copy of the users, so no caller changes another's view.
+// Get returns the data with its own copy of the users.
 func Get() Data {
 	d := data
 	d.Users = append([]User(nil), data.Users...)
@@ -71,7 +70,7 @@ func Password() string { return data.Password }
 // PIN belongs to every seeded user and every test user.
 func PIN() string { return data.PIN }
 
-// UserByKey finds a sample user; a key data.json lacks is a mistake in the caller, so it panics.
+// UserByKey finds a sample user; an unknown key is a caller's bug, so it panics.
 func UserByKey(key string) User {
 	for _, u := range data.Users {
 		if u.Key == key {
@@ -94,7 +93,7 @@ func mustParse(b []byte) Data {
 	return d
 }
 
-// parse checks what every user of the data relies on, so a mistake in data.json fails at start-up.
+// parse checks what users of the data rely on, failing at start-up.
 func parse(b []byte) (Data, error) {
 	var d Data
 	if err := json.Unmarshal(b, &d); err != nil {

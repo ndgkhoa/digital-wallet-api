@@ -13,7 +13,7 @@ import (
 
 type backlogReader func(ctx context.Context) ([]jobs.Queued, error)
 
-// jobsCollector reads River's queue per scrape: a job that waits, retries or is given up is otherwise silent.
+// jobsCollector reads River's queue per scrape; stuck jobs are silent otherwise.
 type jobsCollector struct {
 	read    backlogReader
 	clock   clock.Clock

@@ -15,7 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/migrations"
 )
 
-// process is what serve and work both start with: logs, traces, the database, metrics and the admin port.
+// process is what serve and work start with: logs, traces, database, metrics.
 type process struct {
 	logger   *slog.Logger
 	db       *postgres.DB

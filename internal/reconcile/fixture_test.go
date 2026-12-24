@@ -66,7 +66,7 @@ type customer struct {
 	wallet identity.Wallet
 }
 
-// newFixture runs the real funding flows against the simulated bank, its faults set per call.
+// newFixture runs the real funding flows against the simulated bank.
 func newFixture(tb testing.TB) fixture {
 	tb.Helper()
 	database := testkit.Postgres(tb)
@@ -150,7 +150,7 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 	return service
 }
 
-// customer registers a user with a PIN and books balance in their wallet without a bank deposit.
+// customer books a balance in a new wallet without a bank deposit.
 func (f fixture) customer(tb testing.TB, phone string, balance int64) customer {
 	tb.Helper()
 	c := testkit.NewCustomer(tb, f.identity, phone)
@@ -172,7 +172,7 @@ func (f fixture) staff(tb testing.TB, role identity.Role) identity.Actor {
 	return identity.Actor{UserID: id, SessionID: ids.New(), Role: role}
 }
 
-// deposit is money arriving at the bank with faults; confirmed, the ledger books it as a callback would.
+// deposit is money arriving at the bank, booked as a callback would.
 func (f fixture) deposit(tb testing.TB, c customer, amount int64, faults banksim.Faults, confirm bool) string {
 	tb.Helper()
 	reference, err := f.deposits.Reference(tb.Context(), c.wallet.ID)
@@ -185,7 +185,7 @@ func (f fixture) deposit(tb testing.TB, c customer, amount int64, faults banksim
 	return received.ID
 }
 
-// payout withdraws through the bank with faults and settles it, as the payout job would.
+// payout withdraws through the bank and settles it, as the payout job would.
 func (f fixture) payout(tb testing.TB, c customer, amount int64, faults string) funding.Withdrawal {
 	tb.Helper()
 	result, err := f.withdrawals.Withdraw(tb.Context(), funding.WithdrawCommand{

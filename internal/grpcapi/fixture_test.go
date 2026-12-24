@@ -83,7 +83,7 @@ type runningServer struct {
 	registry *prometheus.Registry
 }
 
-// newFixture serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
+// newFixture serves PaymentService over TLS 1.3 with a CA made for the test.
 func newFixture(tb testing.TB) fixture {
 	tb.Helper()
 	database := testkit.Postgres(tb)
@@ -120,7 +120,7 @@ func newFixture(tb testing.TB) fixture {
 	}
 }
 
-// startServer serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
+// startServer serves PaymentService over TLS 1.3 with a CA made for the test.
 func startServer(tb testing.TB, holds *hold.Service, webhooks *webhook.Service, merchants grpcapi.MerchantFinder) runningServer {
 	tb.Helper()
 	// TLS checks validity against the real clock, so certificates use it too.
@@ -170,7 +170,7 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 	return service
 }
 
-// client dials with a certificate naming id; an empty id dials with no client certificate.
+// client dials with a certificate naming id; empty id means no certificate.
 func (f fixture) client(tb testing.TB, id string) walletv1.PaymentServiceClient {
 	tb.Helper()
 	return walletv1.NewPaymentServiceClient(f.conn(tb, id))
@@ -219,7 +219,7 @@ func (f fixture) balance(tb testing.TB, w identity.Wallet) int64 {
 	return f.books.Balance(tb, w.AccountID)
 }
 
-// approve is the customer agreeing in the wallet app, which the merchant never sees.
+// approve is the customer agreeing in the app, which the merchant never sees.
 func (f fixture) approve(tb testing.TB, w identity.Wallet, paymentID string) {
 	tb.Helper()
 	_, err := f.approvals.Approve(tb.Context(), hold.ApproveCommand{
@@ -236,7 +236,7 @@ func key() string {
 	return ids.New().String()
 }
 
-// requireStatus checks the gRPC code and the code of docs/error-codes.md in the ErrorInfo detail.
+// requireStatus checks the gRPC code and the ErrorInfo code.
 func requireStatus(tb testing.TB, err error, code string, reason string) {
 	tb.Helper()
 	st, ok := status.FromError(err)

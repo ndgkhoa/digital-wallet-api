@@ -142,8 +142,7 @@ const lockHold = `-- name: LockHold :one
 SELECT id, reference, merchant_id, merchant_account_id, wallet_id, account_id, amount, captured, released, refunded, currency, description, status, hold_seconds, authorized_at, expires_at, created_at, updated_at FROM holds WHERE id = $1 FOR UPDATE
 `
 
-// The customer approving a payment sees who asks for it.
-// Locked so concurrent captures, releases and refunds of one hold apply one at a time.
+// Locked so captures, releases and refunds of one hold apply in turn.
 func (q *Queries) LockHold(ctx context.Context, id uuid.UUID) (Hold, error) {
 	row := q.db.QueryRow(ctx, lockHold, id)
 	var i Hold

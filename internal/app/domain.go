@@ -157,7 +157,7 @@ func (d *domain) closeAfter(err error) error {
 	return err
 }
 
-// jobServices are built by serve, which inserts their jobs, and by the worker, which runs them.
+// jobServices are built by serve, which inserts jobs, and the worker.
 type jobServices struct {
 	deposits  *funding.Deposits
 	payouts   *funding.Payouts
@@ -167,7 +167,7 @@ type jobServices struct {
 	limits    *limits.Checker
 	reconcile *reconcile.Service
 	webhooks  *webhook.Service
-	// webhookJobs reaches River once its client exists, which needs the webhook worker first.
+	// webhookJobs is attached once the River client exists, which needs it first.
 	webhookJobs *jobs.LateEvents
 }
 

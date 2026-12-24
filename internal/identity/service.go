@@ -55,7 +55,7 @@ func NewService(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool()), decoy: decoy}, nil
 }
 
-// Register creates a customer and their VND wallet, a liability account in the ledger.
+// Register creates a customer and their VND wallet, a ledger liability.
 func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, error) {
 	return s.CreateUser(ctx, cmd, RoleCustomer)
 }

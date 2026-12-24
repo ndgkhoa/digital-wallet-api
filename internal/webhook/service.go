@@ -20,7 +20,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/sealing"
 )
 
-// secretBytes is the key length the Standard Webhooks specification suggests, 24 to 64 bytes.
+// secretBytes is a key length Standard Webhooks suggests, 24 to 64 bytes.
 const secretBytes = 32
 
 // Jobs queues a delivery in the transaction that records it.
@@ -41,7 +41,7 @@ type Deps struct {
 	Clock   clock.Clock
 }
 
-// Service records events for merchants' endpoints, delivers them and lets merchants manage both.
+// Service records events for merchant endpoints and delivers them.
 type Service struct {
 	cfg  Config
 	deps Deps
@@ -75,7 +75,7 @@ func NewService(cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool())}, nil
 }
 
-// CreateEndpoint returns the endpoint and its secret; the secret is never shown again.
+// CreateEndpoint returns the endpoint and its secret, shown this once.
 func (s *Service) CreateEndpoint(ctx context.Context, merchantID uuid.UUID, rawURL string) (Endpoint, string, error) {
 	e, err := newEndpoint(ids.New(), merchantID, rawURL, s.cfg.AllowHTTP, s.deps.Clock.Now())
 	if err != nil {
@@ -97,12 +97,12 @@ func (s *Service) CreateEndpoint(ctx context.Context, merchantID uuid.UUID, rawU
 	return e, secret, nil
 }
 
-// DisableEndpoint stops new deliveries to one of the merchant's endpoints; its log stays.
+// DisableEndpoint stops new deliveries to an endpoint; its log stays.
 func (s *Service) DisableEndpoint(ctx context.Context, merchantID, id uuid.UUID) error {
 	return s.repo.disableEndpoint(ctx, merchantID, id, s.deps.Clock.Now())
 }
 
-// Deliveries pages through the merchant's delivery log, newest first; a zero before starts at the top.
+// Deliveries pages the delivery log, newest first; a zero before starts at top.
 func (s *Service) Deliveries(ctx context.Context, merchantID, before uuid.UUID, limit int) ([]Delivery, error) {
 	if before == uuid.Nil {
 		before = uuid.Max
@@ -110,7 +110,7 @@ func (s *Service) Deliveries(ctx context.Context, merchantID, before uuid.UUID, 
 	return s.repo.deliveries(ctx, merchantID, before, limit)
 }
 
-// Redeliver queues a finished delivery again under its first webhook-id, so the merchant can tell a repeat.
+// Redeliver queues a delivery again under its first webhook-id.
 func (s *Service) Redeliver(ctx context.Context, merchantID, id uuid.UUID) (Delivery, error) {
 	var d Delivery
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
@@ -136,7 +136,7 @@ func (s *Service) Redeliver(ctx context.Context, merchantID, id uuid.UUID) (Deli
 	return d, nil
 }
 
-// PaymentChanged records one delivery per active endpoint of the merchant, in the payment's transaction.
+// PaymentChanged records a delivery per active endpoint, with the payment.
 func (s *Service) PaymentChanged(ctx context.Context, tx pgx.Tx, e hold.Event) error {
 	repo := s.repo.WithTx(tx)
 	endpoints, err := repo.activeEndpoints(ctx, e.Payment.MerchantID())
@@ -162,7 +162,7 @@ func (s *Service) PaymentChanged(ctx context.Context, tx pgx.Tx, e hold.Event) e
 	return nil
 }
 
-// Deliver sends a pending delivery once and records the answer; any answer but 2xx is an error to retry.
+// Deliver sends a pending delivery once; any answer but 2xx is retried.
 func (s *Service) Deliver(ctx context.Context, id uuid.UUID) error {
 	d, err := s.repo.delivery(ctx, id)
 	if err != nil || d.status != Pending {
@@ -188,7 +188,7 @@ func (s *Service) Deliver(ctx context.Context, id uuid.UUID) error {
 	return sendErr
 }
 
-// Abandon marks a delivery failed once its retries ran out; the merchant may redeliver it.
+// Abandon fails a delivery whose retries ran out; the merchant may redeliver.
 func (s *Service) Abandon(ctx context.Context, id uuid.UUID) error {
 	return s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)

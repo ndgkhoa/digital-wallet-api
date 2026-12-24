@@ -197,7 +197,7 @@ func TestNewApprovals_Rejects(t *testing.T) {
 	require.ErrorContains(t, err, "approvals need")
 }
 
-// checkViolation is SQLSTATE 23514, raised by the holds checks and transition trigger.
+// checkViolation is SQLSTATE 23514, raised by the holds checks and trigger.
 const checkViolation = "23514"
 
 func TestHolds_DatabaseRefusesSkippingApprovalOrChangingThePayer(t *testing.T) {

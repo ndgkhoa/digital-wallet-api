@@ -195,7 +195,7 @@ func (s *Service) lockAndCheck(ctx context.Context, tx pgx.Tx, draft Transfer, e
 	return s.cfg.Limits.Check(ctx, tx, sender.ID, draft.amount.Minor(), draft.createdAt)
 }
 
-// entry debits amount plus fee; credits the recipient, or a merchant's receipt account, and a fee account.
+// entry debits amount and fee; credits the recipient and a fee account.
 func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient identity.Wallet) (ledger.Entry, error) {
 	debit, err := draft.amount.Add(draft.fee)
 	if err != nil {
@@ -217,7 +217,7 @@ func (s *Service) entry(ctx context.Context, draft Transfer, sender, recipient i
 	return ledger.NewEntry(ids.New(), operation, draft.reference, postings...)
 }
 
-// checkStatuses treats a closed sender as a stale token, not a rejection stored with the key.
+// checkStatuses treats a closed sender as a stale token, not a rejection.
 func checkStatuses(statuses map[uuid.UUID]identity.WalletStatus, sender, recipient uuid.UUID) error {
 	for _, w := range []struct {
 		id      uuid.UUID
@@ -234,7 +234,7 @@ func checkStatuses(statuses map[uuid.UUID]identity.WalletStatus, sender, recipie
 	return nil
 }
 
-// wallets reports a missing sender wallet as a stale token, and a missing recipient as a rejection.
+// wallets treats a missing sender as a stale token, a missing recipient as not.
 func (s *Service) wallets(ctx context.Context, cmd SendCommand) (sender, recipient identity.Wallet, err error) {
 	sender, err = s.deps.Identity.WalletOf(ctx, cmd.SenderID)
 	if errors.Is(err, identity.ErrWalletNotFound) {
@@ -300,7 +300,7 @@ func (s *Service) replay(ctx context.Context, outcome idempotency.Outcome) (Resu
 	return Result{Transfer: t, Replayed: true}, nil
 }
 
-// KeyMismatches compares finished idempotency keys with transfers; the invariant checker reads it with any role.
+// KeyMismatches compares finished keys with transfers, for the checker.
 func KeyMismatches(ctx context.Context, db *postgres.DB) (idempotency.Mismatches, error) {
 	return newRepository(db.Pool()).keyMismatches(ctx)
 }

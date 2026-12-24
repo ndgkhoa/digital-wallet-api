@@ -50,7 +50,7 @@ func lifecycleConfig(tb testing.TB) Config {
 	return cfg
 }
 
-// runUntilReady starts a process, waits for its readiness check, then stops it and returns its error.
+// runUntilReady starts a process, waits until ready, stops it, returns its error.
 func runUntilReady(tb testing.TB, cfg Config, run func(context.Context, Config, Info) error) (string, error) {
 	tb.Helper()
 	logs := &testkit.SyncBuffer{}
@@ -112,7 +112,7 @@ func TestWork_RejectsMissingSettings(t *testing.T) {
 	require.ErrorContains(t, Work(t.Context(), broken, Info{Stdout: io.Discard}), "parse database URL")
 }
 
-// setGRPCCerts writes a CA and a server certificate for the gRPC server, as `wallet certs` does.
+// setGRPCCerts writes a CA and server certificate, as `wallet certs` does.
 func setGRPCCerts(tb testing.TB) {
 	tb.Helper()
 	dir := tb.TempDir()

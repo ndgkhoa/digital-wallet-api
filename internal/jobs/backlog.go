@@ -8,17 +8,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Kinds are every job kind the workers run, so a metric can report zero for a kind with no jobs.
+// Kinds lists every job kind, so a metric reports zero for one with no jobs.
 var Kinds = []string{
 	TransferCompletedArgs{}.Kind(), DepositReportedArgs{}.Kind(), WebhookRequestedArgs{}.Kind(),
 	WithdrawalRequestedArgs{}.Kind(), WithdrawalReportedArgs{}.Kind(),
 	HoldsExpiredArgs{}.Kind(), ReconciliationDueArgs{}.Kind(),
 }
 
-// States are the job states worth watching: waiting to run, waiting to retry, and given up.
+// States are the states worth watching: waiting, retrying and given up.
 var States = []string{"available", "retryable", "discarded"}
 
-// Queued is how many jobs of a kind are in a state, and when the oldest became due.
+// Queued counts a kind's jobs in a state and when the oldest became due.
 type Queued struct {
 	Kind        string
 	State       string
@@ -26,7 +26,7 @@ type Queued struct {
 	OldestDueAt time.Time
 }
 
-// Backlog reads River's job table directly, as River's own UI does; River's API has no counts.
+// Backlog reads River's table directly, as River's UI does; its API has no counts.
 func Backlog(ctx context.Context, pool *pgxpool.Pool) ([]Queued, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT kind, state::text, count(*), min(scheduled_at)

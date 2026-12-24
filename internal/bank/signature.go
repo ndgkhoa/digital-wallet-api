@@ -1,4 +1,4 @@
-// Package bank talks to the bank: payouts, status queries and the signatures on its callbacks.
+// Package bank talks to the bank: payouts, status queries and callbacks.
 package bank
 
 import (
@@ -16,13 +16,13 @@ const SignatureHeader = "Bank-Signature"
 
 var ErrBadSignature = errors.New("bank signature is missing, malformed, stale or wrong")
 
-// Sign makes the Bank-Signature value t=<unix>,v1=<hex HMAC-SHA256 of "t.body">, as Stripe does.
+// Sign makes the Bank-Signature value t=<unix>,v1=<hex HMAC>, as Stripe does.
 func Sign(secret []byte, at time.Time, body []byte) string {
 	t := strconv.FormatInt(at.Unix(), 10)
 	return "t=" + t + ",v1=" + hex.EncodeToString(mac(secret, t, body))
 }
 
-// VerifySignature rejects a callback outside the window, so a captured one cannot be replayed later.
+// VerifySignature rejects a callback outside the window, so none is replayed.
 func VerifySignature(secret []byte, header string, body []byte, now time.Time, window time.Duration) error {
 	var t, v1 string
 	for part := range strings.SplitSeq(header, ",") {

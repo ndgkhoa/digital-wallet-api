@@ -47,7 +47,7 @@ const (
 	testBankSecret = "bank-callback-secret-0123456789ab"
 )
 
-// testPolicy, testPassword and testPIN are every test user's, from the shared sample data.
+// testPolicy, testPassword and testPIN are every test user's, from sample data.
 var (
 	testPolicy   = sample.Get().PrivacyPolicyVersion
 	testPassword = sample.Password()

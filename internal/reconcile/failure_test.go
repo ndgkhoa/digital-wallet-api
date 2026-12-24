@@ -28,7 +28,7 @@ func TestFetch_BankDownImportsNothing(t *testing.T) {
 	require.Zero(t, f.count(t, "SELECT count(*) FROM settlement_files"))
 }
 
-// TestFailure_LeavesNothingHalfWritten breaks one table at a time; each step is all or nothing.
+// TestFailure_LeavesNothingHalfWritten breaks one table at a time.
 func TestFailure_LeavesNothingHalfWritten(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

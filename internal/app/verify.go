@@ -20,10 +20,10 @@ import (
 // simulatorTimeout bounds the one call to the bank simulator's totals.
 const simulatorTimeout = 10 * time.Second
 
-// ErrLedgerInconsistent means a balance, an entry, a key or a bank total disagrees with the rest.
+// ErrLedgerInconsistent means a balance, entry, key or bank total disagrees.
 var ErrLedgerInconsistent = errors.New("the invariant check found records that disagree")
 
-// VerifyOptions names the bank simulator to compare totals with; empty skips the comparison.
+// VerifyOptions names the bank simulator to compare totals with, if any.
 type VerifyOptions struct {
 	SimulatorURL string
 }
@@ -38,16 +38,14 @@ type findings struct {
 	bank                     *bankComparison
 }
 
-// bankComparison is the simulator's totals beside ours, after the system went quiet.
+// bankComparison is the simulator's totals beside ours, once all is quiet.
 type bankComparison struct {
 	theirs    banksim.Totals
 	ours      funding.BankTotals
 	unsettled int64
 }
 
-// Verify checks the invariants after load, a crash or a restore: the ledger balances, balances match postings,
-// every finished idempotency key names its transfer or withdrawal and back, and, given the simulator, the bank's
-// totals match ours. Any role that reads will do.
+// Verify checks the ledger, idempotency keys and, if given, the bank's totals.
 func Verify(ctx context.Context, cfg Config, info Info, opts VerifyOptions) error {
 	if err := cfg.requireDB(); err != nil {
 		return err
@@ -100,7 +98,7 @@ func check(ctx context.Context, db *postgres.DB, opts VerifyOptions) (findings, 
 	return f, nil
 }
 
-// compareBank reads the simulator's totals and ours; it fails only on what both books have settled.
+// compareBank fails only on what both books have settled.
 func compareBank(ctx context.Context, db *postgres.DB, simulatorURL string) (*bankComparison, error) {
 	ours, err := funding.TotalsOf(ctx, db)
 	if err != nil {
@@ -132,7 +130,7 @@ func (f findings) ok() bool {
 		f.withdrawalKeysWithoutRow == 0 && f.withdrawalsWithoutKey == 0 && (f.bank == nil || f.bank.matches())
 }
 
-// matches ignores nothing: run it once the system is quiet, when no withdrawal waits for the bank.
+// matches ignores nothing: run it when no withdrawal waits for the bank.
 func (b *bankComparison) matches() bool {
 	return b.theirs.Deposited == b.ours.Deposited && b.theirs.PaidOut == b.ours.PaidOut && b.unsettled == 0
 }

@@ -1,4 +1,4 @@
-// Package certs issues a private CA and its certificates for local runs and tests, never for production.
+// Package certs issues a private CA for local runs and tests, never production.
 package certs
 
 import (
@@ -50,7 +50,7 @@ func NewAuthority(name string, now time.Time, validFor time.Duration) (*Authorit
 	return &Authority{cert: cert, key: key, PEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}, nil
 }
 
-// Server issues a TLS server certificate for the host names and IP addresses in hosts.
+// Server issues a TLS server certificate for the names and addresses in hosts.
 func (a *Authority) Server(hosts []string, now time.Time, validFor time.Duration) (Leaf, error) {
 	template := a.template(hosts[0], now, validFor)
 	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
@@ -64,7 +64,7 @@ func (a *Authority) Server(hosts []string, now time.Time, validFor time.Duration
 	return a.issue(template)
 }
 
-// Client issues a client certificate whose URI SAN names the caller, as SPIFFE IDs do.
+// Client issues a client certificate whose URI SAN names the caller (SPIFFE).
 func (a *Authority) Client(id string, now time.Time, validFor time.Duration) (Leaf, error) {
 	uri, err := url.Parse(id)
 	if err != nil || uri.Scheme == "" {
@@ -103,7 +103,7 @@ func (a *Authority) issue(template *x509.Certificate) (Leaf, error) {
 	}, nil
 }
 
-// serial is a random 128 bits: unpredictable, and within the 20 octets RFC 5280 allows.
+// serial is 128 random bits, within the 20 octets RFC 5280 allows.
 func serial() *big.Int {
 	n, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	return n

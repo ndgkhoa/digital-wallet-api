@@ -1,4 +1,4 @@
-// Package limits caps the money a wallet sends per transaction, business day and month.
+// Package limits caps what a wallet sends per transaction, day and month.
 package limits
 
 import (
@@ -22,7 +22,7 @@ type Limits struct {
 	Monthly        int64
 }
 
-// Checker sums what a wallet sent in the business day and month of a new operation.
+// Checker sums what a wallet sent in the business day and month.
 type Checker struct {
 	limits   Limits
 	calendar clock.Calendar
@@ -45,12 +45,12 @@ func NewChecker(l Limits, calendar clock.Calendar) (*Checker, error) {
 	return &Checker{limits: l, calendar: calendar}, nil
 }
 
-// CheckAmount rejects an amount above the per-transaction limit before any lock is taken.
+// CheckAmount rejects an amount over the per-transaction limit before locking.
 func (c *Checker) CheckAmount(amount int64) error {
 	return c.limits.check(amount, 0, 0)
 }
 
-// Check must run after the wallet's account is locked, so concurrent sends see each other.
+// Check must run after the wallet's account is locked, so sends see each other.
 func (c *Checker) Check(ctx context.Context, tx pgx.Tx, walletID uuid.UUID, amount int64, at time.Time) error {
 	day, month := c.calendar.Day(at), c.calendar.Month(at)
 	total, err := sentWithin(ctx, tx, walletID, day.Start, month.Start, month.End)

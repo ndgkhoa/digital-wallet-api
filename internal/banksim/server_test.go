@@ -27,7 +27,7 @@ type simulator struct {
 	clock  *testkit.Clock
 }
 
-// newSimulator starts the bank and a receiver that checks every callback's signature.
+// newSimulator starts the bank and a receiver that checks each signature.
 func newSimulator(tb testing.TB) simulator {
 	tb.Helper()
 	clk := testkit.NewClock(time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC))
@@ -51,7 +51,7 @@ func newSimulator(tb testing.TB) simulator {
 	return simulator{url: api.URL, events: events, clock: clk}
 }
 
-// do returns the status code and the decoded transaction, closing the response itself.
+// do returns the status and the decoded transaction, closing the response.
 func (s simulator) do(tb testing.TB, method, path, faults, key string, body any) (int, banksim.Transaction) {
 	tb.Helper()
 	raw, err := json.Marshal(body)

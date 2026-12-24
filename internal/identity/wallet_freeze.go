@@ -15,7 +15,7 @@ import (
 
 const maxReasonLength = 500
 
-// FreezeCommand names the wallet and why its status changes; the reason goes to the audit record.
+// FreezeCommand names the wallet and the reason the audit record keeps.
 type FreezeCommand struct {
 	WalletID uuid.UUID
 	Reason   string
@@ -28,7 +28,7 @@ type WalletState struct {
 	UpdatedAt time.Time
 }
 
-// Freeze stops money leaving or reaching the wallet, as for fraud, a dispute or an authority's request.
+// Freeze stops money leaving or reaching a wallet, as for fraud or a dispute.
 func (s *Service) Freeze(ctx context.Context, actor Actor, cmd FreezeCommand) (WalletState, error) {
 	return s.changeStatus(ctx, actor, cmd, WalletActive, WalletFrozen, "wallet.frozen")
 }
@@ -38,8 +38,7 @@ func (s *Service) Unfreeze(ctx context.Context, actor Actor, cmd FreezeCommand) 
 	return s.changeStatus(ctx, actor, cmd, WalletFrozen, WalletActive, "wallet.unfrozen")
 }
 
-// changeStatus locks the wallet row, then its ledger account, as closing does, so the two cannot deadlock, and a
-// transfer that read the status after its ledger lock either finished before or sees the new one.
+// changeStatus locks the wallet before its account, as closing does: no deadlock.
 func (s *Service) changeStatus(ctx context.Context, actor Actor, cmd FreezeCommand, from, to WalletStatus, action audit.Action) (WalletState, error) {
 	reason := strings.TrimSpace(cmd.Reason)
 	if reason == "" || utf8.RuneCountInString(reason) > maxReasonLength {

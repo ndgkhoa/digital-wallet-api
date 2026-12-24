@@ -7,7 +7,7 @@ import (
 	_ "embed"
 )
 
-// Lists of commonly used secrets that NIST SP 800-63B-4 and OWASP ASVS 5.0 (6.2.4) ask to refuse.
+// Common secrets that NIST SP 800-63B-4 and ASVS 5.0 (6.2.4) ask to refuse.
 var (
 	//go:embed blocklist/common-passwords.txt
 	commonPasswordList string
@@ -18,7 +18,7 @@ var (
 	commonPINs      = sync.OnceValue(func() map[string]struct{} { return lines(commonPINList) })
 )
 
-// commonPassword compares the whole password, ignoring case, as the lists are lower-cased.
+// commonPassword compares the whole password, ignoring case.
 func commonPassword(password string) bool {
 	_, ok := commonPasswords()[strings.ToLower(password)]
 	return ok

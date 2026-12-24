@@ -11,7 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 )
 
-// paymentsTo authorizes n payments of amount, each from a new customer, to one merchant.
+// paymentsTo authorizes n payments, each from a new customer, to one merchant.
 func (f fixture) paymentsTo(tb testing.TB, shop identity.Merchant, n int, amount int64) []hold.Hold {
 	tb.Helper()
 	holds := make([]hold.Hold, n)

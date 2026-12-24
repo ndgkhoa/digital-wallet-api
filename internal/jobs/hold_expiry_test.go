@@ -14,7 +14,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// expirer stands in for the hold service: it releases a fixed number of holds per call.
+// expirer stands in for the hold service, releasing a fixed number per call.
 type expirer struct {
 	released int
 	calls    *atomic.Int64

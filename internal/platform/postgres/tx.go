@@ -18,7 +18,7 @@ const (
 	deadlockDetected   = "40P01"
 )
 
-// InTx retries serialization failures and deadlocks, so fn must have no side effects.
+// InTx retries serialization failures and deadlocks: fn must have no effects.
 func (db *DB) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	retry := backoff.NewExponentialBackOff()
 	retry.InitialInterval, retry.MaxInterval = minRetryBackoff, maxRetryBackoff
@@ -32,7 +32,7 @@ func (db *DB) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return err
 }
 
-// InTxValue is InTx for a function that returns a value; it returns what the last attempt returned.
+// InTxValue is InTx returning a value: what the last attempt returned.
 func InTxValue[T any](ctx context.Context, db *DB, fn func(pgx.Tx) (T, error)) (T, error) {
 	var out T
 	err := db.InTx(ctx, func(tx pgx.Tx) error {

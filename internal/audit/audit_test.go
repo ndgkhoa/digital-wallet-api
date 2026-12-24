@@ -39,7 +39,7 @@ func newFixture(tb testing.TB) fixture {
 	return fixture{database: database, db: db, log: log}
 }
 
-// operator adds a staff user straight to the table; the audit log only needs the ID to exist.
+// operator inserts a staff user directly; the audit log only needs the ID.
 func (f fixture) operator(tb testing.TB) uuid.UUID {
 	tb.Helper()
 	id := ids.New()

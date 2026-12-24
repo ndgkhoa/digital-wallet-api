@@ -1,4 +1,4 @@
-// Package grpcapi is the internal gRPC adapter for api/proto; merchants call it with client certificates.
+// Package grpcapi is the gRPC adapter merchants call with client certificates.
 package grpcapi
 
 import (
@@ -33,7 +33,7 @@ import (
 type Config struct {
 	TLS            *tls.Config
 	RequestTimeout time.Duration
-	// Reflection lists the services to tools such as grpcurl; it stays off in production.
+	// Reflection lists the services to tools such as grpcurl; off in production.
 	Reflection bool
 }
 
@@ -68,7 +68,7 @@ func NewServer(cfg Config, deps Deps) (*grpc.Server, error) {
 	srv := grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(cfg.TLS)),
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
-		// The call log is outermost, so it records the status every other interceptor settled on.
+		// The call log is outermost, so it records the status the others settled on.
 		grpc.ChainUnaryInterceptor(
 			callLog(deps.Logger, m),
 			recovery.UnaryServerInterceptor(recovery.WithRecoveryHandlerContext(recovered(deps.Logger))),
@@ -87,7 +87,7 @@ func NewServer(cfg Config, deps Deps) (*grpc.Server, error) {
 	return srv, nil
 }
 
-// ServerTLS requires a client certificate signed by clientCA from every caller, over TLS 1.3 only.
+// ServerTLS requires a client certificate signed by clientCA, over TLS 1.3.
 func ServerTLS(certFile, keyFile, clientCAFile string) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
@@ -121,7 +121,7 @@ func deadline(timeout time.Duration) grpc.UnaryServerInterceptor {
 	}
 }
 
-// recovered turns a panic into a plain internal error; the stack goes to the log, never to the caller.
+// recovered turns a panic into an internal error; the stack goes to the log.
 func recovered(logger *slog.Logger) recovery.RecoveryHandlerFuncContext {
 	return func(ctx context.Context, p any) error {
 		logger.ErrorContext(ctx, "panic in gRPC handler", slog.String(logkey.Error, fmt.Sprint(p)))

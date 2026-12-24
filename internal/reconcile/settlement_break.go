@@ -13,7 +13,7 @@ import (
 
 const (
 	maxReason = 500
-	// clearedReason is what the system writes when a later run no longer finds the break.
+	// clearedReason is written when a later run no longer finds the break.
 	clearedReason = "cleared: a later run matched it"
 )
 
@@ -26,13 +26,13 @@ const (
 	Resolved        Status = "resolved"
 )
 
-// Effect says which way the bank differs from our books, so the correction moves money the right way.
+// Effect says which way the bank differs, so a correction moves money right.
 type Effect string
 
 const (
-	// BankHasMore means the bank holds more than bank_settlement shows: the correction debits it.
+	// BankHasMore means the bank holds more than our books: the fix debits it.
 	BankHasMore Effect = "bank_has_more"
-	// BankHasLess means the bank holds less than bank_settlement shows: the correction credits it.
+	// BankHasLess means the bank holds less than our books: the fix credits it.
 	BankHasLess Effect = "bank_has_less"
 )
 
@@ -40,20 +40,20 @@ const (
 type Counterpart string
 
 const (
-	// ToSuspense holds customer money that operators still have to place, like a deposit we never booked.
+	// ToSuspense holds customer money operators still have to place.
 	ToSuspense Counterpart = "suspense"
 	// ToAdjustments takes money that is no one's, like a bank fee.
 	ToAdjustments Counterpart = "reconciliation_adjustments"
 )
 
-// Adjustment is a correcting entry an operator proposes and a second operator approves.
+// Adjustment is a correction one operator proposes and another approves.
 type Adjustment struct {
 	Amount      money.Amount
 	Effect      Effect
 	Counterpart Counterpart
 }
 
-// Break is a difference between the bank's file and the ledger, until an operator explains it.
+// Break is a difference between the bank's file and the ledger.
 type Break struct {
 	id              uuid.UUID
 	businessDate    time.Time
@@ -77,7 +77,7 @@ type Break struct {
 	resolvedAt      time.Time
 }
 
-// transitions lists every move a break may make; the database checks the same table.
+// transitions lists every move a break may make; the database checks it too.
 var transitions = map[Status][]Status{
 	Open:            {PendingApproval, Resolved},
 	PendingApproval: {Resolved, Open},
@@ -116,7 +116,7 @@ func (s Status) Valid() bool {
 	return s == Open || s == PendingApproval || s == Resolved
 }
 
-// newBreak opens a break for a finding; its subject is the line or record that owns it.
+// newBreak opens a break owned by the finding's line or record.
 func newBreak(id uuid.UUID, date time.Time, f Finding, at time.Time) Break {
 	b := Break{id: id, businessDate: date, status: Open, createdAt: at}
 	b.describe(f, at)
@@ -127,7 +127,7 @@ func newBreak(id uuid.UUID, date time.Time, f Finding, at time.Time) Break {
 	return b
 }
 
-// refresh follows a rerun while the break is open, as when a timing break becomes missing at the bank.
+// refresh follows a rerun, as when a timing break becomes missing.
 func (b *Break) refresh(f Finding, at time.Time) bool {
 	before := *b
 	b.describe(f, at)
@@ -139,7 +139,7 @@ func (b *Break) refresh(f Finding, at time.Time) bool {
 	return true
 }
 
-// clear ends an open break that a later run no longer finds; nobody needs to act on it.
+// clear ends an open break a later run no longer finds.
 func (b *Break) clear(at time.Time) bool {
 	if b.status != Open {
 		return false
@@ -157,7 +157,7 @@ func (b *Break) assign(assignee uuid.UUID, at time.Time) error {
 	return nil
 }
 
-// resolve explains an open break; with a correction it waits for a second operator.
+// resolve explains a break; a correction waits for a second operator.
 func (b *Break) resolve(actor identity.Actor, reason string, adj *Adjustment, at time.Time) error {
 	if err := validReason(reason); err != nil {
 		return err
@@ -222,7 +222,7 @@ func (b *Break) transition(to Status, at time.Time) error {
 	return nil
 }
 
-// describe copies what the finding says: the type, the line, the record and both amounts.
+// describe copies the finding: type, line, record and both amounts.
 func (b *Break) describe(f Finding, at time.Time) {
 	b.kind, b.updatedAt = f.Type, at
 	b.lineID, b.bankAmount, b.recordID, b.recordDirection, b.ledgerAmount = uuid.Nil, 0, uuid.Nil, "", 0

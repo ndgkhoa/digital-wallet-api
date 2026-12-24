@@ -69,7 +69,7 @@ func milliseconds(d time.Duration) string {
 	return strconv.FormatInt(d.Milliseconds(), 10)
 }
 
-// poolCollector reports the connection pool, so running out of connections shows before requests time out.
+// poolCollector shows the pool running out before requests time out.
 type poolCollector struct {
 	db          *DB
 	connections *prometheus.Desc
@@ -78,7 +78,7 @@ type poolCollector struct {
 	waited      *prometheus.Desc
 }
 
-// PoolCollector is the pool's metrics, read from pgxpool's statistics on each scrape.
+// PoolCollector reads pgxpool's statistics on each scrape.
 func (db *DB) PoolCollector() prometheus.Collector {
 	return &poolCollector{
 		db: db,

@@ -73,7 +73,7 @@ type transaction struct {
 	FailureReason string `json:"failure_reason"`
 }
 
-// Client calls the bank with timeouts, one shared breaker, and retries only for payouts.
+// Client calls the bank with timeouts and one breaker; only payouts retry.
 type Client struct {
 	cfg     Config
 	http    *http.Client
@@ -138,15 +138,14 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 	return c, nil
 }
 
-// newTransport starts from Go's default transport, keeping its idle, TLS and HTTP/2 settings, and only
-// bounds how long a connection may take to open.
+// newTransport keeps Go's default transport limits and bounds the dial.
 func newTransport(connectTimeout time.Duration) *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
 	return t
 }
 
-// Payout retries with backoff because the idempotency key makes a repeat harmless; 4xx is never retried.
+// Payout retries: the idempotency key makes a repeat harmless; 4xx never retries.
 func (c *Client) Payout(ctx context.Context, order funding.PayoutOrder) (funding.BankTransaction, error) {
 	body, err := json.Marshal(payoutRequest{
 		Reference: order.Reference, AccountNumber: order.AccountNumber, Amount: order.Amount, Currency: order.Currency,
@@ -177,7 +176,7 @@ func (c *Client) Payout(ctx context.Context, order funding.PayoutOrder) (funding
 	return decode(raw)
 }
 
-// PayoutByReference finds a payout by our reference, for when the first reply never came.
+// PayoutByReference finds a payout whose first reply never came.
 func (c *Client) PayoutByReference(ctx context.Context, reference string) (funding.BankTransaction, error) {
 	return c.lookup(ctx, "payout_status", "/v1/payouts?reference="+url.QueryEscape(reference))
 }
@@ -187,7 +186,7 @@ func (c *Client) Transaction(ctx context.Context, id string) (funding.BankTransa
 	return c.lookup(ctx, "transaction_status", "/v1/transactions/"+url.PathEscape(id))
 }
 
-// SettlementFile downloads the bank's file for a business date, given as YYYY-MM-DD.
+// SettlementFile downloads the bank's file for a date given as YYYY-MM-DD.
 func (c *Client) SettlementFile(ctx context.Context, date string) ([]byte, error) {
 	raw, err := c.call(ctx, apiCall{
 		operation: "settlement_file", method: http.MethodGet, path: "/v1/settlements/" + url.PathEscape(date), limit: maxSettlementFile,
@@ -198,7 +197,7 @@ func (c *Client) SettlementFile(ctx context.Context, date string) ([]byte, error
 	return raw, err
 }
 
-// lookup tries once: the job that asks retries on its own schedule, so there is no retry inside a retry.
+// lookup tries once: the asking job retries on its own schedule.
 func (c *Client) lookup(ctx context.Context, operation, path string) (funding.BankTransaction, error) {
 	raw, err := c.call(ctx, apiCall{operation: operation, method: http.MethodGet, path: path, limit: maxResponseBody})
 	if err != nil {
@@ -207,14 +206,14 @@ func (c *Client) lookup(ctx context.Context, operation, path string) (funding.Ba
 	return decode(raw)
 }
 
-// apiCall is one call to the bank: key is the idempotency key, empty for lookups; limit caps the reply.
+// apiCall is one call to the bank; key is empty for lookups.
 type apiCall struct {
 	operation, method, path, key string
 	body                         []byte
 	limit                        int64
 }
 
-// call is one attempt through the breaker, classified as success, definite refusal or unknown outcome.
+// call is one attempt through the breaker: success, refusal or no answer.
 func (c *Client) call(ctx context.Context, r apiCall) (raw []byte, err error) {
 	ctx, span := c.tracer.Start(ctx, "bank."+r.operation, trace.WithSpanKind(trace.SpanKindClient))
 	defer func() {

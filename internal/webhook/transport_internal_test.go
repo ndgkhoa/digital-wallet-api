@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newTransport is unexported, and its limits are only visible on the transport itself.
+// newTransport's limits are only visible on the transport itself.
 func TestNewTransport_ClosesIdleConnectionsAndRefusesProxies(t *testing.T) {
 	t.Parallel()
 

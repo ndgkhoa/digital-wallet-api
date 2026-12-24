@@ -117,7 +117,7 @@ type errorMapping struct {
 	fields []httpserver.FieldError
 }
 
-// handlerError answers 503 on a deadline: the transaction rolled back, so a retry is safe.
+// handlerError answers 503 on a deadline: the transaction rolled back.
 func handlerError(c *gin.Context, err error) {
 	_ = c.Error(err)
 	if c.Writer.Written() || pinProblem(c, err) {

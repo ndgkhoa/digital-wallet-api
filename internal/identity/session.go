@@ -35,7 +35,7 @@ type TokenConfig struct {
 	Issuer   string
 	Audience string
 	TTL      time.Duration
-	// Keys maps a key ID to its Ed25519 seed; every key verifies, only ActiveKeyID signs.
+	// Keys maps key IDs to Ed25519 seeds; all verify, only ActiveKeyID signs.
 	Keys        map[string]ed25519.PrivateKey
 	ActiveKeyID string
 }
@@ -125,7 +125,7 @@ func (t *AccessTokens) Verify(raw string) (Actor, error) {
 	return Actor{UserID: userID, SessionID: sessionID, Role: claims.Role}, nil
 }
 
-// newRefreshToken returns an opaque token and the SHA-256 digest stored in its place.
+// newRefreshToken returns an opaque token and the digest stored for it.
 func newRefreshToken() (string, []byte) {
 	raw := make([]byte, refreshTokenBytes)
 	_, _ = rand.Read(raw)
@@ -133,7 +133,7 @@ func newRefreshToken() (string, []byte) {
 	return token, refreshTokenDigest(token)
 }
 
-// refreshTokenDigest needs no salt or slow hash: the token carries 256 random bits.
+// refreshTokenDigest needs no salt: the token carries 256 random bits.
 func refreshTokenDigest(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]

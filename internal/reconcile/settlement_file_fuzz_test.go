@@ -9,7 +9,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
-// FuzzParseFile checks that any input is refused or read back the same from its raw lines.
+// FuzzParseFile checks any input is refused or read back from its raw lines.
 func FuzzParseFile(f *testing.F) {
 	f.Add(file("2026-12-21,DP01,deposit,DEP-ABCDEFGHIJ,250000,VND"))
 	f.Add(file(`2026-12-21,PO02,payout,"WDR-1,""2""",100000,VND`))

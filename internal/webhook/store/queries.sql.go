@@ -298,7 +298,7 @@ const lockMerchantEndpoints = `-- name: LockMerchantEndpoints :exec
 SELECT pg_advisory_xact_lock(hashtextextended('webhook-endpoints:' || $1::uuid::text, 0))
 `
 
-// Two endpoints added at once cannot pass the limit together; merchants rows are not the app's to lock.
+// Serialises endpoint adds per merchant; merchants rows are not ours to lock.
 func (q *Queries) LockMerchantEndpoints(ctx context.Context, merchantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockMerchantEndpoints, merchantID)
 	return err

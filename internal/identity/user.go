@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	// NIST SP 800-63B-4: 15 for a password that alone signs the user in, as here; at most 128 stays above its 64.
+	// NIST SP 800-63B-4 asks 15 when a password alone signs in; 128 is above 64.
 	minPasswordLength = 15
 	maxPasswordLength = 128
 	maxFullNameLength = 100

@@ -21,7 +21,7 @@ const (
 	payoutEventPrefix = "payout."
 )
 
-// maxBankTransactionID is the longest bank transaction ID stored, as the column allows.
+// maxBankTransactionID is the column's limit.
 const maxBankTransactionID = 64
 
 var (

@@ -1,4 +1,4 @@
-// Package banksim is a bank for tests and local runs: slow, silent or repeating when asked to be.
+// Package banksim is a test bank: slow, silent or repeating when asked.
 package banksim
 
 import (
@@ -56,7 +56,7 @@ func New(clk clock.Clock, location *time.Location) *Bank {
 	}
 }
 
-// Payout records a payout once per idempotency key; a repeat returns the first and false.
+// Payout records a payout once per idempotency key; a repeat returns the first.
 func (b *Bank) Payout(key, reference, accountNumber string, amount int64, currency string, faults Faults) (Transaction, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -72,7 +72,7 @@ func (b *Bank) Payout(key, reference, accountNumber string, amount int64, curren
 	return *t, true
 }
 
-// Deposit records money that arrived for a payment reference, with the faults asked for.
+// Deposit records money arriving for a payment reference, with faults.
 func (b *Bank) Deposit(reference string, amount int64, currency string, faults Faults) Transaction {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -85,7 +85,7 @@ func (b *Bank) Deposit(reference string, amount int64, currency string, faults F
 	return *t
 }
 
-// Settle ends a processing payout with the faults it was sent with, and those given here.
+// Settle ends a processing payout with its faults and those given here.
 func (b *Bank) Settle(id string, faults Faults) (Transaction, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -123,13 +123,13 @@ func (b *Bank) ByReference(reference string) (Transaction, error) {
 	return Transaction{}, fmt.Errorf("payout %s: %w", reference, ErrNotFound)
 }
 
-// Totals is what the bank moved: every deposit it received and every payout it paid, in minor units.
+// Totals is every deposit received and payout paid, in minor units.
 type Totals struct {
 	Deposited int64 `json:"deposited"`
 	PaidOut   int64 `json:"paid_out"`
 }
 
-// Totals sums everything the bank recorded, for an invariant checker to compare with the wallet's books.
+// Totals sums the bank's records, for the invariant checker.
 func (b *Bank) Totals() Totals {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -145,7 +145,7 @@ func (b *Bank) Totals() Totals {
 	return t
 }
 
-// Settled lists the daily file's rows for a business date, oldest first, with the file faults applied.
+// Settled lists a date's file rows, oldest first, with file faults applied.
 func (b *Bank) Settled(date string) []Transaction {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -168,7 +168,7 @@ func (b *Bank) Settled(date string) []Transaction {
 	return out
 }
 
-// settledOn is today's business date, or tomorrow's for a transaction past the cut-off.
+// settledOn is today's business date, or tomorrow's past the cut-off.
 func (b *Bank) settledOn(faults Faults) string {
 	day := b.clock.Now().In(b.location)
 	if faults.SettleNextDay {
