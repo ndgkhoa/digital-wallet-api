@@ -79,7 +79,7 @@ generated: generate ## Fail if generated code is not up to date
 
 lint-alerts: ## Check the Prometheus configuration and rules, and run the alert tests
 	docker run --rm -v "$(CURDIR)/deploy/prometheus:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool $(PROMETHEUS_IMAGE) check config prometheus.yml
-	docker run --rm -v "$(CURDIR)/deploy/prometheus:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool $(PROMETHEUS_IMAGE) test rules alerts_test.yml
+	docker run --rm -v "$(CURDIR)/deploy/prometheus:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool $(PROMETHEUS_IMAGE) test rules alerts_test.yml recording_test.yml
 
 lint-sql: $(NODE_DEPS) ## Lint migrations and check the generated queries are current
 	$(SQUAWK) --config .squawk.toml migrations/*.sql

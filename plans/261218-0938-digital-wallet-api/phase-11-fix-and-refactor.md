@@ -32,11 +32,11 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - Docs review: every doc checked against code, CI and GitHub settings. Eighteen claims that disagreed with the code fixed; rules nobody ran either automated or removed (definition of ready, 429 objective, error budget policy until production); three objectives without an SLI marked as such; Bruno reaches `wallet_frozen`; `AGENTS.md` gains commands, traps and workflow; diagrams aligned and the README cut to what `docs/` does not already say. GitHub: `commits` required, Dependabot security updates on, rebase merges only, merged branches deleted.
 - Development tools (PR #34): the 12 Dependabot alerts, all in tools, cleared on `develop`. gitleaks reads archives through `mholt/archives` v0.1.5 with the patched rar and xz readers (raising rardecode alone broke its build, so Dependabot's #31 and #32 were closed); npm overrides lift what Bruno CLI 4.4.0 pins. Security updates target `main`, the default branch the owner keeps, so each is redone on `develop`.
 - Actions pinned by full commit SHA with the release in a comment, by the owner's choice on 2026-12-24 after the March 2026 trivy-action tag compromise (46 of 61 surveyed repositories pin this way); zizmor's `hash-pin` policy fails CI on a tag.
+- SLIs for the three objectives that had none: the worker measures a reported withdrawal's wait from callback to final state and a first-try webhook's wait from queue to 2xx, and counts each business date reconciled by 06:00 (a date without a file is late, once due); 30-day ratios in `recording.yml`, tested in `recording_test.yml`. The breaker log line the docs review asked for already existed in `bank.Client.call`; that finding was wrong.
 
 ## Next
-- SLIs for withdrawal settled, webhook delivered and reconciliation done, with recording rules; a log line when the bank's circuit breaker changes state.
 - An upgrade test (previous release beside the new one on the new schema) and a smoke run of the published image in the release workflow.
-- Fix the flaky `TestRateLimits_BankCallbacksHaveTheirOwnBucket`: a Redis call slower than 500 ms under a loaded `make check` lets the request through without headers.
+- Fix tests that fail only on an overloaded machine (load above 20 on 10 CPUs): `TestRateLimits_BankCallbacksHaveTheirOwnBucket` (a Redis call over 500 ms lets the request through without headers) and the concurrency tests on one account (`TestCaptureAndRefund_ConcurrentlyKeepTheBooks`, `TestWithdraw_ConcurrentRequestsNeverOverdraw`, `TestTransfers_PagesShowFailuresAndAcceptWalletIDs`), whose waits pass the app role's 2 s `lock_timeout`.
 - Release v1.0.1 with the fixes since v1.0.0.
 
 ## Success criteria

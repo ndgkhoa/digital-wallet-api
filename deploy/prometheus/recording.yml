@@ -95,3 +95,21 @@ groups:
         expr: >
           1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[6h]))
           / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[6h]))
+
+  # Objectives without a burn-rate alert: their ratio over the 30-day window.
+  - name: slo-30d
+    interval: 5m
+    rules:
+      - record: wallet:withdrawal_settled_late:ratio_30d
+        expr: >
+          1 - sum(increase(wallet_funding_withdrawal_report_delay_seconds_bucket{le="900"}[30d]))
+          / sum(increase(wallet_funding_withdrawal_report_delay_seconds_count[30d]))
+      - record: wallet:webhook_delivered_late:ratio_30d
+        expr: >
+          1 - sum(increase(wallet_webhook_delivery_delay_seconds_bucket{le="60"}[30d]))
+          / sum(increase(wallet_webhook_delivery_delay_seconds_count[30d]))
+      # Every worker reads the same database, so take one worker's count.
+      - record: wallet:reconciliation_late:ratio_30d
+        expr: >
+          max(increase(wallet_reconcile_days_total{on_time="false"}[30d]))
+          / (max(increase(wallet_reconcile_days_total{on_time="false"}[30d])) + max(increase(wallet_reconcile_days_total{on_time="true"}[30d])))
