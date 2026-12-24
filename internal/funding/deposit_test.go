@@ -2,6 +2,7 @@ package funding_test
 
 import (
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -189,5 +190,22 @@ func TestDepositsConfirm_FailedWriteLeavesNoPostingAndCanBeRetried(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, funding.Credited, retried.Status())
 	require.Equal(t, int64(100_000), f.balance(t, wallet.AccountID), "the failed attempt posted nothing")
+	f.requireLedgerConsistent(t)
+}
+
+func TestDepositsConfirm_CreditsAReferenceWrittenAsBanksPassItOn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	wallet := f.wallet(t, "0901000001")
+	reference := f.reference(t, wallet)
+	written := "NGUYEN VAN A chuyen tien " + strings.ToLower(strings.ReplaceAll(reference, "-", "")) + " nap vi"
+	received := f.bank.Deposit(written, 500_000, "VND", banksim.Faults{})
+
+	deposit, err := f.deposits.Confirm(t.Context(), received.ID)
+
+	require.NoError(t, err)
+	require.Equal(t, funding.Credited, deposit.Status())
+	require.Equal(t, reference, deposit.Reference())
+	require.Equal(t, int64(500_000), f.balance(t, wallet.AccountID))
 	f.requireLedgerConsistent(t)
 }

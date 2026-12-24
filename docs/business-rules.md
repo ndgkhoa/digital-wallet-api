@@ -29,7 +29,7 @@ Rules about time and money that every domain applies the same way. Values marked
 - Limits are checked inside the transaction, after the accounts are locked.
 
 ## Deposits
-- Each wallet has one deposit reference, `DEP-` plus 10 base32 characters, made the first time the customer asks for it. The customer writes it in the description of a bank transfer.
+- Each wallet has one deposit reference, `DEP-` plus 10 base32 characters, made the first time the customer asks for it. The customer writes it in the description of a bank transfer. Banks pass that text on changed, so the reference is found in it in any case, with the dash kept, dropped or turned into a space, among other words. Text with no reference, or with two different ones, sends the money to `suspense`; the deposit keeps the first 64 characters of what the payer wrote.
 - A bank callback is only a hint. Money moves after the bank's own record, read with a status query, shows a received deposit; the amount credited is the bank's amount, not the callback's.
 - A deposit is posted once per bank transaction ID: debit `bank_settlement`, credit the wallet. With no reference, an unknown one, or a wallet that is not active or not in the deposit's currency, the credit goes to `suspense` for operators instead.
 
