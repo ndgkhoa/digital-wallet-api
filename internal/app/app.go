@@ -68,6 +68,10 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, deps.close()) }()
+	httpMetrics, err := httpserver.NewMetrics(registry)
+	if err != nil {
+		return err
+	}
 	router, err := httpapi.NewRouter( //nolint:contextcheck // handlers use each request's own context
 		httpapi.RouterConfig{
 			TrustedProxies: cfg.HTTP.TrustedProxies, RequestTimeout: cfg.HTTP.RequestTimeout, BodyLimit: cfg.HTTP.BodyLimit,
@@ -75,7 +79,7 @@ func Serve(ctx context.Context, cfg Config, info Info) (err error) {
 		},
 		httpapi.RouterDeps{
 			Logger:       logger,
-			Metrics:      httpserver.NewMetrics(registry),
+			Metrics:      httpMetrics,
 			Registry:     registry,
 			Identity:     deps.identity,
 			Ledger:       deps.ledger,
