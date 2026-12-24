@@ -5,8 +5,6 @@ import (
 	"log/slog"
 	"runtime"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	goredis "github.com/redis/go-redis/v9"
@@ -27,6 +25,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/redis"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 // domain holds the services every adapter shares.

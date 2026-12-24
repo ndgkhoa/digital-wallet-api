@@ -3,11 +3,12 @@
 package sample
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+
+	_ "embed"
 )
 
 //go:embed data.json

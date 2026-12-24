@@ -12,12 +12,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
-
-	"github.com/prometheus/client_golang/prometheus"
-
 	"buf.build/go/protovalidate"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
+	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -30,6 +27,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 type Config struct {

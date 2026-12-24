@@ -10,14 +10,13 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/sealing"
-
 	"github.com/caarlos0/env/v11"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/sealing"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 

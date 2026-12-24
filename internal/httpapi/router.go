@@ -8,14 +8,12 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
-
-	"github.com/prometheus/client_golang/prometheus"
-
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
 	"github.com/ndgkhoa/digital-wallet-api/api"
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
