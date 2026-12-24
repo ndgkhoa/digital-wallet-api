@@ -59,8 +59,8 @@ Counted in Redis with the generic cell rate algorithm (`redis_rate`). Every resp
 | Role | Used by | Rights |
 |---|---|---|
 | `wallet_owner` | `wallet migrate` (`WALLET_DB_MIGRATE_URL`) | owns the schema; runs DDL |
-| `wallet_app` | `serve`, `worker` (`WALLET_DB_URL`) | `SELECT`, `INSERT` on journal and audit tables; `SELECT`, `INSERT`, `UPDATE` on the rest; no `DELETE` except idempotency and job cleanup; no DDL |
-| `wallet_readonly` | reports, `admin verify` | `SELECT` only |
+| `wallet_app` | `serve`, `worker` (`WALLET_DB_URL`) | `SELECT`, `INSERT` on journal and audit tables; `SELECT`, `INSERT`, `UPDATE` on the rest; `DELETE` only on River's job tables; no DDL. Idempotency keys are kept: `wallet verify` checks each against its transfer or withdrawal |
+| `wallet_readonly` | reports, and `wallet verify` when `WALLET_DB_URL` names it | `SELECT` only |
 
 Migrations grant rights explicitly. A test connects as `wallet_app` and checks that `UPDATE` and `DELETE` on postings and audit rows fail.
 
