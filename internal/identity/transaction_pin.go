@@ -132,7 +132,7 @@ func (s *Service) VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) e
 }
 
 // wrongPIN locks the PIN at the fifth wrong one, and blocks it at the third lock.
-func (s *Service) wrongPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID, a pinAttempts, now time.Time) (error, error) {
+func (s *Service) wrongPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID, a pinAttempts, now time.Time) (outcome, err error) {
 	repo := s.repo.WithTx(tx)
 	if a.failedAttempts+1 < maxPINAttempts {
 		a.failedAttempts++
