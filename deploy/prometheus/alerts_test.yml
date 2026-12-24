@@ -108,3 +108,96 @@ tests:
             exp_annotations:
               summary: "worker at worker:8081 has not answered a scrape for 5 minutes"
               runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#targetdown
+
+  - name: a merchant's capture failing counts against moving money
+    interval: 1m
+    input_series:
+      - series: wallet_grpc_requests_total{method="/wallet.v1.PaymentService/CapturePayment",code="OK",job="wallet",instance="wallet:8081"}
+        values: "0+60x70"
+      - series: wallet_grpc_requests_total{method="/wallet.v1.PaymentService/CapturePayment",code="Internal",job="wallet",instance="wallet:8081"}
+        values: "0+6x70"
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: MoveMoneyErrors
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "Moving money answers 5xx and burns its 30-day error budget 14.4 times too fast"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#movemoneyerrors
+
+  - name: a job left waiting for ten minutes pages
+    interval: 1m
+    input_series:
+      - series: wallet_job_oldest_waiting_seconds{kind="webhook.requested",job="worker",instance="worker:8081"}
+        values: "500+60x10"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: JobWaitingTooLong
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: JobWaitingTooLong
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              kind: webhook.requested
+            exp_annotations:
+              summary: "A webhook.requested job has waited 18m 20s for a worker"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#jobwaitingtoolong
+
+  - name: a discarded job opens a ticket
+    interval: 1m
+    input_series:
+      - series: wallet_jobs{kind="deposit.reported",state="discarded",job="worker",instance="worker:8081"}
+        values: "0x30 1x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: JobsDiscarded
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: JobsDiscarded
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              kind: deposit.reported
+            exp_annotations:
+              summary: "deposit.reported jobs were given up in the last hour; River keeps them a week"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#jobsdiscarded
+
+  - name: rate limits skipped while Redis is down open a ticket
+    interval: 1m
+    input_series:
+      - series: wallet_ratelimit_bypassed_total{rule="ip",job="wallet",instance="wallet:8081"}
+        values: "0x10 5x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RateLimitBypassed
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RateLimitBypassed
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: "Requests went through uncounted by the rate limits because Redis was unavailable"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#ratelimitbypassed
+
+  - name: waiting for Postgres connections opens a ticket
+    interval: 1m
+    input_series:
+      - series: wallet_db_pool_empty_acquire_wait_seconds_total{job="wallet",instance="wallet:8081"}
+        values: "0+30x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DatabasePoolExhausted
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DatabasePoolExhausted
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              job: wallet
+              instance: wallet:8081
+            exp_annotations:
+              summary: "wallet at wallet:8081 spends 500m s a second waiting for a Postgres connection"
+              runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#databasepoolexhausted

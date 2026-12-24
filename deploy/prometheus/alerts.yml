@@ -114,3 +114,33 @@ groups:
         annotations:
           summary: "{{ $labels.job }} at {{ $labels.instance }} has not answered a scrape for 5 minutes"
           runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#targetdown
+      - alert: JobWaitingTooLong
+        expr: max by (kind) (wallet_job_oldest_waiting_seconds) > 600
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "A {{ $labels.kind }} job has waited {{ $value | humanizeDuration }} for a worker"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#jobwaitingtoolong
+      - alert: JobsDiscarded
+        expr: max by (kind) (delta(wallet_jobs{state="discarded"}[1h])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.kind }} jobs were given up in the last hour; River keeps them a week"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#jobsdiscarded
+      - alert: RateLimitBypassed
+        expr: sum(increase(wallet_ratelimit_bypassed_total[10m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Requests went through uncounted by the rate limits because Redis was unavailable"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#ratelimitbypassed
+      - alert: DatabasePoolExhausted
+        expr: max by (job, instance) (rate(wallet_db_pool_empty_acquire_wait_seconds_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} at {{ $labels.instance }} spends {{ $value | humanize }} s a second waiting for a Postgres connection"
+          runbook_url: https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/runbook.md#databasepoolexhausted
