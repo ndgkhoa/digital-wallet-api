@@ -10,7 +10,7 @@ Go has no classes or inheritance. We still design with objects, the Go way:
 |---|---|
 | Encapsulation | Domain types keep fields unexported. State changes only through methods that check the rules: `transfer.Complete()`, never `t.Status = "completed"`. |
 | Valid on creation | A constructor returns `(T, error)` and rejects invalid input: `money.New(minor, currency)`. A value that exists is valid. |
-| Composition over inheritance | Structs hold other structs as fields. Embedding only for `WorkerDefaults` and generated code, never to reuse behaviour. |
+| Composition over inheritance | Structs hold other structs as fields. Embedding only where a library asks for it (`river.WorkerDefaults`, `river.MiddlewareDefaults`, `jwt.RegisteredClaims`) and in generated code, never to reuse behaviour. |
 | Polymorphism | Small interfaces (one to three methods) declared where they are used: `FeePolicy`, `BankLookup`, `Clock`. |
 | Single responsibility | One type, one reason to change: the aggregate holds rules, the repository holds SQL, the service holds the order of steps, the handler holds HTTP. |
 | Dependency inversion | A service depends on interfaces for things outside the process (bank, clock, event publisher) and on concrete types for our own code. |
