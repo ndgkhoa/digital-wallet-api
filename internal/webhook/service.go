@@ -112,23 +112,22 @@ func (s *Service) Deliveries(ctx context.Context, merchantID, before uuid.UUID, 
 
 // Redeliver queues a delivery again under its first webhook-id.
 func (s *Service) Redeliver(ctx context.Context, merchantID, id uuid.UUID) (Delivery, error) {
-	var d Delivery
-	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+	d, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Delivery, error) {
 		repo := s.repo.WithTx(tx)
-		var err error
-		if d, err = repo.lockDelivery(ctx, id); err != nil {
-			return err
+		d, err := repo.lockDelivery(ctx, id)
+		if err != nil {
+			return Delivery{}, err
 		}
 		if d.merchantID != merchantID {
-			return ErrDeliveryNotFound
+			return Delivery{}, ErrDeliveryNotFound
 		}
 		if !d.redeliver(s.deps.Clock.Now()) {
-			return nil
+			return d, nil
 		}
 		if err := repo.updateDelivery(ctx, d); err != nil {
-			return err
+			return Delivery{}, err
 		}
-		return s.deps.Jobs.WebhookRequested(ctx, tx, d.id)
+		return d, s.deps.Jobs.WebhookRequested(ctx, tx, d.id)
 	})
 	if err != nil {
 		return Delivery{}, fmt.Errorf("redeliver webhook %s: %w", id, err)

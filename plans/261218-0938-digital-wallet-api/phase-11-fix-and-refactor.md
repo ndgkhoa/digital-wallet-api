@@ -49,6 +49,7 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
   - The contract error type is `contractViolationError`; domain errors reuse the schema's field codes through constants.
   - gRPC status reasons used more than once are constants.
   - Every command is checked by an unexported `validate` (the code standards said `Validate()`); registration keeps the phone number it parsed instead of dropping the error; the PIN rules are tested through `SetPIN`.
+  - Five more transactions return their result with `InTxValue`; registration splits the merchant check from the error check.
 
 ## Next
 - Postgres 19 (Dependabot #50) waits for the owner's decision.
