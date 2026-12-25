@@ -40,5 +40,9 @@ unexpected=$(comm -23 <(echo "$failed") <(echo "$allowed") | sed '/^$/d')
 if [ -n "$unexpected" ]; then
   echo "the new release breaks what $previous's clients did:"; echo "$unexpected"; exit 1
 fi
+stale=$(comm -13 <(echo "$failed") <(echo "$allowed") | sed '/^$/d')
+if [ -n "$stale" ]; then
+  echo "listed in known-changes.txt but no longer failing; remove:"; echo "$stale"; exit 1
+fi
 WALLET_IMAGE=$new "${compose[@]}" run --rm --no-deps wallet verify
 echo "upgrade from $previous passed"
