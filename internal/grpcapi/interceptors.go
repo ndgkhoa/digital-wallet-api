@@ -146,7 +146,7 @@ func validate(v protovalidate.Validator) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		if msg, ok := req.(proto.Message); ok {
 			if err := v.Validate(msg); err != nil {
-				return nil, statusError(codes.InvalidArgument, "validation_failed", err.Error())
+				return nil, statusError(codes.InvalidArgument, reasonValidationFailed, err.Error())
 			}
 		}
 		return handler(ctx, req)

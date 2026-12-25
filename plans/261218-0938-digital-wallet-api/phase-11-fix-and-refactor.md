@@ -47,6 +47,7 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - Released v1.1.0 on 2026-12-25: four `feat` commits since v1.0.0 (wallet freeze, transfer quote) made it a minor release.
 - Whole-repo clean-code review after v1.1.0 (`plans/reports/final-review-261225-0916-code-standards-and-clean-code-whole-repo-report.md`, not committed), fixed as refactors:
   - The contract error type is `contractViolationError`; domain errors reuse the schema's field codes through constants.
+  - gRPC status reasons used more than once are constants.
 
 ## Next
 - Postgres 19 (Dependabot #50) waits for the owner's decision.
