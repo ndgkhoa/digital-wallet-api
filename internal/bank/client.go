@@ -33,6 +33,8 @@ const (
 	maxResponseBody    = 64 << 10
 	// maxSettlementFile fits a day of 500,000 rows with room to spare.
 	maxSettlementFile = 64 << 20
+	// keepAlive is http.DefaultTransport's; net.Dialer alone would use 15s.
+	keepAlive = 30 * time.Second
 )
 
 // The client speaks funding's port, so its errors are funding's.
@@ -148,7 +150,7 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 // newTransport keeps Go's default transport limits and bounds the dial.
 func newTransport(connectTimeout time.Duration) *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: keepAlive}).DialContext
 	return t
 }
 

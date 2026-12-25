@@ -14,7 +14,11 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
 )
 
-const checkTimeout = 2 * time.Second
+const (
+	checkTimeout = 2 * time.Second
+	// maxLevelBody fits the longest level name, such as "ERROR-4".
+	maxLevelBody = 16
+)
 
 type Check struct {
 	Name string
@@ -47,7 +51,7 @@ func NewAdminHandler(deps AdminDeps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"level": deps.Level.Level().String()})
 	})
 	mux.HandleFunc("PUT /loglevel", func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(io.LimitReader(r.Body, 16))
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxLevelBody))
 		if err != nil || deps.Level.UnmarshalText(body) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "level must be debug, info, warn or error"})
 			return
