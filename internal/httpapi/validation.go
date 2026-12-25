@@ -23,14 +23,21 @@ const (
 	unknownPropertyReason = "property %q is unsupported"
 )
 
-type contractViolation struct {
+// Domain errors reuse the schema's field codes, so clients see one set.
+const (
+	fieldInvalid  = "invalid"
+	fieldRequired = "required"
+	fieldPattern  = "pattern"
+)
+
+type contractViolationError struct {
 	fields               []httpserver.FieldError
 	unsupportedMediaType bool
 	unauthenticated      bool
 	forbidden            bool
 }
 
-func (v *contractViolation) Error() string {
+func (v *contractViolationError) Error() string {
 	return "request does not match the API contract"
 }
 
@@ -50,7 +57,7 @@ func ValidateRequests(spec *openapi3.T, authenticate openapi3filter.Authenticati
 	}
 	return func(c *gin.Context) {
 		err := ginmiddleware.ValidateRequestFromContext(c, router, options)
-		var contract *contractViolation
+		var contract *contractViolationError
 		switch {
 		case err == nil:
 			c.Next()
@@ -75,12 +82,12 @@ func ValidateRequests(spec *openapi3.T, authenticate openapi3filter.Authenticati
 }
 
 // missing reports a required header or parameter that has its own error code.
-func (v *contractViolation) missing(field string) bool {
-	return slices.Contains(v.fields, httpserver.FieldError{Field: field, Code: "required"})
+func (v *contractViolationError) missing(field string) bool {
+	return slices.Contains(v.fields, httpserver.FieldError{Field: field, Code: fieldRequired})
 }
 
-func violation(errs openapi3.MultiError) *contractViolation {
-	result := &contractViolation{}
+func violation(errs openapi3.MultiError) *contractViolationError {
+	result := &contractViolationError{}
 	for _, err := range errs {
 		var requestErr *openapi3filter.RequestError
 		var securityErr *openapi3filter.SecurityRequirementsError
@@ -89,7 +96,7 @@ func violation(errs openapi3.MultiError) *contractViolation {
 			result.forbidden = !slices.ContainsFunc(securityErr.Errors, func(e error) bool { return !errors.Is(e, errForbidden) })
 			result.unauthenticated = !result.forbidden
 		case !errors.As(err, &requestErr):
-			result.fields = append(result.fields, httpserver.FieldError{Field: "request", Code: "invalid"})
+			result.fields = append(result.fields, httpserver.FieldError{Field: "request", Code: fieldInvalid})
 		case strings.HasPrefix(requestErr.Reason, contentTypeReason):
 			result.unsupportedMediaType = true
 		case requestErr.Parameter != nil:
@@ -106,12 +113,12 @@ func violation(errs openapi3.MultiError) *contractViolation {
 
 func parameterCode(err *openapi3filter.RequestError) string {
 	if errors.Is(err.Err, openapi3filter.ErrInvalidRequired) {
-		return "required"
+		return fieldRequired
 	}
 	if schemaErr, ok := errors.AsType[*openapi3.SchemaError](err.Err); ok {
 		return snakeCase(schemaErr.SchemaField)
 	}
-	return "invalid"
+	return fieldInvalid
 }
 
 func bodyFields(err error) []httpserver.FieldError {
@@ -123,11 +130,11 @@ func bodyFields(err error) []httpserver.FieldError {
 		return fields
 	}
 	if errors.Is(err, openapi3filter.ErrInvalidRequired) {
-		return []httpserver.FieldError{{Field: "body", Code: "required"}}
+		return []httpserver.FieldError{{Field: "body", Code: fieldRequired}}
 	}
 	var schemaErr *openapi3.SchemaError
 	if !errors.As(err, &schemaErr) {
-		return []httpserver.FieldError{{Field: "body", Code: "invalid"}}
+		return []httpserver.FieldError{{Field: "body", Code: fieldInvalid}}
 	}
 	pointer := schemaErr.JSONPointer()
 	code := snakeCase(schemaErr.SchemaField)
@@ -145,7 +152,7 @@ func bodyFields(err error) []httpserver.FieldError {
 
 func snakeCase(camel string) string {
 	if camel == "" {
-		return "invalid"
+		return fieldInvalid
 	}
 	var b strings.Builder
 	for i, r := range camel {
