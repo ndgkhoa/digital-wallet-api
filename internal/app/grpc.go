@@ -71,6 +71,7 @@ func serveGRPC(ctx context.Context, logger *slog.Logger, addr string, srv *grpc.
 	case <-stopped:
 	case <-time.After(timeout):
 		srv.Stop()
+		<-stopped
 	}
 	if err := <-served; err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 		return fmt.Errorf("grpc server: %w", err)
