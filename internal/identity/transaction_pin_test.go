@@ -11,8 +11,10 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 )
 
-func TestSetPINCommand_Validate(t *testing.T) {
+func TestSetPIN_ChecksThePINRules(t *testing.T) {
 	t.Parallel()
+	f := newFixture(t)
+	actor := f.actor(t, "0912345678")
 	tests := []struct {
 		name    string
 		pin     string
@@ -31,9 +33,7 @@ func TestSetPINCommand_Validate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			err := identity.SetPINCommand{PIN: tt.pin}.Validate()
+			err := f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: tt.pin})
 
 			require.ErrorIs(t, err, tt.wantErr)
 		})

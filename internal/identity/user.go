@@ -45,18 +45,19 @@ type Profile struct {
 	CreatedAt   time.Time
 }
 
-func (c RegisterCommand) Validate() error {
-	if _, err := ParsePhoneNumber(c.PhoneNumber); err != nil {
-		return err
+func (c RegisterCommand) validate() (PhoneNumber, error) {
+	phone, err := ParsePhoneNumber(c.PhoneNumber)
+	if err != nil {
+		return "", err
 	}
 	if n := utf8.RuneCountInString(c.FullName); n < 1 || n > maxFullNameLength {
-		return fmt.Errorf("%w: full name must be 1 to %d characters", ErrInvalidRegistration, maxFullNameLength)
+		return "", fmt.Errorf("%w: full name must be 1 to %d characters", ErrInvalidRegistration, maxFullNameLength)
 	}
 	if n := utf8.RuneCountInString(c.Password); n < minPasswordLength || n > maxPasswordLength {
-		return fmt.Errorf("%w: password must be %d to %d characters", ErrInvalidRegistration, minPasswordLength, maxPasswordLength)
+		return "", fmt.Errorf("%w: password must be %d to %d characters", ErrInvalidRegistration, minPasswordLength, maxPasswordLength)
 	}
 	if commonPassword(c.Password) {
-		return ErrPasswordTooCommon
+		return "", ErrPasswordTooCommon
 	}
-	return nil
+	return phone, nil
 }

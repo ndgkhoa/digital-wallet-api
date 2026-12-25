@@ -62,7 +62,8 @@ func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, e
 
 // CreateUser is Register with any role, for seeding and staff tooling.
 func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role) (Profile, error) {
-	if err := cmd.Validate(); err != nil {
+	phone, err := cmd.validate()
+	if err != nil {
 		return Profile{}, err
 	}
 	if !role.Valid() {
@@ -71,7 +72,6 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 	if cmd.PrivacyPolicyVersion != s.cfg.PrivacyPolicyVersion {
 		return Profile{}, ErrPrivacyPolicyOutdated
 	}
-	phone, _ := ParsePhoneNumber(cmd.PhoneNumber)
 	hash, err := s.deps.Hasher.Hash(ctx, cmd.Password)
 	if err != nil {
 		return Profile{}, err
