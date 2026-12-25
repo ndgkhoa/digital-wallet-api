@@ -39,7 +39,7 @@ Branch protection on `develop` and `main` requires every one of these before a p
 
 | Gate | Checks |
 |---|---|
-| `commits` | Every commit message and the PR title (commitlint) |
+| `commits` | Every commit message and the PR title (commitlint), except Dependabot's, whose headers name long module paths |
 | `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff, `make lint-tests`, `lint-comments`, `lint-declarations` |
 | `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against the base branch, `buf lint` |
 | `lint-sql` | squawk on the migrations, `sqlc diff` (generated queries current) |

@@ -36,6 +36,8 @@ jobs:
         run: |
           git rev-list --no-merges "$BASE..$HEAD" > commits.txt
           while read -r commit; do
+            # Dependabot writes its own headers, as for the pull requests skipped above.
+            [ "$(git log -1 --format=%an "$commit")" = "dependabot[bot]" ] && continue
             git log -1 --format=%B "$commit" | make --silent commitlint
           done < commits.txt
 
