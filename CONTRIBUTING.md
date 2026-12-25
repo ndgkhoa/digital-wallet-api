@@ -6,7 +6,7 @@ Report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## Set up
 
-You need Go 1.27+, Docker, and the Node.js version in `.nvmrc` for the API, SQL and commit linters.
+You need Go 1.27+, Docker, the Node.js version in `.nvmrc` for the API, SQL and commit linters, and `jq` for `make test-upgrade`.
 
 ```bash
 git clone https://github.com/ndgkhoa/digital-wallet-api.git

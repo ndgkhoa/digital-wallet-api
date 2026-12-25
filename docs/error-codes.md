@@ -4,18 +4,18 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 
 ```json
 {
-  "type": "https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#insufficient_funds",
-  "title": "Insufficient funds",
-  "status": 422,
-  "code": "insufficient_funds",
-  "detail": "The available balance is lower than the amount plus the fee.",
+  "type": "https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed",
+  "title": "Validation failed",
+  "status": 400,
+  "code": "validation_failed",
+  "detail": "The request does not match the API contract.",
   "request_id": "0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77",
-  "errors": [{ "field": "amount", "code": "too_large" }]
+  "errors": [{ "field": "amount", "code": "pattern" }]
 }
 ```
 
 - `title` and `detail` are English and meant for developers. Apps show their own text, in Vietnamese or any language, chosen by `code`; the API does not translate.
-- `errors` appears only on `validation_failed`.
+- `errors` appears only on `validation_failed`. A field's `code` is the schema keyword it breaks, in snake case (`required`, `pattern`, `min_length`, `max_length`, `minimum`, `maximum`, `enum`, `format`), `unknown` for a field the schema does not know, `too_simple` or `too_common` for a PIN or password, and `invalid` otherwise.
 - **Retry** says what a client may do: *same key* means retry with the same `Idempotency-Key`; *no* means the request will fail again unchanged.
 
 ## Request and access

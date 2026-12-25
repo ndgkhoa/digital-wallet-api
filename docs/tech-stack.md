@@ -67,6 +67,7 @@ Each tool is pinned to an exact version. No `latest`.
 - Bruno CLI 4.4 pins dependencies with published advisories (axios, ws, domutils, faker, csv-parse, uuid, Google auth). `overrides` in `package.json` lift each to its patched release; the whole Bruno collection, with the JUnit reporter, passes on them. Drop an override once Bruno's own range includes the fix, and run the collection after changing any of them.
 - `tools/go.mod` raises `mholt/archives` above what gitleaks asks for, to v0.1.5, which reads rar and xz through the patched `rardecode` and `xz`. Raising `rardecode` alone breaks the gitleaks build.
 - gitleaks is a Go tool like the others, so the hook, CI and the nightly full-history scan use the same version. It runs its default rules; a finding checked and known safe goes in `.gitleaksignore` by fingerprint, never as an allowlist pattern.
+- `test/upgrade/run.sh` reads Bruno's JSON report with `jq`, which GitHub's runners carry; locally it is a prerequisite in CONTRIBUTING.
 - Docker images (oasdiff) are pinned in `Makefile`, other images in the workflow. Every action is pinned by its full commit SHA with the release in a comment (`actions/checkout@<sha> # v7.0.1`), as GitHub advises: a tag can be moved, as `trivy-action`'s were in March 2026. zizmor fails CI on an action pinned by tag; Dependabot updates the SHA and the comment together.
 
 ## Usage rules taken from the docs

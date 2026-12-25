@@ -120,7 +120,7 @@ internal/     domains, adapters and platform packages
 migrations/   SQL migrations, embedded in the binary
 bruno/        API collection with tests
 deploy/       Dockerfile, Compose files, Postgres roles, Prometheus rules, Grafana
-test/         k6 load scenarios and the chaos run
+test/         k6 load scenarios, the chaos run, the upgrade test and two lint checks
 docs/         standards, conventions and decisions
 ```
 

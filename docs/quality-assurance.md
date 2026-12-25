@@ -27,19 +27,20 @@ A change is done only when:
 | End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection | Every pull request |
 | Concurrency | Many goroutines on one account; the invariant checker after | go test -race | Every pull request |
 | Fault | SIGKILL of the service and the worker, a Postgres restart and the bank cut off, under transfers, withdrawals and deposits; then `wallet verify --simulator` and every acknowledged transfer checked (`make chaos`) | k6, Toxiproxy, `test/chaos/run.sh`; bank timeouts and lost replies also in Go tests | Nightly, ten runs on a pull request labelled `chaos`, and before release |
+| Upgrade | The last release with its data and its own Bruno collection, the new migrations under it, then the new image on that data and `wallet verify` (`make test-upgrade`) | Bruno, Docker Compose, `test/upgrade/run.sh` | Every pull request into `main` |
 | Load | Steady transfers, a spike, one merchant paid by everyone, withdrawals beside deposits called back twice and late; thresholds are the objectives; `wallet verify` after (`make load LOAD_SCENARIO=…`) | k6 | Before release, and on a pull request labelled `load-test` |
 | Fuzz | Settlement file parser, basis-point arithmetic | go test -fuzz, ten minutes a target | Nightly |
 
-Coverage is reported to Codecov, which fails a pull request whose new lines are less than 90% covered or that lowers the total by more than 1%. A coverage number never replaces the invariant tests.
+Coverage is reported to Codecov, whose check fails when a pull request's new lines are less than 90% covered or the total drops by more than 1%; it is reviewed before merging, not required by branch protection, since it can post late or not at all for docs. A coverage number never replaces the invariant tests.
 
 ### Automated gates
 
-Branch protection on `develop` and `main` requires every one of these, and Codecov, before a pull request can merge:
+Branch protection on `develop` and `main` requires every one of these before a pull request can merge, and `main` also requires `upgrade`:
 
 | Gate | Checks |
 |---|---|
 | `commits` | Every commit message and the PR title (commitlint) |
-| `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff |
+| `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff, `make lint-tests`, `lint-comments`, `lint-declarations` |
 | `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against the base branch, `buf lint` |
 | `lint-sql` | squawk on the migrations, `sqlc diff` (generated queries current) |
 | `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
@@ -92,7 +93,7 @@ Run on every pull request by each domain package's tests against Postgres. Each 
 Before merging the release pull request:
 - [ ] All gates green on `develop`, including nightly fault, fuzz and full-history secret scans from the last 24 hours.
 - [ ] The `load` workflow on `develop` meets the latency objectives in `docs/service-level-objectives.md`; the numbers go into `docs/benchmarks.md`.
-- [ ] The `upgrade` workflow passed on the release pull request (`make upgrade-test` locally): the last release with its data and its own Bruno collection, then the new migrations under it, then the new image on that data, called as the last release was, and `wallet verify`. A request the new release refuses on purpose is listed in `test/upgrade/known-changes.txt` with its reason.
+- [ ] The `upgrade` workflow passed on the release pull request (`make test-upgrade` locally): the last release with its data and its own Bruno collection, then the new migrations under it, then the new image on that data, called as the last release was, and `wallet verify`. A request the new release refuses on purpose is listed in `test/upgrade/known-changes.txt` with its reason.
 - [ ] The weekly `restore` workflow passed in the last seven days.
 - [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
 - [ ] README, runbook, `docs/configuration.md` and `.env.example` match the release.
