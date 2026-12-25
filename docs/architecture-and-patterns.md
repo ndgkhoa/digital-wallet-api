@@ -25,7 +25,7 @@ persistence     <domain>/repository.go, store/         maps rows to domain types
 platform        internal/platform/*                    database, telemetry, clock, ids
 ```
 
-Dependencies point down. The domain model imports nothing but `money`, `platform/clock` types, the value types `identity` shares (`Actor`, `Wallet`, `WalletRef`, `Role`) and the standard library. Each domain reads and writes only its own tables; it reaches another domain's data through that domain's exported API, such as `identity.Staff.ActiveRole` or `funding.Settled`.
+Dependencies point down. The domain model imports nothing but `money`, `platform/clock` types, the value types `identity` shares (`Actor`, `Wallet`, `WalletRef`, `Role`) and the standard library. Each domain reads and writes only its own tables; it reaches another domain's data through that domain's exported API, such as `identity.Staff.ActiveRole` or `funding.Settled`. One exception: the invariant checks of `wallet verify` (`transfer.KeyMismatches`, `funding.KeyMismatches`) join their table with `idempotency_keys` in one read-only query, because both sides must come from one snapshot and millions of IDs cannot page through two APIs.
 
 ## Same files in every domain
 
@@ -48,6 +48,8 @@ A domain that does not need one of these files leaves it out. It never adds a di
 A domain whose use cases sit on both sides of a job queue splits its service by side, one file each. `funding` has `deposit.go` and `withdrawals.go` for requests, `payouts.go` for what workers run, `inbox.go` for partner callbacks stored before a job acts on them, `bank.go` for the bank port and what crossed the bank by our books, and `bank_account.go` for the cipher of a sensitive field.
 
 `webhook` adds `sender.go` for the HTTP client that signs and posts, apart from the service that records deliveries.
+
+A service whose use cases serve different callers or concerns gives each group a file named after it: `transfer/quote.go`; `hold/approvals.go` for the customer's side of a payment; in `identity`, `session.go`, `transaction_pin.go`, `privacy.go`, `merchant.go`, `wallet.go` and `wallet_freeze.go`. Value objects and secrets have their own files: `identity/actor.go`, `phone_number.go`, `password_hasher.go`, `pin_hasher.go`, `common_secrets.go`; `ledger/account.go`, `entry.go`, `statement.go`.
 
 `reconcile` keeps the parts it can prove without a database in their own files: `settlement_file.go` parses the bank's file and `matching.go` pairs lines with ledger records as pure functions, so fuzz and property tests reach them directly. `settlement_break.go` is the aggregate, `service.go` imports files and runs a date, and `operations.go` holds what operators do to a break.
 

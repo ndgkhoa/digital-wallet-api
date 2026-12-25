@@ -41,6 +41,8 @@ internal/
 migrations/            goose SQL files, embedded
 bruno/                 API collection with tests
 test/load, test/chaos     k6 scenarios and the chaos run
+test/upgrade             upgrade test from the last release
+test/lint                comment and declaration checks
 deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 ```
 
@@ -153,4 +155,4 @@ Tests follow [testing conventions](testing-conventions.md). In short: real Postg
 - [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `idempotency`, `transfer`, `jobs`, `funding`, `bank`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
 - Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
 - One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
-- Branches: `type/short-description` from `develop`, merged into `develop` by a pull request. `develop` merges to `main` for a release. Both are protected: green CI, linear history, rebase merges only, no force pushes. A merged branch is deleted.
+- Branches: `type/short-description` from `develop`, merged into `develop` by a pull request with a rebase, so `develop` stays linear. `develop` merges to `main` for a release with a merge commit, as git-flow does, so `main` shows each release's merge; the release commit comes back to `develop` by a rebased pull request. Both branches are protected: green CI, no force pushes, no deletion; `main` also needs the `upgrade` check. A merged branch is deleted.
