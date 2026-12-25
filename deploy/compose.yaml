@@ -16,7 +16,7 @@ x-wallet-env: &wallet-env
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     # Tuned for write-heavy load as pgtune suggests; image defaults stalled commits.
     command:
       - postgres
