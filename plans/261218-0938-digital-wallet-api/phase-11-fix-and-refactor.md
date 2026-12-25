@@ -1,7 +1,7 @@
 ---
 phase: 11
 title: "Fix and refactor"
-status: in-progress
+status: completed
 priority: P1
 dependencies: [10]
 ---
@@ -53,10 +53,12 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
   - Audit detail keys and the masked phone lengths are named.
   - The bank keep-alive (30 s, as `http.DefaultTransport`; `net.Dialer` alone would use 15 s) and the log-level body limit are named.
   - The bank simulator stops late callbacks with a channel, not a stored context, and takes faults instead of a flag.
+  - The gRPC server waits for its graceful-stop goroutine after a forced stop.
+  - Upward arrows in the README and architecture diagrams end below the box, as downward ones end above it, instead of on its border.
 
 ## Next
 - Postgres 19 (Dependabot #50) waits for the owner's decision.
 
 ## Success criteria
-- [ ] `make check`, CI and the nightly chaos and fuzz runs stay green after every change.
-- [ ] No open finding from the review report that is in scope.
+- [x] `make check`, CI and the nightly chaos and fuzz runs stay green after every change.
+- [x] No open finding from the review report that is in scope.
