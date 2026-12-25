@@ -43,6 +43,7 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - Review refactors: 26 declarations below functions in 22 files moved up (14 added since v1.0.0) and `make lint-declarations` guards the rule, which now allows a type's constants right after it; the job metrics live in one file; `wrongPIN` names its outcome and error; timeliness keys dates as strings and loses a dead branch, and its test is one case per test.
 - PR #36 (recorded late): every diagram line meets its box at a junction or an arrow.
 - Review docs: QA no longer claims Codecov is required, and lists the upgrade test and every lint the gate runs; layouts name `test/upgrade` and `test/lint`; the architecture doc writes down the one cross-domain read (the invariant joins of `wallet verify`) and the files each domain adds; error-codes' example is a real validation failure and the field codes are listed; `make test-upgrade` warns that it replaces the stack, fails on a stale known change, and needs `jq`, now a listed prerequisite; merging into `main` is a merge commit with `upgrade` required, as git-flow does.
+- The `commits` gate skips Dependabot's commits inside a range too, as it skips its pull requests: the v1.1.0 release pull request failed on d092c84, a Dependabot header of 76 characters.
 ## Next
 - Release v1.1.0: four `feat` commits since v1.0.0 (wallet freeze, transfer quote) make it a minor release.
 
