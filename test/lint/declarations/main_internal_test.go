@@ -19,6 +19,7 @@ func TestLate_ReportsADeclarationBelowAFunction(t *testing.T) {
 		{name: "types and constants first", src: "package p\n\ntype T int\n\nconst A T = 1\n\nfunc F() {}\n"},
 		{name: "a type after a function", src: "package p\n\nfunc F() {}\n\ntype T int\n", want: 1},
 		{name: "a variable after a method", src: "package p\n\ntype T int\n\nfunc (T) M() {}\n\nvar v = 1\n", want: 1},
+		{name: "a file that does not parse", src: "package p\n\nfunc {\n", want: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
