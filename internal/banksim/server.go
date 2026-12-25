@@ -22,6 +22,7 @@ const (
 	// callbackAttempts and callbackFirstRetry give a restarting wallet about 15 s.
 	callbackAttempts   = 6
 	callbackFirstRetry = 500 * time.Millisecond
+	callbackTimeout    = 5 * time.Second
 )
 
 // Config says where callbacks go, how they are signed and how long a payout takes.
@@ -38,8 +39,7 @@ type Server struct {
 	clock  clock.Clock
 	logger *slog.Logger
 	client *http.Client
-	ctx    context.Context
-	cancel context.CancelFunc
+	stop   chan struct{}
 	wg     sync.WaitGroup
 }
 
@@ -57,8 +57,7 @@ type Event struct {
 }
 
 func NewServer(b *Bank, cfg Config, clk clock.Clock, logger *slog.Logger) *Server {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &Server{bank: b, cfg: cfg, clock: clk, logger: logger, client: &http.Client{Timeout: 5 * time.Second}, ctx: ctx, cancel: cancel}
+	return &Server{bank: b, cfg: cfg, clock: clk, logger: logger, client: &http.Client{Timeout: callbackTimeout}, stop: make(chan struct{})}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -74,7 +73,7 @@ func (s *Server) Handler() http.Handler {
 
 // Close cancels late callbacks and waits for those in flight.
 func (s *Server) Close() {
-	s.cancel()
+	close(s.stop)
 	s.wg.Wait()
 }
 
@@ -91,10 +90,10 @@ func (s *Server) createPayout(w http.ResponseWriter, r *http.Request) {
 	}
 	t, created := s.bank.Payout(key, req.Reference, req.AccountNumber, req.Amount, req.Currency, faults)
 	if created {
-		s.later(s.cfg.SettleAfter+faults.LateCallback, func(ctx context.Context) {
+		s.later(r.Context(), s.cfg.SettleAfter+faults.LateCallback, func(ctx context.Context) {
 			settled, err := s.bank.Settle(t.ID, Faults{})
 			if err == nil && !faults.NoCallback {
-				s.callback(ctx, "payout."+settled.Status, settled, faults.DuplicateCallback)
+				s.callback(ctx, "payout."+settled.Status, settled, faults)
 			}
 		})
 	}
@@ -132,7 +131,7 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	t := s.bank.Deposit(req.Reference, req.Amount, req.Currency, faults)
 	if !faults.NoCallback {
-		s.later(faults.LateCallback, func(ctx context.Context) { s.callback(ctx, "deposit.received", t, faults.DuplicateCallback) })
+		s.later(r.Context(), faults.LateCallback, func(ctx context.Context) { s.callback(ctx, "deposit.received", t, faults) })
 	}
 	writeJSON(w, http.StatusCreated, t)
 }
@@ -187,20 +186,29 @@ func (s *Server) answer(w http.ResponseWriter, find func() (Transaction, error))
 }
 
 // later runs work after d on a goroutine that Close cancels and waits for.
-func (s *Server) later(d time.Duration, work func(context.Context)) {
+func (s *Server) later(parent context.Context, d time.Duration, work func(context.Context)) {
 	s.wg.Go(func() {
+		ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
+		defer cancel()
+		s.wg.Go(func() {
+			select {
+			case <-s.stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		})
 		select {
 		case <-time.After(d):
-			work(s.ctx)
-		case <-s.ctx.Done():
+			work(ctx)
+		case <-ctx.Done():
 		}
 	})
 }
 
-func (s *Server) callback(ctx context.Context, eventType string, t Transaction, twice bool) {
+func (s *Server) callback(ctx context.Context, eventType string, t Transaction, faults Faults) {
 	body, _ := json.Marshal(Event{Type: eventType, Transaction: t})
 	sends := 1
-	if twice {
+	if faults.DuplicateCallback {
 		sends = 2
 	}
 	for range sends {

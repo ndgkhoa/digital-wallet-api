@@ -52,6 +52,7 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
   - Five more transactions return their result with `InTxValue`; registration splits the merchant check from the error check.
   - Audit detail keys and the masked phone lengths are named.
   - The bank keep-alive (30 s, as `http.DefaultTransport`; `net.Dialer` alone would use 15 s) and the log-level body limit are named.
+  - The bank simulator stops late callbacks with a channel, not a stored context, and takes faults instead of a flag.
 
 ## Next
 - Postgres 19 (Dependabot #50) waits for the owner's decision.
