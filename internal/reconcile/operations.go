@@ -202,20 +202,19 @@ func (s *Service) approveLocked(ctx context.Context, tx pgx.Tx, cmd ApproveComma
 
 // change applies one action under the break's lock and audits it with it.
 func (s *Service) change(ctx context.Context, actor identity.Actor, id uuid.UUID, action audit.Action, details map[string]string, apply func(*Break) error) (Break, error) {
-	var b Break
-	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+	b, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Break, error) {
 		repo := s.repo.WithTx(tx)
-		var err error
-		if b, err = repo.lockBreak(ctx, id); err != nil {
-			return err
+		b, err := repo.lockBreak(ctx, id)
+		if err != nil {
+			return Break{}, err
 		}
 		if err := apply(&b); err != nil {
-			return err
+			return Break{}, err
 		}
 		if err := repo.updateBreak(ctx, b); err != nil {
-			return err
+			return Break{}, err
 		}
-		return s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: actor.UserID, Action: action, SubjectID: b.id, Details: details})
+		return b, s.deps.Audit.Write(ctx, tx, audit.Record{ActorID: actor.UserID, Action: action, SubjectID: b.id, Details: details})
 	})
 	if err != nil {
 		return Break{}, fmt.Errorf("%s %s: %w", action, id, err)

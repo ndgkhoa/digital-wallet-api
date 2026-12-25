@@ -68,15 +68,16 @@ func (i *Inbox) Record(ctx context.Context, cb Callback) (bool, error) {
 	if cb.BankTransactionID == "" || len(cb.BankTransactionID) > maxBankTransactionID || !eventTypePattern.MatchString(cb.EventType) || !json.Valid(cb.Payload) {
 		return false, ErrInvalidCallback
 	}
-	var stored bool
-	err := i.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var err error
+	stored, err := postgres.InTxValue(ctx, i.deps.DB, func(tx pgx.Tx) (bool, error) {
 		repo := i.repo.WithTx(tx)
-		stored, err = repo.insertCallback(ctx, cb, i.deps.Clock.Now(), ids.New())
-		if err != nil || !stored {
-			return err
+		stored, err := repo.insertCallback(ctx, cb, i.deps.Clock.Now(), ids.New())
+		if err != nil {
+			return false, err
 		}
-		return i.schedule(ctx, tx, repo, cb)
+		if !stored {
+			return false, nil
+		}
+		return true, i.schedule(ctx, tx, repo, cb)
 	})
 	if err != nil {
 		return false, fmt.Errorf("record bank callback: %w", err)
