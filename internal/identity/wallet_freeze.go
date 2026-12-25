@@ -62,7 +62,7 @@ func (s *Service) changeStatus(ctx context.Context, actor Actor, cmd FreezeComma
 			return WalletState{}, err
 		}
 		return WalletState{WalletID: wallet.ID, Status: to, UpdatedAt: updatedAt}, s.deps.Audit.Write(ctx, tx, audit.Record{
-			ActorID: actor.UserID, Action: action, SubjectID: wallet.ID, Details: map[string]string{"reason": reason},
+			ActorID: actor.UserID, Action: action, SubjectID: wallet.ID, Details: map[string]string{detailReason: reason},
 		})
 	})
 	if err != nil {

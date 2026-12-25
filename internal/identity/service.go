@@ -18,6 +18,11 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
+const (
+	detailSessionID = "session_id"
+	detailReason    = "reason"
+)
+
 type Config struct {
 	PrivacyPolicyVersion string
 	SessionTTL           time.Duration
@@ -138,7 +143,7 @@ func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) 
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{
 			ActorID: actor.UserID, Action: "user.logged_in", SubjectID: actor.UserID,
-			Details: map[string]string{"session_id": actor.SessionID.String()},
+			Details: map[string]string{detailSessionID: actor.SessionID.String()},
 		})
 	})
 	if err != nil {
@@ -171,7 +176,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 			}
 			return s.deps.Audit.Write(ctx, tx, audit.Record{
 				ActorID: state.userID, Action: "session.revoked", SubjectID: state.userID,
-				Details: map[string]string{"session_id": state.sessionID.String(), "reason": revokedOnTokenReuse},
+				Details: map[string]string{detailSessionID: state.sessionID.String(), detailReason: revokedOnTokenReuse},
 			})
 		}
 		if err := repo.markRefreshTokenUsed(ctx, state.id, now); err != nil {
@@ -197,7 +202,7 @@ func (s *Service) Logout(ctx context.Context, actor Actor) error {
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{
 			ActorID: actor.UserID, Action: "user.logged_out", SubjectID: actor.UserID,
-			Details: map[string]string{"session_id": actor.SessionID.String()},
+			Details: map[string]string{detailSessionID: actor.SessionID.String()},
 		})
 	})
 	if err != nil {
