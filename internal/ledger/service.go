@@ -48,7 +48,7 @@ func (r VerifyReport) OK() bool {
 }
 
 func (s *Service) OpenAccount(ctx context.Context, tx pgx.Tx, cmd OpenAccountCommand) (*Account, error) {
-	if err := cmd.Validate(); err != nil {
+	if err := cmd.validate(); err != nil {
 		return nil, err
 	}
 	return s.repo.WithTx(tx).insertAccount(ctx, cmd)

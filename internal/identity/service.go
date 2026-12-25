@@ -18,6 +18,11 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
+const (
+	detailSessionID = "session_id"
+	detailReason    = "reason"
+)
+
 type Config struct {
 	PrivacyPolicyVersion string
 	SessionTTL           time.Duration
@@ -62,7 +67,8 @@ func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, e
 
 // CreateUser is Register with any role, for seeding and staff tooling.
 func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role) (Profile, error) {
-	if err := cmd.Validate(); err != nil {
+	phone, err := cmd.validate()
+	if err != nil {
 		return Profile{}, err
 	}
 	if !role.Valid() {
@@ -71,16 +77,13 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 	if cmd.PrivacyPolicyVersion != s.cfg.PrivacyPolicyVersion {
 		return Profile{}, ErrPrivacyPolicyOutdated
 	}
-	phone, _ := ParsePhoneNumber(cmd.PhoneNumber)
 	hash, err := s.deps.Hasher.Hash(ctx, cmd.Password)
 	if err != nil {
 		return Profile{}, err
 	}
-	var userID uuid.UUID
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+	userID, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (uuid.UUID, error) {
 		repo := s.repo.WithTx(tx)
-		var err error
-		userID, err = repo.insertUser(ctx, newUser{
+		userID, err := repo.insertUser(ctx, newUser{
 			phoneNumber:          phone,
 			fullName:             cmd.FullName,
 			passwordHash:         hash,
@@ -89,17 +92,20 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 			consentedAt:          s.deps.Clock.Now(),
 		})
 		if err != nil {
-			return err
+			return uuid.Nil, err
 		}
 		account, err := s.deps.Ledger.OpenAccount(ctx, tx, ledger.OpenAccountCommand{Type: ledger.Liability, Currency: money.VND})
 		if err != nil {
-			return err
+			return uuid.Nil, err
 		}
 		walletID, err := repo.insertWallet(ctx, userID, account.ID(), money.VND)
-		if err != nil || role != RoleMerchant {
-			return err
+		if err != nil {
+			return uuid.Nil, err
 		}
-		return s.openReceiptAccounts(ctx, tx, walletID, money.VND)
+		if role != RoleMerchant {
+			return userID, nil
+		}
+		return userID, s.openReceiptAccounts(ctx, tx, walletID, money.VND)
 	})
 	if err != nil {
 		return Profile{}, fmt.Errorf("register user: %w", err)
@@ -137,7 +143,7 @@ func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) 
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{
 			ActorID: actor.UserID, Action: "user.logged_in", SubjectID: actor.UserID,
-			Details: map[string]string{"session_id": actor.SessionID.String()},
+			Details: map[string]string{detailSessionID: actor.SessionID.String()},
 		})
 	})
 	if err != nil {
@@ -170,7 +176,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 			}
 			return s.deps.Audit.Write(ctx, tx, audit.Record{
 				ActorID: state.userID, Action: "session.revoked", SubjectID: state.userID,
-				Details: map[string]string{"session_id": state.sessionID.String(), "reason": revokedOnTokenReuse},
+				Details: map[string]string{detailSessionID: state.sessionID.String(), detailReason: revokedOnTokenReuse},
 			})
 		}
 		if err := repo.markRefreshTokenUsed(ctx, state.id, now); err != nil {
@@ -196,7 +202,7 @@ func (s *Service) Logout(ctx context.Context, actor Actor) error {
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{
 			ActorID: actor.UserID, Action: "user.logged_out", SubjectID: actor.UserID,
-			Details: map[string]string{"session_id": actor.SessionID.String()},
+			Details: map[string]string{detailSessionID: actor.SessionID.String()},
 		})
 	})
 	if err != nil {

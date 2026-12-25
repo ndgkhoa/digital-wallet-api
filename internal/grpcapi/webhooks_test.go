@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	walletv1 "github.com/ndgkhoa/digital-wallet-api/internal/grpcapi/gen/wallet/v1"
 	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
@@ -109,6 +110,21 @@ func TestWebhookService_RetriesThenRedeliversAFailedDelivery(t *testing.T) {
 	require.Equal(t, int32(2), done.GetAttempts())
 	got := f.receiver.received()
 	require.Equal(t, got[0].header.Get("webhook-id"), got[1].header.Get("webhook-id"), "a retry keeps the webhook-id")
+}
+
+func TestWebhookService_RedeliveringAPendingDeliveryChangesNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.merchant(t, "0902000001", shopID)
+	_, err := f.webhookClient(t, shopID).CreateWebhookEndpoint(t.Context(), &walletv1.CreateWebhookEndpointRequest{Url: f.receiver.url})
+	require.NoError(t, err)
+	f.paid(t)
+	before := f.deliveries(t)[0]
+
+	redelivered, err := f.webhookClient(t, shopID).RedeliverWebhook(t.Context(), &walletv1.RedeliverWebhookRequest{DeliveryId: before.GetId()})
+
+	require.NoError(t, err)
+	require.True(t, proto.Equal(before, redelivered.GetDelivery()), "want %v, got %v", before, redelivered.GetDelivery())
 }
 
 func TestWebhookService_Refuses(t *testing.T) {

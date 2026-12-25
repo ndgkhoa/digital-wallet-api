@@ -110,7 +110,7 @@ func (p *payments) change(ctx context.Context, key, paymentID string, amount *wa
 func parseID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil {
-		return uuid.Nil, statusError(codes.InvalidArgument, "validation_failed", "not a UUID")
+		return uuid.Nil, statusError(codes.InvalidArgument, reasonValidationFailed, "not a UUID")
 	}
 	return id, nil
 }
