@@ -18,8 +18,8 @@ One binary, `wallet`, started with a different command per role.
   ┌─ PostgreSQL 18 ────────────┐ ┌─ Redis ─┐                  │
   │ ledger · wallets · jobs    │ └─────────┘ ┌─ partner bank ─┴────────┐
   │ (River) · audit · webhooks │             │ (cmd/banksim locally)   │
-  └───────┬────────────────────┘             └───────────────────▲─────┘
-          │ jobs, LISTEN/NOTIFY                                  │ HTTPS, idempotency key,
+  └───────┬────────────────────┘             └─────────────────────────┘
+          │ jobs, LISTEN/NOTIFY                                  ▲ HTTPS, idempotency key,
           ▼                                                      │ retries, circuit breaker
   ┌─ wallet worker ──────────────────────────────────────────────┴────────────┐
   │ River: deposits, withdrawals, payouts, hold expiry, reconciliation,       │
