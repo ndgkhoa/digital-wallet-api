@@ -9,7 +9,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | HTTP `ReadHeaderTimeout` / `ReadTimeout` / `WriteTimeout` / `IdleTimeout` | 5 s / 10 s / 15 s / 120 s |
 | HTTP `MaxHeaderBytes` / body limit | 8 KiB / 64 KiB |
 | Deadline of one HTTP request or gRPC call | 10 s, set by middleware on the context |
-| gRPC client deadline | required; calls without one are rejected |
+| gRPC call without a client deadline | given the request deadline, 10 s |
 | Graceful shutdown | 25 s: stop accepting, finish requests, stop workers, close pools |
 
 ## Outbound
@@ -33,7 +33,7 @@ Every call that leaves the process has a deadline, a retry rule and a defined be
 | Down | Effect | Why |
 |---|---|---|
 | Postgres | `/readyz` fails; API returns 503 `service_unavailable`; workers pause and retry | Nothing can be correct without the ledger |
-| Redis | Login, refresh, PIN and OTP routes **fail closed** (503); every other route **fails open** and skips the rate limit. `/readyz` stays green; `wallet_ratelimit_bypassed_total` counts bypasses and alerts | Redis only holds rate limits. Brute force on credentials must stay blocked; money is protected by Postgres (limits, idempotency, locks), not Redis |
+| Redis | Login, token refresh, password re-confirmation and transfer quote routes **fail closed** (503); every other route **fails open** and skips the rate limit (PIN attempts are counted in Postgres, not Redis). `/readyz` stays green; `wallet_ratelimit_bypassed_total` counts bypasses and RateLimitBypassed opens a ticket | Redis only holds rate limits. Brute force on credentials must stay blocked; money is protected by Postgres (limits, idempotency, locks), not Redis |
 | Bank | Withdrawals are accepted and stay `processing`; the breaker stops calls; status checks resume when it closes | A slow bank must not lose or duplicate money |
 | A merchant's webhook URL | Deliveries queue and retry; other merchants are unaffected | One bad receiver must not block others |
 | Telemetry collector | Exporters drop data after their queue fills; requests are unaffected | Observability never takes the service down |

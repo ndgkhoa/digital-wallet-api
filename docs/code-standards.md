@@ -14,13 +14,15 @@ Reviews use [the checklist](code-review-checklist.md); releases use [quality ass
 ## Project layout
 
 ```
-cmd/wallet/            one binary: serve, worker, migrate, reconcile, admin, seed
+cmd/wallet/            one binary: serve, worker, migrate, reconcile, verify, seed, keygen, certs, healthcheck
 cmd/banksim/           simulated bank, only for development and tests
 api/openapi.yaml       public HTTP contract, the source of truth
 api/proto/             internal gRPC contract
 internal/
   app/                 builds and starts everything; the only place that wires packages together
-  platform/            postgres, redis, telemetry, httpserver, grpcserver, clock, ids, idempotency
+  platform/            certs, clock, httpserver, ids, postgres, ratelimit, redis, sealing, telemetry
+  idempotency/         claim, finish and replay idempotency keys for every money-moving use case
+  sample/              sample users from data.json, shared by seed, tests, Bruno and k6
   money/               Amount value object and its arithmetic
   testkit/             test data builders and the shared Postgres container; tests only
   ledger/              accounts, journal entries, balances
@@ -38,7 +40,9 @@ internal/
   httpapi/, grpcapi/   thin adapters: decode, call a domain service, encode
 migrations/            goose SQL files, embedded
 bruno/                 API collection with tests
-test/e2e, test/load, test/chaos
+test/load, test/chaos     k6 scenarios and the chaos run
+test/upgrade             upgrade test from the last release
+test/lint                comment and declaration checks
 deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 ```
 
@@ -54,7 +58,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Thing | Convention | Example |
 |---|---|---|
 | Go files | lowercase `snake_case`, named after the main type or topic | `transfer.go`, `fee_policy.go`, `bank_client.go` |
-| Order inside a file | constants, errors, types, constructor, exported methods, unexported helpers | |
+| Order inside a file | declarations first (constants, errors, types; a type's constants right after it), then the constructor, exported methods, unexported helpers; nothing is declared below a function | `type Status string` then its `const` block |
 | Receivers | one or two letters of the type, the same in every method; pointer receivers for types with state | `func (s *Service)`, `func (t *Transfer)` |
 | Constructors | `New` or `NewX`; required dependencies in a `Deps` struct; return an error if one is missing | `transfer.NewService(transfer.Deps{...})` |
 | Use case input | `<Verb>Command` struct with `Validate()` | `CreateCommand`, `CaptureCommand` |
@@ -68,11 +72,11 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Bruno | one folder per domain, requests named `<verb> <noun>` | `transfers/create transfer.yml` |
 | Make targets | verb or verb-noun, documented by `make help` | `make generate`, `make test-e2e` |
 
-The linter enforces what it can: `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver` and `jobs`, which only measure durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
+The linters enforce what they can: `make lint-declarations` fails on a type, constant or variable below a function; `depguard` keeps `store` packages out of every file but `repository.go` and keeps Gin and gRPC out of domain packages; `forbidigo` bans `time.Now` outside `platform/clock` (and `platform/httpserver` and `jobs`, which only measure durations) and `fmt.Print*` outside `cmd`; `revive` checks receiver names and package comments.
 
 ## Go
 
-- Formatting: gofumpt and goimports with the module as local prefix. Never hand-format.
+- Formatting: gofumpt, and gci ordering imports as standard library, outside modules, this module, then blank imports. Never hand-format.
 - Names follow [Effective Go](https://go.dev/doc/effective_go#names): `MixedCaps`, initialisms upper case (`ID`, `URL`, `HTTP`), no `Get` prefix, no stutter (`ledger.Entry`, not `ledger.LedgerEntry`).
 - One concept, one word, everywhere: `account`, `entry`, `posting`, `hold`, `transfer`, `deposit`, `withdrawal`, `settlement`, `break`. Not `txn`, `trx` or `payment` for the same thing.
 - `context.Context` is the first parameter of anything that does I/O. It is never stored in a struct.
@@ -86,7 +90,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 
 ## Money
 
-- An amount is a `money.Amount`: an immutable value of minor units and a currency, built with `money.New` or `money.Parse`. VND has no minor unit, so `Minor()` is đồng. Never `float64`.
+- An amount is a `money.Amount`: an immutable value of minor units and a currency, built with `money.New` or `money.Parse`. VND has no minor unit, so `Minor()` is dong. Never `float64`.
 - Arithmetic goes through `money` functions that fail on overflow and on mixed currencies.
 - The ledger is append-only. A mistake is corrected with a reversing entry, never `UPDATE` or `DELETE`. The database role used by the app has no such grant on journal tables.
 - Every journal entry balances to zero per currency. This is checked in Go and again by a deferred constraint trigger.
@@ -122,8 +126,8 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - States are `text` with a named `CHECK (status IN (...))`, never `CREATE TYPE ... AS ENUM`: an enum value cannot be removed and changing the set needs more than one migration.
 - No soft delete. Rows move between states; journal, posting and audit rows never change at all.
 - The app connects as `wallet_app`, which cannot run DDL or change journal and audit rows; migrations run as `wallet_owner`. See [database roles](security-and-data-protection.md#database-roles).
-- `SELECT ... FOR UPDATE` only inside the transaction helper. Reports and exports set `statement_timeout`.
-- Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass.
+- `SELECT ... FOR UPDATE` only inside the transaction helper. Batch work that needs longer than the app's 5 s (`wallet verify`, reconciliation) raises `statement_timeout` for its own transaction only.
+- Migrations are forward-only in production. Each one is safe while the previous release still runs: add, backfill, switch, then drop in a later release. squawk must pass. A file with `-- +goose NO TRANSACTION` (for `CREATE INDEX CONCURRENTLY`) also starts with `-- squawk-disable-assume-in-transaction`, so squawk reads it as goose runs it, instead of ignoring rules one statement at a time.
 - A migration changes only until a release tag contains it. Before that it may be edited in place, and local databases are rebuilt with `make down up`; after it, a change is a new migration.
 
 ## Generated code
@@ -132,7 +136,7 @@ The linter enforces what it can: `depguard` keeps `store` packages out of every 
 - `.gitattributes` marks it `linguist-generated=true`, so GitHub folds it in pull requests.
 
 ## Local data
-- `wallet seed` (`make seed`) fills a local database: customers with and without balance, a merchant, and one user per staff role. It refuses to run unless `WALLET_ENV` is `local` or `test`.
+- `wallet seed` (`make seed`) fills a local database with the users in `internal/sample/data.json`: customers with and without balance, a merchant, and one user per staff role. It refuses to run unless `WALLET_ENV` is `local` or `test`.
 - IDs are fixed, so Bruno's `local` environment can use them. Running it twice changes nothing.
 - Balances are created through deposits posted by `ledger.Post`, never by inserting rows, so the invariants hold from the start.
 
@@ -148,7 +152,7 @@ Tests follow [testing conventions](testing-conventions.md). In short: real Postg
 
 ## Commits and branches
 
-- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `transfer`, `funding`, `bank`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
+- [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a scope from `.commitlintrc.yaml` when the change belongs to one area: `money`, `ledger`, `identity`, `idempotency`, `transfer`, `jobs`, `funding`, `bank`, `hold`, `reconcile`, `audit`, `webhook`, `api`, `grpc`, `platform`, `app`, `cli`, `banksim`, `db`, `test`, `bruno`, `docker`, `release`, `deps`. Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert`. Changes to the whole repository have no scope: `docs: add the contribution guide`, `ci: add the CI gates`.
 - Subject imperative, no full stop, header at most 72 characters, body lines at most 100. It describes the change, never a plan phase.
 - One change per commit. Refactoring is its own commit. Breaking changes use `!` and a `BREAKING CHANGE:` footer.
-- Branches: `type/short-description` from `develop`. `develop` merges to `main` for a release. Both are protected; merges need green CI.
+- Branches: `type/short-description` from `develop`, merged into `develop` by a pull request with a rebase, so `develop` stays linear. `develop` merges to `main` for a release with a merge commit, as git-flow does, so `main` shows each release's merge; the release commit comes back to `develop` by a rebased pull request. Both branches are protected: green CI, no force pushes, no deletion; `main` also needs the `upgrade` check. A merged branch is deleted.

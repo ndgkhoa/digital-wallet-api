@@ -9,9 +9,7 @@ http:
   headers:
     - name: Idempotency-Key
       value: "{{$randomUUID}}"
-  auth:
-    type: bearer
-    token: "{{operatorToken}}"
+  auth: inherit
 
 runtime:
   scripts:

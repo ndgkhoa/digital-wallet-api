@@ -25,7 +25,7 @@ service PaymentService {
   rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse);
 }
 
-// Money is an amount in the minor unit of its currency; VND has none, so minor is whole đồng.
+// Money is an amount in the minor unit of its currency; VND has none, so minor is whole dong.
 message Money {
   // minor is greater than zero.
   int64 minor = 1 [(buf.validate.field).int64.gt = 0];

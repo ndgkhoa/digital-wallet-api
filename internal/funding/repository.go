@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding/store"
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
@@ -232,4 +231,27 @@ func (r *repository) bankTotals(ctx context.Context) (BankTotals, error) {
 		return BankTotals{}, fmt.Errorf("total what moved through the bank: %w", err)
 	}
 	return BankTotals{Deposited: row.Deposited, PaidOut: row.PaidOut, Unsettled: row.Unsettled}, nil
+}
+
+func (r *repository) settled(ctx context.Context, start, end time.Time) ([]SettledRecord, error) {
+	rows, err := r.q.SettledRecords(ctx, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("read settled records: %w", err)
+	}
+	out := make([]SettledRecord, len(rows))
+	for i, row := range rows {
+		currency, err := money.ParseCurrency(row.Currency)
+		if err != nil {
+			return nil, err
+		}
+		amount, err := money.New(row.Amount, currency)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = SettledRecord{
+			ID: row.ID, Payout: row.Direction == "payout", BankTransactionID: row.BankTransactionID,
+			Reference: row.Reference, Amount: amount, PostedAt: row.PostedAt,
+		}
+	}
+	return out, nil
 }

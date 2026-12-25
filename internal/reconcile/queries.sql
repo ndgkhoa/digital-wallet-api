@@ -7,7 +7,7 @@ RETURNING id;
 -- name: GetSettlementFile :one
 SELECT * FROM settlement_files WHERE business_date = @business_date;
 
--- Two runs of one date write its breaks one after the other; files are read-only, so no row lock.
+-- Serialises runs of a date; files are read-only, so no row lock.
 -- name: LockBusinessDate :exec
 SELECT pg_advisory_xact_lock(hashtextextended('reconcile:' || to_char(sqlc.arg(business_date)::date, 'YYYY-MM-DD'), 0));
 
@@ -21,18 +21,11 @@ FROM settlement_lines l
 JOIN settlement_files f ON f.id = l.file_id
 WHERE f.business_date BETWEEN @first AND @last;
 
+-- name: SettlementFileImports :many
+SELECT business_date, imported_at FROM settlement_files ORDER BY business_date;
+
 -- name: SettlementFileDates :many
 SELECT business_date FROM settlement_files WHERE business_date BETWEEN @first AND @last;
-
--- Deposits and settled withdrawals are what the bank's file lists: money that moved at the bank.
--- name: SettledRecords :many
-SELECT d.id, 'deposit'::text AS direction, d.bank_transaction_id, d.reference, d.amount, d.currency, d.created_at AS posted_at
-FROM deposits d
-WHERE d.created_at >= @from_time AND d.created_at < @to_time
-UNION ALL
-SELECT w.id, 'payout'::text, coalesce(w.bank_transaction_id, ''), w.reference, w.amount, w.currency, w.updated_at
-FROM withdrawals w
-WHERE w.status = 'succeeded' AND w.updated_at >= @from_time AND w.updated_at < @to_time;
 
 -- name: BreaksOn :many
 SELECT * FROM settlement_breaks WHERE business_date = @business_date;
@@ -46,7 +39,6 @@ INSERT INTO settlement_breaks (
   @ledger_amount, @currency, @created_at, @updated_at
 );
 
--- One round trip for all the breaks a run changed, or the one an operator did.
 -- name: UpdateBreaks :batchexec
 UPDATE settlement_breaks
 SET type = @type, status = @status, line_id = sqlc.narg(line_id), record_id = sqlc.narg(record_id),
@@ -79,10 +71,6 @@ FROM settlement_breaks
 WHERE status <> 'resolved'
 GROUP BY type;
 
--- name: StaffRole :one
-SELECT role FROM users WHERE id = @id AND status = 'active';
-
--- A day's file and run are batch work: for this transaction only, a statement may take the reports' 60 s, and
--- a run may wait as long for another run of its date to finish, instead of the app's 5 s and 2 s.
+-- Batch work: 60 s statements and lock waits, for this transaction only.
 -- name: AllowBatchStatements :exec
 SELECT set_config('statement_timeout', '60s', true), set_config('lock_timeout', '60s', true);

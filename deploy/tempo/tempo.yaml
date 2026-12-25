@@ -1,4 +1,4 @@
-# Monolithic Tempo on local disk, for one machine only; production uses object storage.
+# Monolithic Tempo on local disk, for one machine; production uses storage.
 stream_over_http_enabled: true
 
 server:

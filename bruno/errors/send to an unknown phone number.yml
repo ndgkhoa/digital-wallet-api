@@ -10,10 +10,8 @@ http:
     - name: Idempotency-Key
       value: "{{$randomUUID}}"
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{errorsToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-

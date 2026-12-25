@@ -13,9 +13,10 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// openBreak leaves one break: a deposit the bank received and the ledger never booked.
+// openBreak leaves one break: a deposit the ledger never booked.
 func (f fixture) openBreak(tb testing.TB) reconcile.Break {
 	tb.Helper()
 	c := f.customer(tb, "0901000001", 0)
@@ -123,9 +124,9 @@ func TestResolve_RefusesABadReasonOrAdjustment(t *testing.T) {
 	}{
 		{name: "no reason", reason: "", wantErr: reconcile.ErrInvalidReason},
 		{name: "a reason with a newline", reason: "a\nb", wantErr: reconcile.ErrInvalidReason},
-		{name: "a zero amount", reason: "fee", adj: &reconcile.Adjustment{Amount: vnd(t, 0), Effect: reconcile.BankHasLess, Counterpart: reconcile.ToAdjustments}, wantErr: reconcile.ErrInvalidAdjust},
-		{name: "no effect", reason: "fee", adj: &reconcile.Adjustment{Amount: vnd(t, 1), Counterpart: reconcile.ToAdjustments}, wantErr: reconcile.ErrInvalidAdjust},
-		{name: "a customer wallet as counterpart", reason: "fee", adj: &reconcile.Adjustment{Amount: vnd(t, 1), Effect: reconcile.BankHasLess, Counterpart: "wallet"}, wantErr: reconcile.ErrInvalidAdjust},
+		{name: "a zero amount", reason: "fee", adj: &reconcile.Adjustment{Amount: testkit.VND(t, 0), Effect: reconcile.BankHasLess, Counterpart: reconcile.ToAdjustments}, wantErr: reconcile.ErrInvalidAdjust},
+		{name: "no effect", reason: "fee", adj: &reconcile.Adjustment{Amount: testkit.VND(t, 1), Counterpart: reconcile.ToAdjustments}, wantErr: reconcile.ErrInvalidAdjust},
+		{name: "a customer wallet as counterpart", reason: "fee", adj: &reconcile.Adjustment{Amount: testkit.VND(t, 1), Effect: reconcile.BankHasLess, Counterpart: "wallet"}, wantErr: reconcile.ErrInvalidAdjust},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,7 +145,7 @@ func TestApprove_PostsTheCorrectionOnce(t *testing.T) {
 	f := newFixture(t)
 	b := f.openBreak(t)
 	maker, checker := f.staff(t, identity.RoleOperator), f.staff(t, identity.RoleAdmin)
-	adj := reconcile.Adjustment{Amount: vnd(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense}
+	adj := reconcile.Adjustment{Amount: testkit.VND(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense}
 	pending := f.proposed(t, b, maker, adj)
 	cmd := reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "approve-0000000001"}
 
@@ -168,7 +169,7 @@ func TestApprove_PostsTheCorrectionOnce(t *testing.T) {
 		got.EntryID(), b.ID().String()))
 	require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'settlement_adjustment'"), "posted once")
 	require.Equal(t, []audit.Action{"settlement_break.adjustment_proposed", "settlement_break.adjustment_approved"}, f.actions(t, b))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestApprove_BankHasLessCreditsTheBank(t *testing.T) {
@@ -176,14 +177,14 @@ func TestApprove_BankHasLessCreditsTheBank(t *testing.T) {
 	f := newFixture(t)
 	b := f.openBreak(t)
 	maker, checker := f.staff(t, identity.RoleOperator), f.staff(t, identity.RoleOperator)
-	f.proposed(t, b, maker, reconcile.Adjustment{Amount: vnd(t, 1), Effect: reconcile.BankHasLess, Counterpart: reconcile.ToAdjustments})
+	f.proposed(t, b, maker, reconcile.Adjustment{Amount: testkit.VND(t, 1), Effect: reconcile.BankHasLess, Counterpart: reconcile.ToAdjustments})
 
 	_, err := f.service.Approve(t.Context(), reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "approve-0000000001"})
 
 	require.NoError(t, err)
 	require.Equal(t, int64(-1), f.balance(t, ledger.Shard(ledger.BankSettlement, [16]byte{})))
 	require.Equal(t, int64(1), f.balance(t, ledger.ReconciliationAdjustments), "the bank's fee is an expense")
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestApprove_Refuses(t *testing.T) {
@@ -192,7 +193,7 @@ func TestApprove_Refuses(t *testing.T) {
 	b := f.openBreak(t)
 	maker, checker := f.staff(t, identity.RoleOperator), f.staff(t, identity.RoleOperator)
 	_, notProposed := f.service.Approve(t.Context(), reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "key-000000000001"})
-	f.proposed(t, b, maker, reconcile.Adjustment{Amount: vnd(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
+	f.proposed(t, b, maker, reconcile.Adjustment{Amount: testkit.VND(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
 	tests := []struct {
 		name    string
 		cmd     reconcile.ApproveCommand
@@ -200,7 +201,7 @@ func TestApprove_Refuses(t *testing.T) {
 	}{
 		{name: "by the operator who proposed it", cmd: reconcile.ApproveCommand{Actor: maker, BreakID: b.ID(), IdempotencyKey: "key-000000000002"}, wantErr: reconcile.ErrSecondOperator},
 		{name: "an unknown break", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: ids.New(), IdempotencyKey: "key-000000000003"}, wantErr: reconcile.ErrBreakNotFound},
-		{name: "a malformed key", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "a key"}, wantErr: reconcile.ErrIdempotencyKey},
+		{name: "a malformed key", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: b.ID(), IdempotencyKey: "a key"}, wantErr: idempotency.ErrInvalidKey},
 		{name: "a key used for another break", cmd: reconcile.ApproveCommand{Actor: checker, BreakID: ids.New(), IdempotencyKey: "key-000000000001"}, wantErr: idempotency.ErrReused},
 	}
 	for _, tt := range tests {
@@ -222,7 +223,7 @@ func TestReject_OpensTheBreakAgain(t *testing.T) {
 	f := newFixture(t)
 	b := f.openBreak(t)
 	maker, checker := f.staff(t, identity.RoleOperator), f.staff(t, identity.RoleOperator)
-	f.proposed(t, b, maker, reconcile.Adjustment{Amount: vnd(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToAdjustments})
+	f.proposed(t, b, maker, reconcile.Adjustment{Amount: testkit.VND(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToAdjustments})
 
 	_, own := f.service.Reject(t.Context(), reconcile.RejectCommand{Actor: maker, BreakID: b.ID(), Reason: "mine"})
 	got, err := f.service.Reject(t.Context(), reconcile.RejectCommand{Actor: checker, BreakID: b.ID(), Reason: "customer money goes to suspense"})
@@ -242,7 +243,7 @@ func TestRun_KeepsWhatOperatorsDecided(t *testing.T) {
 	f := newFixture(t)
 	b := f.openBreak(t)
 	maker := f.staff(t, identity.RoleOperator)
-	f.proposed(t, b, maker, reconcile.Adjustment{Amount: vnd(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
+	f.proposed(t, b, maker, reconcile.Adjustment{Amount: testkit.VND(t, 250_000), Effect: reconcile.BankHasMore, Counterpart: reconcile.ToSuspense})
 
 	summary, err := f.service.Run(t.Context(), day)
 

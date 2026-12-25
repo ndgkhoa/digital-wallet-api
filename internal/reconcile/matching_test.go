@@ -26,7 +26,7 @@ type row struct {
 	amount int64
 }
 
-// helperT is what test helpers need, so they also run inside a rapid check and shrink.
+// helperT lets test helpers run inside a rapid check, so failures shrink.
 type helperT interface {
 	require.TestingT
 	Helper()
@@ -68,7 +68,7 @@ func record(tb helperT, on time.Time, bankID string, dir reconcile.Direction, am
 	return reconcile.Record{ID: ids.New(), Direction: dir, BankID: bankID, Reference: "REF-" + bankID, Amount: a, PostedOn: on}
 }
 
-// found lists each finding as type, line bank ID and record bank ID, so cases compare in one line.
+// found lists each finding as type, line ID and record ID, one per line.
 func found(o reconcile.Outcome) []string {
 	out := make([]string, 0, len(o.Findings))
 	for _, f := range o.Findings {

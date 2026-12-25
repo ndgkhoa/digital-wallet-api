@@ -100,8 +100,8 @@ func TestFundingHandlers_HideDatabaseFailures(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	c := a.customer(t, "0901000001", 0)
-	a.failInserts(t, "deposit_references")
-	a.failInserts(t, "bank_callbacks")
+	a.database.FailOn(t, "INSERT", "deposit_references")
+	a.database.FailOn(t, "INSERT", "bank_callbacks")
 	signature := bank.Sign([]byte(testBankSecret), a.clock.Now(), []byte(depositCallback))
 
 	reference := a.do(t, call{method: http.MethodGet, path: "/v1/wallets/me/deposit-reference", token: c.token})
@@ -135,6 +135,7 @@ func TestCreateWithdrawal_AcceptsAndReplays(t *testing.T) {
 	require.Equal(t, "400000", body["amount"])
 	require.Equal(t, "6789", body["bank_account_last4"])
 	require.NotContains(t, first.Body.String(), "0123456789")
+	require.Equal(t, "/v1/withdrawals/"+body["id"].(string), first.Header().Get("Location"))
 	require.Equal(t, http.StatusAccepted, again.Code)
 	require.Equal(t, "true", again.Header().Get("Idempotent-Replayed"))
 	require.Equal(t, body["id"], decode[map[string]any](t, again)["id"])

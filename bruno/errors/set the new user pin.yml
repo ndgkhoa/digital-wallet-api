@@ -14,7 +14,7 @@ http:
     data: |-
       {
         "password": "{{freshPassword}}",
-        "pin": "147258"
+        "pin": "{{samplePin}}"
       }
 
 runtime:

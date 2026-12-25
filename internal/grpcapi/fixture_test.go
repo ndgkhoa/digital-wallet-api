@@ -2,7 +2,6 @@ package grpcapi_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
@@ -19,11 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
-	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
-
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -36,21 +31,27 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
+	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/certs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 const (
-	password = "correct horse battery"
-	pin      = "258046"
-	shopID   = "spiffe://wallet/merchant/shop"
+	shopID = "spiffe://wallet/merchant/shop"
+)
+
+// password and pin are every test user's, from the shared sample data.
+var (
+	password = sample.Password()
+	pin      = sample.PIN()
 )
 
 var (
@@ -59,7 +60,8 @@ var (
 )
 
 type fixture struct {
-	ownerURL  string
+	database  testkit.Database
+	books     testkit.Ledger
 	db        *postgres.DB
 	ledger    *ledger.Service
 	identity  *identity.Service
@@ -81,7 +83,7 @@ type runningServer struct {
 	registry *prometheus.Registry
 }
 
-// newFixture serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
+// newFixture serves PaymentService over TLS 1.3 with a CA made for the test.
 func newFixture(tb testing.TB) fixture {
 	tb.Helper()
 	database := testkit.Postgres(tb)
@@ -113,12 +115,12 @@ func newFixture(tb testing.TB) fixture {
 
 	srv := startServer(tb, holds, webhooks, wallets)
 	return fixture{
-		ownerURL: database.OwnerURL, db: db, ledger: ledgerService, identity: identityService, holds: holds, approvals: approvals,
+		database: database, books: testkit.NewLedger(db, ledgerService), db: db, ledger: ledgerService, identity: identityService, holds: holds, approvals: approvals,
 		webhooks: webhooks, receiver: receiver, ca: srv.ca, addr: srv.addr, logs: srv.logs, registry: srv.registry,
 	}
 }
 
-// startServer serves PaymentService over TLS 1.3 on a local port, with a CA made for the test.
+// startServer serves PaymentService over TLS 1.3 with a CA made for the test.
 func startServer(tb testing.TB, holds *hold.Service, webhooks *webhook.Service, merchants grpcapi.MerchantFinder) runningServer {
 	tb.Helper()
 	// TLS checks validity against the real clock, so certificates use it too.
@@ -161,14 +163,14 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 	}, clk)
 	require.NoError(tb, err)
 	service, err := identity.NewService(tb.Context(),
-		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
+		identity.Config{PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion, SessionTTL: 24 * time.Hour},
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
 	return service
 }
 
-// client dials with a certificate naming id; an empty id dials with no client certificate.
+// client dials with a certificate naming id; empty id means no certificate.
 func (f fixture) client(tb testing.TB, id string) walletv1.PaymentServiceClient {
 	tb.Helper()
 	return walletv1.NewPaymentServiceClient(f.conn(tb, id))
@@ -194,31 +196,17 @@ func (f fixture) conn(tb testing.TB, id string) *grpc.ClientConn {
 
 func (f fixture) customer(tb testing.TB, phone string, balance int64) identity.Wallet {
 	tb.Helper()
-	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Khách hàng", Password: password, PrivacyPolicyVersion: "2026-01",
-	})
-	require.NoError(tb, err)
-	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
-	require.NoError(tb, err)
-	require.NoError(tb, f.identity.SetPIN(tb.Context(), identity.Actor{UserID: profile.UserID, Role: identity.RoleCustomer},
-		identity.SetPINCommand{Password: password, PIN: pin}))
-	amount, err := money.New(balance, money.VND)
-	require.NoError(tb, err)
-	bank, err := f.ledger.SystemAccountID(tb.Context(), ledger.Shard(ledger.BankSettlement, wallet.AccountID), money.VND)
-	require.NoError(tb, err)
-	entry, err := ledger.NewEntry(ids.New(), "deposit", ids.New().String(), ledger.Debit(bank, amount), ledger.Credit(wallet.AccountID, amount))
-	require.NoError(tb, err)
-	require.NoError(tb, f.db.InTx(tb.Context(), func(tx pgx.Tx) error {
-		_, err := f.ledger.Post(tb.Context(), tx, entry)
-		return err
-	}))
-	return wallet
+	c := testkit.NewCustomer(tb, f.identity, phone)
+	if balance > 0 {
+		f.books.Deposit(tb, c.Wallet.AccountID, balance)
+	}
+	return c.Wallet
 }
 
 func (f fixture) merchant(tb testing.TB, phone, id string) identity.Wallet {
 	tb.Helper()
 	profile, err := f.identity.RegisterMerchant(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: "2026-01",
+		PhoneNumber: phone, FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion,
 	}, id)
 	require.NoError(tb, err)
 	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
@@ -228,24 +216,10 @@ func (f fixture) merchant(tb testing.TB, phone, id string) identity.Wallet {
 
 func (f fixture) balance(tb testing.TB, w identity.Wallet) int64 {
 	tb.Helper()
-	account, err := f.ledger.Account(tb.Context(), w.AccountID)
-	require.NoError(tb, err)
-	balance, err := account.Balance()
-	require.NoError(tb, err)
-	return balance.Minor()
+	return f.books.Balance(tb, w.AccountID)
 }
 
-// asOwner runs SQL as the schema owner, for changes the app role may not make.
-func (f fixture) asOwner(tb testing.TB, sql string) {
-	tb.Helper()
-	conn, err := pgx.Connect(tb.Context(), f.ownerURL)
-	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
-	_, err = conn.Exec(tb.Context(), sql)
-	require.NoError(tb, err)
-}
-
-// approve is the customer agreeing in the wallet app, which the merchant never sees.
+// approve is the customer agreeing in the app, which the merchant never sees.
 func (f fixture) approve(tb testing.TB, w identity.Wallet, paymentID string) {
 	tb.Helper()
 	_, err := f.approvals.Approve(tb.Context(), hold.ApproveCommand{
@@ -262,7 +236,7 @@ func key() string {
 	return ids.New().String()
 }
 
-// requireStatus checks the gRPC code and the code of docs/error-codes.md in the ErrorInfo detail.
+// requireStatus checks the gRPC code and the ErrorInfo code.
 func requireStatus(tb testing.TB, err error, code string, reason string) {
 	tb.Helper()
 	st, ok := status.FromError(err)

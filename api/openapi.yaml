@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Digital Wallet API
-  version: 0.1.0
+  version: 1.0.0 # x-release-please-version
   description: |-
     Wallets on a double-entry ledger: transfers that are safe to retry, deposits and withdrawals
     through a bank, holds and refunds.
@@ -44,7 +44,7 @@ paths:
       description: |-
         Creates a customer with an empty VND wallet. The privacy policy version is recorded as consent.
 
-        Error codes: validation_failed, phone_number_taken (409), privacy_policy_outdated (422), rate_limited, service_unavailable.
+        Error codes: validation_failed (too_common for a commonly used password), phone_number_taken (409), privacy_policy_outdated (422), rate_limited, service_unavailable.
       security: []
       requestBody:
         required: true
@@ -232,7 +232,7 @@ paths:
         Sets or replaces the 6-digit PIN that transfers and withdrawals require. The password is asked
         again, so a stolen access token alone cannot set it. Five wrong PINs lock it for 15 minutes.
 
-        Error codes: validation_failed (too_simple), unauthenticated, forbidden, password_incorrect (422), rate_limited, service_unavailable.
+        Error codes: validation_failed (too_simple, too_common), unauthenticated, forbidden, password_incorrect (422), rate_limited, service_unavailable.
       x-roles: [customer]
       requestBody:
         required: true
@@ -334,6 +334,110 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/wallets/{wallet_id}/freeze:
+    post:
+      operationId: freezeWallet
+      tags: [identity]
+      summary: Freeze a wallet
+      description: |-
+        Stops money leaving or reaching an active wallet, for fraud, a dispute or an authority's request: transfers from
+        and to it, withdrawals and payment approvals are refused with wallet_frozen, a deposit goes to suspense, and the
+        owner cannot close it.
+        Writes a wallet.frozen audit record with the reason, in the same transaction.
+
+        Error codes: validation_failed (400); unauthenticated (401); forbidden (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/WalletId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletStatusChangeRequest'
+      responses:
+        '200':
+          description: The wallet's new status.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/wallets/{wallet_id}/unfreeze:
+    post:
+      operationId: unfreezeWallet
+      tags: [identity]
+      summary: Lift a wallet's freeze
+      description: |-
+        Lets a frozen wallet move money again.
+        Writes a wallet.unfrozen audit record with the reason, in the same transaction.
+
+        Error codes: validation_failed (400); unauthenticated (401); forbidden (403); not_found (404); invalid_state (409); rate_limited; service_unavailable.
+      x-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/WalletId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletStatusChangeRequest'
+      responses:
+        '200':
+          description: The wallet's new status.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -754,6 +858,8 @@ paths:
               $ref: '#/components/headers/RateLimit-Reset'
             Idempotent-Replayed:
               $ref: '#/components/headers/Idempotent-Replayed'
+            Location:
+              $ref: '#/components/headers/TransferLocation'
           content:
             application/json:
               schema:
@@ -810,6 +916,54 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/transfers/quote:
+    post:
+      operationId: quoteTransfer
+      tags: [transfers]
+      summary: Show who receives a transfer and what it costs, before sending it
+      description: |-
+        Finds the recipient and prices the transfer without moving money, for the screen where the customer
+        checks the recipient's name, the fee and the total before entering their PIN. The balance and the daily and
+        monthly limits are checked when the transfer is sent, not here.
+
+        Error codes: validation_failed (400); unauthenticated (401); forbidden (403); currency_not_supported, amount_out_of_range, limit_exceeded, same_wallet, recipient_not_found (422); rate_limited; service_unavailable.
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteTransferRequest'
+      responses:
+        '200':
+          description: The recipient, the fee and the total the transfer would take from the caller's wallet.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferQuote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -967,6 +1121,8 @@ paths:
               $ref: '#/components/headers/RateLimit-Reset'
             Idempotent-Replayed:
               $ref: '#/components/headers/Idempotent-Replayed'
+            Location:
+              $ref: '#/components/headers/WithdrawalLocation'
           content:
             application/json:
               schema:
@@ -1218,6 +1374,15 @@ components:
         pattern: '^[0-9]{6}$'
         minLength: 6
         maxLength: 6
+    WalletId:
+      name: wallet_id
+      in: path
+      required: true
+      description: Wallet ID.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
     BreakId:
       name: break_id
       in: path
@@ -1272,6 +1437,22 @@ components:
         EdDSA JWT access token from createSession or refreshSession, valid for 15 minutes. Tokens follow
         RFC8725: the algorithm is fixed, and issuer, audience and expiry are always checked.
   headers:
+    TransferLocation:
+      description: Where the transfer can be read again, as /v1/transfers/{transfer_id}.
+      schema:
+        type: string
+        format: uri-reference
+        pattern: '^/v1/transfers/[0-9a-f-]{36}$'
+        maxLength: 50
+        example: /v1/transfers/0193b8f0-6a2e-7c1d-9b3a-5f4e2d1c0b9a
+    WithdrawalLocation:
+      description: Where to follow the withdrawal until the bank settles it, as /v1/withdrawals/{withdrawal_id}.
+      schema:
+        type: string
+        format: uri-reference
+        pattern: '^/v1/withdrawals/[0-9a-f-]{36}$'
+        maxLength: 52
+        example: /v1/withdrawals/0193b8f0-6a2e-7c1d-9b3a-5f4e2d1c0b9a
     Idempotent-Replayed:
       description: Present and true when the response repeats an earlier request with the same Idempotency-Key.
       schema:
@@ -1455,8 +1636,8 @@ components:
     Password:
       type: string
       format: password
-      description: Between 8 and 128 characters.
-      minLength: 8
+      description: Between 15 and 128 characters, and not one of the most commonly used passwords.
+      minLength: 15
       maxLength: 128
       example: correct horse battery
     RegisterUserRequest:
@@ -1472,7 +1653,7 @@ components:
           pattern: '^[^<>]*$'
           minLength: 1
           maxLength: 100
-          example: Nguyễn Văn An
+          example: Customer One
         password:
           $ref: '#/components/schemas/Password'
         privacy_policy_version:
@@ -1614,7 +1795,7 @@ components:
           example: logout
     MinorUnits:
       type: string
-      description: Amount in minor units of the currency; VND has none, so this is whole đồng.
+      description: Amount in minor units of the currency; VND has none, so this is whole dong.
       pattern: '^-?[0-9]{1,19}$'
       maxLength: 20
       example: '150000'
@@ -1822,7 +2003,7 @@ components:
           pattern: '^[^<>]*$'
           maxLength: 100
           description: Who asks for the money.
-          example: Cửa hàng Thanh toán
+          example: Sample Merchant
         status:
           type: string
           enum: [pending, authorized, captured, released, expired]
@@ -1850,7 +2031,7 @@ components:
           pattern: '^[^<>]*$'
           maxLength: 140
           description: What the merchant says the payment is for.
-          example: Đơn hàng 42
+          example: Order 42
         expires_at:
           type: string
           format: date-time
@@ -2156,7 +2337,84 @@ components:
           description: Message shown to both sides.
           maxLength: 140
           pattern: '^[^<>]*$'
-          example: Tiền cơm trưa
+          example: Lunch money
+    WalletStatusChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: Why, kept in the audit record.
+          minLength: 1
+          maxLength: 500
+          pattern: '^[^<>]*$'
+          example: Customer reported a stolen phone
+    WalletState:
+      type: object
+      additionalProperties: false
+      required: [wallet_id, status, updated_at]
+      properties:
+        wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        status:
+          type: string
+          enum: [active, frozen]
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 40
+          example: '2026-12-24T03:00:00Z'
+    QuoteTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [recipient, amount, currency]
+      properties:
+        recipient:
+          $ref: '#/components/schemas/Recipient'
+        amount:
+          type: string
+          description: Amount to send in minor units; the fee is charged on top.
+          pattern: '^[1-9][0-9]{0,18}$'
+          maxLength: 19
+          example: '150000'
+        currency:
+          type: string
+          description: ISO 4217 code; only VND is enabled.
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          example: VND
+    TransferQuote:
+      type: object
+      additionalProperties: false
+      required: [recipient_wallet_id, recipient_name, amount, fee, total, currency]
+      properties:
+        recipient_wallet_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          example: 0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a78
+        recipient_name:
+          type: string
+          description: The recipient's full name, for the customer to check before sending.
+          pattern: '^[^<>]*$'
+          maxLength: 100
+          example: Customer One
+        amount:
+          $ref: '#/components/schemas/MinorUnits'
+        fee:
+          $ref: '#/components/schemas/MinorUnits'
+        total:
+          $ref: '#/components/schemas/MinorUnits'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: ISO 4217 code.
+          example: VND
     Recipient:
       type: object
       additionalProperties: false
@@ -2227,7 +2485,7 @@ components:
           maxLength: 140
           pattern: '^[^<>]*$'
           description: Message shown to both sides.
-          example: Tiền cơm trưa
+          example: Lunch money
         created_at:
           type: string
           format: date-time
@@ -2329,7 +2587,7 @@ components:
           description: Name shown to people sending money to this user.
           pattern: '^[^<>]*$'
           maxLength: 100
-          example: Nguyễn Văn An
+          example: Customer One
         role:
           type: string
           enum: [customer, support, operator, admin]

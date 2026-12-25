@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -16,12 +15,11 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
-// adjustmentKind is the journal entry kind of an approved correction; its reference is the break's ID.
+// adjustmentKind is a correction's entry kind; its reference is the break's ID.
 const adjustmentKind = "settlement_adjustment"
-
-var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 type AssignCommand struct {
 	Actor      identity.Actor
@@ -29,7 +27,7 @@ type AssignCommand struct {
 	AssigneeID uuid.UUID
 }
 
-// ResolveCommand explains a break; with an Adjustment it waits for a second operator.
+// ResolveCommand explains a break; an Adjustment waits for a second operator.
 type ResolveCommand struct {
 	Actor      identity.Actor
 	BreakID    uuid.UUID
@@ -55,6 +53,12 @@ type RejectCommand struct {
 	Reason  string
 }
 
+// adjustmentAccounts covers both counterparts: the proposal may change.
+type adjustmentAccounts struct {
+	settlement   uuid.UUID
+	counterparts map[Counterpart]uuid.UUID
+}
+
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (Break, error) {
 	return s.repo.breakByID(ctx, id)
 }
@@ -66,7 +70,10 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Break, error) {
 
 // Assign gives a break to an active operator or admin.
 func (s *Service) Assign(ctx context.Context, cmd AssignCommand) (Break, error) {
-	role, err := s.repo.staffRole(ctx, cmd.AssigneeID)
+	role, err := s.deps.Staff.ActiveRole(ctx, cmd.AssigneeID)
+	if errors.Is(err, identity.ErrUserNotFound) {
+		return Break{}, ErrInvalidAssignee
+	}
 	if err != nil {
 		return Break{}, err
 	}
@@ -78,7 +85,7 @@ func (s *Service) Assign(ctx context.Context, cmd AssignCommand) (Break, error) 
 		func(b *Break) error { return b.assign(cmd.AssigneeID, s.deps.Clock.Now()) })
 }
 
-// Resolve explains a break; a correction it proposes moves no money until approved.
+// Resolve explains a break; a proposed correction moves no money until approved.
 func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (Break, error) {
 	action, details := audit.Action("settlement_break.resolved"), map[string]string{"reason": cmd.Reason}
 	if a := cmd.Adjustment; a != nil {
@@ -89,7 +96,7 @@ func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (Break, error
 		func(b *Break) error { return b.resolve(cmd.Actor, cmd.Reason, cmd.Adjustment, s.deps.Clock.Now()) })
 }
 
-// Reject sends a proposed correction back to open; the reason goes to the audit log.
+// Reject sends a proposed correction back to open.
 func (s *Service) Reject(ctx context.Context, cmd RejectCommand) (Break, error) {
 	if err := validReason(cmd.Reason); err != nil {
 		return Break{}, err
@@ -99,11 +106,10 @@ func (s *Service) Reject(ctx context.Context, cmd RejectCommand) (Break, error) 
 		func(b *Break) error { return b.reject(cmd.Actor, s.deps.Clock.Now()) })
 }
 
-// Approve posts a proposed correction as a second operator. A retry with the same key returns the break;
-// a refusal is not stored, because the break's status gives the same refusal again.
+// Approve posts a correction; a refusal is not stored, the status repeats it.
 func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (Approval, error) {
-	if !idempotencyKeyPattern.MatchString(cmd.IdempotencyKey) {
-		return Approval{}, ErrIdempotencyKey
+	if err := idempotency.ValidKey(cmd.IdempotencyKey); err != nil {
+		return Approval{}, err
 	}
 	claim, err := s.deps.Keys.Claim(ctx, idempotency.Request{
 		UserID: cmd.Actor.UserID, Key: cmd.IdempotencyKey, Operation: "settlement_break_approve", Fingerprint: sha256.Sum256(cmd.BreakID[:]),
@@ -123,7 +129,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (Approval, er
 	return Approval{Break: b}, nil
 }
 
-// approve reads the accounts first, so the transaction never waits for a second connection.
+// approve reads the accounts first, so the transaction needs one connection.
 func (s *Service) approve(ctx context.Context, cmd ApproveCommand, lease idempotency.Lease) (Break, error) {
 	loaded, err := s.repo.breakByID(ctx, cmd.BreakID)
 	if err != nil {
@@ -133,19 +139,10 @@ func (s *Service) approve(ctx context.Context, cmd ApproveCommand, lease idempot
 	if err != nil {
 		return Break{}, err
 	}
-	var b Break
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var approveErr error
-		b, approveErr = s.approveLocked(ctx, tx, cmd, lease, accounts)
-		return approveErr
+	b, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Break, error) {
+		return s.approveLocked(ctx, tx, cmd, lease, accounts)
 	})
 	return b, err
-}
-
-// adjustmentAccounts are bank_settlement and both counterparts, since the proposal may change before the lock.
-type adjustmentAccounts struct {
-	settlement   uuid.UUID
-	counterparts map[Counterpart]uuid.UUID
 }
 
 func (s *Service) adjustmentAccounts(ctx context.Context, b Break) (adjustmentAccounts, error) {
@@ -203,7 +200,7 @@ func (s *Service) approveLocked(ctx context.Context, tx pgx.Tx, cmd ApproveComma
 	return b, s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: b.id})
 }
 
-// change applies one operator action under the break's row lock and audits it in the same transaction.
+// change applies one action under the break's lock and audits it with it.
 func (s *Service) change(ctx context.Context, actor identity.Actor, id uuid.UUID, action audit.Action, details map[string]string, apply func(*Break) error) (Break, error) {
 	var b Break
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {

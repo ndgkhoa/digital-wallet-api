@@ -9,19 +9,19 @@ One binary, `wallet`, started with a different command per role.
 ```
   customers, staff ──HTTPS/JSON──┐            merchants ──gRPC, mTLS──┐
                                  ▼                                    ▼
-  ┌─ wallet serve ───────────────────────────────────────────────────────────┐
-  │  :8080 public REST (Gin, OpenAPI)     :9090 PaymentService, WebhookService │
+  ┌─ wallet serve ────────────────────────────────────────────────────────────┐
+  │  :8080 public REST (Gin, OpenAPI)    :9090 PaymentService, WebhookService │
   │  :8081 health, readiness, metrics, log level                              │
-  └───────┬───────────────────────┬──────────────────────────┬────────────────┘
-          │ SQL, one transaction  │ rate limits              │ bank callbacks in
-          ▼ per use case          ▼                          │ (signed, stored once)
-  ┌─ PostgreSQL 18 ───────────┐  ┌─ Redis ─┐                 │
-  │ ledger · wallets · jobs   │  └─────────┘          ┌─ partner bank ──────────┐
-  │ (River) · audit · webhooks│                       │ (cmd/banksim locally)   │
-  └───────┬───────────────────┘                       └──────────▲──────────────┘
+  └───────┬───────────────────────┬───────────────────────────┬───────────────┘
+          │ SQL, one transaction  │ rate limits               │ bank callbacks in
+          ▼ per use case          ▼                           │ (signed, stored once)
+  ┌─ PostgreSQL 18 ────────────┐ ┌─ Redis ─┐                  │
+  │ ledger · wallets · jobs    │ └─────────┘ ┌─ partner bank ─┴────────┐
+  │ (River) · audit · webhooks │             │ (cmd/banksim locally)   │
+  └───────┬────────────────────┘             └───────────────────▲─────┘
           │ jobs, LISTEN/NOTIFY                                  │ HTTPS, idempotency key,
           ▼                                                      │ retries, circuit breaker
-  ┌─ wallet worker ──────────────────────────────────────────────┴───────────┐
+  ┌─ wallet worker ──────────────────────────────────────────────┴────────────┐
   │ River: deposits, withdrawals, payouts, hold expiry, reconciliation,       │
   │ webhooks to merchants · :8081 health and metrics                          │
   └───────────────────────────────────────────────────────────────────────────┘
@@ -54,8 +54,8 @@ client                wallet serve                                   Postgres
   │ Transaction-PIN ───►│ rate limit (Redis) · check the PIN (argon2id) │
   │                     │ claim the key ─────────── short transaction ─►│
   │                     │ BEGIN ───────────────────────────────────────►│
-  │                     │   lock sender, recipient and fee rows, ID order│
-  │                     │   check statuses, balance, daily and monthly limits
+  │                     │   lock sender, recipient, fee rows by ID      │
+  │                     │   check statuses, balance and limits          │
   │                     │   post the entry · insert the transfer        │
   │                     │   insert transfer.completed (River)           │
   │                     │   finish the key with the transfer's ID       │
@@ -79,4 +79,4 @@ Every process logs JSON with request and trace IDs, exposes Prometheus metrics o
 
 ## Not here
 
-No hosted deployment, Kubernetes, message broker, multi-currency transfers or real bank integration; see the plan's out-of-scope list.
+No hosted deployment, Kubernetes, message broker, multi-currency transfers or real bank integration; see [Limits](../README.md#limits) in the README.

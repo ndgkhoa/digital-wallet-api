@@ -48,16 +48,40 @@ type Database struct {
 func (d Database) Connect(tb testing.TB) *postgres.DB {
 	tb.Helper()
 	db, err := postgres.Connect(tb.Context(), postgres.Config{
-		URL:                    d.AppURL,
-		MaxConns:               4,
-		ConnectTimeout:         5 * time.Second,
-		StatementTimeout:       5 * time.Second,
-		LockTimeout:            2 * time.Second,
+		URL:            d.AppURL,
+		MaxConns:       4,
+		ConnectTimeout: 5 * time.Second,
+		// Tests queue many writers on one row; on a loaded machine that passes 2 s.
+		StatementTimeout:       15 * time.Second,
+		LockTimeout:            10 * time.Second,
 		IdleInTxSessionTimeout: 10 * time.Second,
 	})
 	require.NoError(tb, err)
 	tb.Cleanup(db.Close)
 	return db
+}
+
+// AsOwner runs sql as the schema owner, for what the application role may not do.
+func (d Database) AsOwner(tb testing.TB, sql string, args ...any) {
+	tb.Helper()
+	conn, err := pgx.Connect(tb.Context(), d.OwnerURL)
+	require.NoError(tb, err)
+	defer func() { _ = conn.Close(tb.Context()) }()
+	_, err = conn.Exec(tb.Context(), sql, args...)
+	require.NoError(tb, err)
+}
+
+// FailOn makes every kind of statement on table fail, as a broken disk would.
+func (d Database) FailOn(tb testing.TB, kind, table string) {
+	tb.Helper()
+	d.AsOwner(tb, `CREATE OR REPLACE FUNCTION fail_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
+	d.AsOwner(tb, "CREATE TRIGGER fail_statement BEFORE "+kind+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_statement()")
+}
+
+// Heal undoes FailOn.
+func (d Database) Heal(tb testing.TB, table string) {
+	tb.Helper()
+	d.AsOwner(tb, "DROP TRIGGER fail_statement ON "+table)
 }
 
 func Postgres(tb testing.TB) Database {
@@ -140,7 +164,8 @@ func roleURL(admin *url.URL, role, database string) string {
 
 func exec(tb testing.TB, admin *url.URL, sql string) {
 	tb.Helper()
-	require.NoError(tb, execContext(context.Background(), admin, sql))
+	// Without cancel: a cleanup drops the database after the test context ends.
+	require.NoError(tb, execContext(context.WithoutCancel(tb.Context()), admin, sql))
 }
 
 func execContext(ctx context.Context, admin *url.URL, sql string) error {

@@ -6,9 +6,7 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/v1/me"
-  auth:
-    type: bearer
-    token: "{{accessToken}}"
+  auth: inherit
 
 runtime:
   scripts:
@@ -16,7 +14,7 @@ runtime:
       code: |-
         test("returns the caller's own profile", function() {
           expect(res.status).to.equal(200);
-          expect(res.body.full_name).to.equal("Nguyễn Văn An");
+          expect(res.body.full_name).to.equal(bru.getEnvVar("testCustomerName"));
           expect(res.body.status).to.equal("active");
         });
 

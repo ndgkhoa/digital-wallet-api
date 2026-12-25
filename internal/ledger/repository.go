@@ -13,19 +13,19 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
-type Repository struct {
+type repository struct {
 	q *store.Queries
 }
 
-func NewRepository(db store.DBTX) *Repository {
-	return &Repository{q: store.New(db)}
+func newRepository(db store.DBTX) *repository {
+	return &repository{q: store.New(db)}
 }
 
-func (r *Repository) WithTx(tx pgx.Tx) *Repository {
-	return &Repository{q: r.q.WithTx(tx)}
+func (r *repository) WithTx(tx pgx.Tx) *repository {
+	return &repository{q: r.q.WithTx(tx)}
 }
 
-func (r *Repository) InsertAccount(ctx context.Context, cmd OpenAccountCommand) (*Account, error) {
+func (r *repository) insertAccount(ctx context.Context, cmd OpenAccountCommand) (*Account, error) {
 	row, err := r.q.InsertAccount(ctx, store.InsertAccountParams{
 		Type:          string(cmd.Type),
 		Currency:      string(cmd.Currency),
@@ -37,7 +37,7 @@ func (r *Repository) InsertAccount(ctx context.Context, cmd OpenAccountCommand) 
 	return toAccount(row)
 }
 
-func (r *Repository) Account(ctx context.Context, id uuid.UUID) (*Account, error) {
+func (r *repository) account(ctx context.Context, id uuid.UUID) (*Account, error) {
 	row, err := r.q.GetAccount(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("account %s: %w", id, ErrAccountNotFound)
@@ -48,7 +48,7 @@ func (r *Repository) Account(ctx context.Context, id uuid.UUID) (*Account, error
 	return toAccount(row)
 }
 
-func (r *Repository) SystemAccount(ctx context.Context, code SystemAccount, currency money.Currency) (*Account, error) {
+func (r *repository) systemAccount(ctx context.Context, code SystemAccount, currency money.Currency) (*Account, error) {
 	name := string(code)
 	row, err := r.q.GetSystemAccount(ctx, &name, string(currency))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -60,7 +60,7 @@ func (r *Repository) SystemAccount(ctx context.Context, code SystemAccount, curr
 	return toAccount(row)
 }
 
-func (r *Repository) LockAccounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*Account, error) {
+func (r *repository) lockAccounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*Account, error) {
 	rows, err := r.q.LockAccounts(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("lock ledger accounts: %w", err)
@@ -76,7 +76,7 @@ func (r *Repository) LockAccounts(ctx context.Context, ids []uuid.UUID) (map[uui
 	return accounts, nil
 }
 
-func (r *Repository) InsertEntry(ctx context.Context, e Entry) (time.Time, error) {
+func (r *repository) insertEntry(ctx context.Context, e Entry) (time.Time, error) {
 	createdAt, err := r.q.InsertEntry(ctx, store.InsertEntryParams{ID: e.id, Kind: e.kind, Reference: e.reference})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, fmt.Errorf("%s %s: %w", e.kind, e.reference, ErrDuplicateEntry)
@@ -87,7 +87,7 @@ func (r *Repository) InsertEntry(ctx context.Context, e Entry) (time.Time, error
 	return createdAt, nil
 }
 
-func (r *Repository) InsertPostings(ctx context.Context, e Entry, accounts map[uuid.UUID]*Account) error {
+func (r *repository) insertPostings(ctx context.Context, e Entry, accounts map[uuid.UUID]*Account) error {
 	params := store.InsertPostingsParams{EntryID: e.id}
 	for _, p := range e.postings {
 		account := accounts[p.accountID]
@@ -107,7 +107,7 @@ func (r *Repository) InsertPostings(ctx context.Context, e Entry, accounts map[u
 	return nil
 }
 
-func (r *Repository) SaveBalances(ctx context.Context, accounts []*Account) error {
+func (r *repository) saveBalances(ctx context.Context, accounts []*Account) error {
 	var params store.SaveBalancesParams
 	for _, a := range accounts {
 		params.Ids = append(params.Ids, a.id)
@@ -122,14 +122,14 @@ func (r *Repository) SaveBalances(ctx context.Context, accounts []*Account) erro
 }
 
 // AllowReportStatements raises the statement timeout until the transaction ends.
-func (r *Repository) AllowReportStatements(ctx context.Context) error {
+func (r *repository) allowReportStatements(ctx context.Context) error {
 	if err := r.q.AllowReportStatements(ctx); err != nil {
 		return fmt.Errorf("raise statement timeout: %w", err)
 	}
 	return nil
 }
 
-func (r *Repository) BalanceMismatches(ctx context.Context) ([]uuid.UUID, error) {
+func (r *repository) balanceMismatches(ctx context.Context) ([]uuid.UUID, error) {
 	ids, err := r.q.ListBalanceMismatches(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list balance mismatches: %w", err)
@@ -137,7 +137,7 @@ func (r *Repository) BalanceMismatches(ctx context.Context) ([]uuid.UUID, error)
 	return ids, nil
 }
 
-func (r *Repository) UnbalancedEntries(ctx context.Context) ([]uuid.UUID, error) {
+func (r *repository) unbalancedEntries(ctx context.Context) ([]uuid.UUID, error) {
 	ids, err := r.q.ListUnbalancedEntries(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list unbalanced entries: %w", err)
@@ -145,7 +145,7 @@ func (r *Repository) UnbalancedEntries(ctx context.Context) ([]uuid.UUID, error)
 	return ids, nil
 }
 
-func (r *Repository) Postings(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]PostingLine, error) {
+func (r *repository) postings(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]PostingLine, error) {
 	rows, err := r.q.ListPostings(ctx, store.ListPostingsParams{AccountID: accountID, BeforeID: before, RowLimit: int32(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("list postings of %s: %w", accountID, err)

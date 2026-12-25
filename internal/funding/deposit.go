@@ -5,12 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
@@ -26,6 +27,8 @@ const (
 	depositEntryKind = "deposit"
 	bankDepositType  = "deposit"
 	bankReceived     = "received"
+	// maxKeptReference is what deposits.reference holds of the text a payer wrote.
+	maxKeptReference = 64
 )
 
 // ErrNotADeposit is final: the bank denies it, so nothing is credited.
@@ -45,20 +48,6 @@ type Deposit struct {
 	createdAt         time.Time
 }
 
-func (d Deposit) ID() uuid.UUID             { return d.id }
-func (d Deposit) BankTransactionID() string { return d.bankTransactionID }
-func (d Deposit) Reference() string         { return d.reference }
-func (d Deposit) WalletID() uuid.UUID       { return d.walletID }
-func (d Deposit) Amount() money.Amount      { return d.amount }
-func (d Deposit) Status() DepositStatus     { return d.status }
-func (d Deposit) EntryID() uuid.UUID        { return d.entryID }
-func (d Deposit) CreatedAt() time.Time      { return d.createdAt }
-
-// BankLookup is the part of the bank client that confirms a callback.
-type BankLookup interface {
-	Transaction(ctx context.Context, id string) (bank.Transaction, error)
-}
-
 type DepositsDeps struct {
 	DB      *postgres.DB
 	Ledger  *ledger.Service
@@ -71,6 +60,23 @@ type Deposits struct {
 	deps DepositsDeps
 	repo *repository
 }
+
+type systemAccounts struct {
+	settlement uuid.UUID
+	suspense   uuid.UUID
+}
+
+// depositReferencePattern finds a reference in any case, dash kept or not.
+var depositReferencePattern = regexp.MustCompile(`(?i)\bDEP[- ]?([A-Z2-7]{10})\b`)
+
+func (d Deposit) ID() uuid.UUID             { return d.id }
+func (d Deposit) BankTransactionID() string { return d.bankTransactionID }
+func (d Deposit) Reference() string         { return d.reference }
+func (d Deposit) WalletID() uuid.UUID       { return d.walletID }
+func (d Deposit) Amount() money.Amount      { return d.amount }
+func (d Deposit) Status() DepositStatus     { return d.status }
+func (d Deposit) EntryID() uuid.UUID        { return d.entryID }
+func (d Deposit) CreatedAt() time.Time      { return d.createdAt }
 
 func NewDeposits(deps DepositsDeps) (*Deposits, error) {
 	if deps.DB == nil || deps.Ledger == nil || deps.Wallets == nil || deps.Bank == nil || deps.Clock == nil {
@@ -101,11 +107,8 @@ func (d *Deposits) Confirm(ctx context.Context, bankTransactionID string) (Depos
 	if err != nil {
 		return Deposit{}, err
 	}
-	var done Deposit
-	err = d.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var postErr error
-		done, postErr = d.post(ctx, tx, draft, wallet, accounts)
-		return postErr
+	done, err := postgres.InTxValue(ctx, d.deps.DB, func(tx pgx.Tx) (Deposit, error) {
+		return d.post(ctx, tx, draft, wallet, accounts)
 	})
 	if errors.Is(err, ledger.ErrDuplicateEntry) {
 		return d.repo.depositByBank(ctx, bankTransactionID)
@@ -119,7 +122,7 @@ func (d *Deposits) Confirm(ctx context.Context, bankTransactionID string) (Depos
 // draft trusts the bank's record, never the callback's.
 func (d *Deposits) draft(ctx context.Context, bankTransactionID string) (Deposit, identity.Wallet, error) {
 	t, err := d.deps.Bank.Transaction(ctx, bankTransactionID)
-	if errors.Is(err, bank.ErrNotFound) {
+	if errors.Is(err, ErrBankNotFound) {
 		return Deposit{}, identity.Wallet{}, fmt.Errorf("%w: %s", ErrNotADeposit, bankTransactionID)
 	}
 	if err != nil {
@@ -136,10 +139,14 @@ func (d *Deposits) draft(ctx context.Context, bankTransactionID string) (Deposit
 	if err != nil || !amount.IsPositive() {
 		return Deposit{}, identity.Wallet{}, fmt.Errorf("%w: amount %d", ErrNotADeposit, t.Amount)
 	}
+	reference, found := depositReferenceIn(t.Reference)
 	draft := Deposit{
-		id: ids.New(), bankTransactionID: t.ID, reference: t.Reference, amount: amount, status: Suspense, createdAt: d.deps.Clock.Now(),
+		id: ids.New(), bankTransactionID: t.ID, reference: reference, amount: amount, status: Suspense, createdAt: d.deps.Clock.Now(),
 	}
-	wallet, err := d.wallet(ctx, t.Reference)
+	if !found {
+		return draft, identity.Wallet{}, nil
+	}
+	wallet, err := d.wallet(ctx, reference)
 	if err != nil {
 		return Deposit{}, identity.Wallet{}, err
 	}
@@ -163,11 +170,6 @@ func (d *Deposits) wallet(ctx context.Context, reference string) (identity.Walle
 		return identity.Wallet{}, nil
 	}
 	return wallet, err
-}
-
-type systemAccounts struct {
-	settlement uuid.UUID
-	suspense   uuid.UUID
 }
 
 // accounts picks the wallet's settlement shard, or the first with no wallet.
@@ -211,4 +213,25 @@ func (d *Deposits) post(ctx context.Context, tx pgx.Tx, deposit Deposit, wallet 
 	}
 	deposit.entryID = posted.ID()
 	return deposit, d.repo.WithTx(tx).insertDeposit(ctx, deposit)
+}
+
+// depositReferenceIn returns the one reference in text, or false for suspense.
+func depositReferenceIn(text string) (string, bool) {
+	found := ""
+	for _, m := range depositReferencePattern.FindAllStringSubmatch(text, -1) {
+		reference := "DEP-" + strings.ToUpper(m[1])
+		if found != "" && reference != found {
+			return keptText(text), false
+		}
+		found = reference
+	}
+	if found == "" {
+		return keptText(text), false
+	}
+	return found, true
+}
+
+func keptText(text string) string {
+	runes := []rune(strings.TrimSpace(text))
+	return string(runes[:min(len(runes), maxKeptReference)])
 }

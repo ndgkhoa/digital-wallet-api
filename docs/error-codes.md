@@ -4,18 +4,18 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 
 ```json
 {
-  "type": "https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#insufficient_funds",
-  "title": "Insufficient funds",
-  "status": 422,
-  "code": "insufficient_funds",
-  "detail": "The available balance is lower than the amount plus the fee.",
+  "type": "https://github.com/ndgkhoa/digital-wallet-api/blob/main/docs/error-codes.md#validation_failed",
+  "title": "Validation failed",
+  "status": 400,
+  "code": "validation_failed",
+  "detail": "The request does not match the API contract.",
   "request_id": "0193f2c4-7b1e-7cc2-9a51-3b0e8f1d2a77",
-  "errors": [{ "field": "amount", "code": "too_large" }]
+  "errors": [{ "field": "amount", "code": "pattern" }]
 }
 ```
 
 - `title` and `detail` are English and meant for developers. Apps show their own text, in Vietnamese or any language, chosen by `code`; the API does not translate.
-- `errors` appears only on `validation_failed`.
+- `errors` appears only on `validation_failed`. A field's `code` is the schema keyword it breaks, in snake case (`required`, `pattern`, `min_length`, `max_length`, `minimum`, `maximum`, `enum`, `format`), `unknown` for a field the schema does not know, `too_simple` or `too_common` for a PIN or password, and `invalid` otherwise.
 - **Retry** says what a client may do: *same key* means retry with the same `Idempotency-Key`; *no* means the request will fail again unchanged.
 
 ## Request and access
@@ -37,7 +37,7 @@ Every error the API can return. HTTP responses are [RFC 9457](https://www.rfc-ed
 |---|---|---|---|---|
 | `invalid_credentials` | 401 | `UNAUTHENTICATED` | with the right password | Wrong phone number or password; the two cases are not told apart |
 | `phone_number_taken` | 409 | `ALREADY_EXISTS` | no | Another user registered this phone number |
-| `balance_not_zero` | 422 | `FAILED_PRECONDITION` | after emptying the wallet | An account with money in its wallet cannot be closed |
+| `balance_not_zero` | 422 | `FAILED_PRECONDITION` | after emptying the wallet and once nothing is on its way | An account cannot close with money in its wallet, a withdrawal the bank has not answered, or a payment still held |
 | `password_incorrect` | 422 | `FAILED_PRECONDITION` | with the right password | A signed-in user confirmed an action with the wrong password |
 | `privacy_policy_outdated` | 422 | `FAILED_PRECONDITION` | after accepting the current policy | The client sent an old privacy policy version |
 
@@ -61,7 +61,7 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `recipient_not_found` | 422 | `FAILED_PRECONDITION` | no | No open wallet has this phone number or wallet ID |
 | `same_wallet` | 422 | `INVALID_ARGUMENT` | no | Sender and receiver are the same wallet |
 | `wallet_frozen` | 422 | `FAILED_PRECONDITION` | no | An operator froze the wallet |
-| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold, approving a payment twice or too late, or changing a resolved settlement break |
+| `invalid_state` | 409 | `FAILED_PRECONDITION` | no | The resource is in a state that does not allow this, such as capturing a released hold, approving a payment twice or too late, freezing a wallet that is not active, or changing a resolved settlement break |
 | `capture_exceeds_hold` | — | `FAILED_PRECONDITION` | no | A capture is more than what the payment still holds |
 | `refund_exceeds_capture` | 422 | `FAILED_PRECONDITION` | no | Refunds would exceed the captured amount |
 
@@ -84,7 +84,7 @@ Every 401 carries `WWW-Authenticate: Bearer`.
 | `pin_required` | 400 | `INVALID_ARGUMENT` | no | The request needs the PIN header |
 | `pin_not_set` | 422 | `FAILED_PRECONDITION` | after setting a PIN | The user has no transaction PIN yet |
 | `pin_incorrect` | 422 | `FAILED_PRECONDITION` | with the right PIN | Wrong PIN; `attempts_left` is included |
-| `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After` | Too many wrong attempts |
+| `pin_locked` | 423 | `FAILED_PRECONDITION` | after `Retry-After`; with no `Retry-After`, after setting a new PIN | Five wrong PINs lock it for 15 minutes; three such locks in a row block it until the owner sets it again with the password |
 
 ## Server
 

@@ -1,5 +1,19 @@
 name: digital-wallet-api
 
+x-wallet-env: &wallet-env
+  # What the service and the worker share; each adds its own below.
+  WALLET_ENV: local
+  WALLET_DB_URL: postgres://wallet_app:${WALLET_APP_PASSWORD:-app-local}@postgres:5432/wallet?sslmode=disable
+  WALLET_BANK_URL: http://banksim:8090
+  WALLET_BANK_ACCOUNT_KEYS: ${WALLET_BANK_ACCOUNT_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+  WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID: ${WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID:-local-1}
+  WALLET_BANK_ACCOUNT_LOOKUP_KEY: ${WALLET_BANK_ACCOUNT_LOOKUP_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+  WALLET_WEBHOOK_SECRET_KEYS: ${WALLET_WEBHOOK_SECRET_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+  WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID:-local-1}
+  WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
+  # Empty turns tracing off; make up-observability points it at the collector.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
 services:
   postgres:
     image: postgres:18-alpine
@@ -57,13 +71,12 @@ services:
 
   wallet:
     logging: &json-logs
-      # Docker Desktop defaults to its binary local driver; the collector reads json-file.
+      # Docker Desktop logs with its local driver; the collector reads json-file.
       driver: json-file
     image: ${WALLET_IMAGE:-digital-wallet-api:local}
     command: ["serve"]
     environment:
-      WALLET_ENV: local
-      WALLET_DB_URL: postgres://wallet_app:${WALLET_APP_PASSWORD:-app-local}@postgres:5432/wallet?sslmode=disable
+      <<: *wallet-env
       WALLET_REDIS_URL: redis://redis:6379/0
       # The all-zero key is for local runs only; staging and production refuse it.
       WALLET_AUTH_SIGNING_KEYS: ${WALLET_AUTH_SIGNING_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
@@ -73,17 +86,8 @@ services:
       WALLET_TRANSFER_FEE_BPS: ${WALLET_TRANSFER_FEE_BPS:-50}
       WALLET_TRANSFER_FEE_MIN: ${WALLET_TRANSFER_FEE_MIN:-1000}
       WALLET_TRANSFER_FEE_MAX: ${WALLET_TRANSFER_FEE_MAX:-10000}
-      WALLET_BANK_URL: http://banksim:8090
-      # Local only, like the keys above; the simulator signs its callbacks with the same secret.
+      # Local only; the simulator signs its callbacks with the same secret.
       WALLET_BANK_CALLBACK_SECRET: ${WALLET_BANK_CALLBACK_SECRET:-local-bank-callback-secret-000000}
-      WALLET_BANK_ACCOUNT_KEYS: ${WALLET_BANK_ACCOUNT_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID: ${WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID:-local-1}
-      WALLET_BANK_ACCOUNT_LOOKUP_KEY: ${WALLET_BANK_ACCOUNT_LOOKUP_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      WALLET_WEBHOOK_SECRET_KEYS: ${WALLET_WEBHOOK_SECRET_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID:-local-1}
-      WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
-      # Empty turns tracing off; make up-observability points it at the collector.
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       # From `make certs`; the merchant certificate there is the seeded merchant's.
       WALLET_GRPC_TLS_CERT: /certs/server.pem
       WALLET_GRPC_TLS_KEY: /certs/server-key.pem
@@ -105,17 +109,7 @@ services:
     image: ${WALLET_IMAGE:-digital-wallet-api:local}
     command: ["worker"]
     environment:
-      WALLET_ENV: local
-      WALLET_DB_URL: postgres://wallet_app:${WALLET_APP_PASSWORD:-app-local}@postgres:5432/wallet?sslmode=disable
-      WALLET_BANK_URL: http://banksim:8090
-      WALLET_BANK_ACCOUNT_KEYS: ${WALLET_BANK_ACCOUNT_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID: ${WALLET_BANK_ACCOUNT_ACTIVE_KEY_ID:-local-1}
-      WALLET_BANK_ACCOUNT_LOOKUP_KEY: ${WALLET_BANK_ACCOUNT_LOOKUP_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      WALLET_WEBHOOK_SECRET_KEYS: ${WALLET_WEBHOOK_SECRET_KEYS:-local-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
-      WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID: ${WALLET_WEBHOOK_SECRET_ACTIVE_KEY_ID:-local-1}
-      WALLET_WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
-      # Empty turns tracing off; make up-observability points it at the collector.
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      <<: *wallet-env
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -137,6 +131,7 @@ services:
     image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: [observability]
     command: ["--config=/etc/otelcol/config.yaml"]
+    # Root only to read Docker's root-owned logs; it opens no port to the host.
     user: "0"
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
@@ -148,18 +143,17 @@ services:
     image: grafana/tempo:3.1.2
     profiles: [observability]
     command: ["-config.file=/etc/tempo.yaml"]
-    user: "0"
     volumes:
       - ./tempo/tempo.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
 
   loki:
-    image: grafana/loki:3.7.11
+    image: grafana/loki:3
     profiles: [observability]
     command: ["-config.file=/etc/loki/local-config.yaml"]
 
   prometheus:
-    image: prom/prometheus:v3.17.0
+    image: prom/prometheus:v3
     profiles: [observability]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-lifecycle"]
     ports: ["127.0.0.1:9091:9090"]

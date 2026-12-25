@@ -17,13 +17,13 @@ const (
 )
 
 const (
-	// BankSettlement, WithdrawalsInFlight and Holds are sharded; post to Shard(account, key).
+	// BankSettlement, WithdrawalsInFlight and Holds are sharded; use Shard.
 	BankSettlement      SystemAccount = "bank_settlement"
 	DepositsInFlight    SystemAccount = "deposits_in_flight"
 	WithdrawalsInFlight SystemAccount = "withdrawals_in_flight"
 	Holds               SystemAccount = "holds"
 	Suspense            SystemAccount = "suspense"
-	// ReconciliationAdjustments takes corrections that are no one's money, such as a bank's fee.
+	// ReconciliationAdjustments holds corrections that are no one's money.
 	ReconciliationAdjustments SystemAccount = "reconciliation_adjustments"
 )
 

@@ -18,14 +18,17 @@ import (
 // domainPackages are the packages whose errors can reach a PaymentService handler.
 var domainPackages = []string{"hold", "idempotency", "identity", "ledger", "limits", "money"}
 
-// internalErrors never reach a merchant as themselves: caught by design, or a bug that answers 500.
+// internalErrors never reach a merchant: caught by design, or a bug, 500.
 var internalErrors = []string{
 	"identity.ErrInvalidPhoneNumber", "identity.ErrInvalidRegistration", "identity.ErrPrivacyPolicyOutdated",
 	"identity.ErrPhoneNumberTaken", "identity.ErrInvalidCredentials", "identity.ErrInvalidToken",
 	"identity.ErrInvalidRefreshToken", "identity.ErrRefreshTokenReused", "identity.ErrUserNotFound",
 	"identity.ErrMalformedPasswordHash", "identity.ErrMalformedPINHash", "identity.ErrPasswordIncorrect",
-	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple",
+	"identity.ErrBalanceNotZero", "identity.ErrInvalidPIN", "identity.ErrPINTooSimple", "identity.ErrPINTooCommon",
 	"identity.ErrMerchantNotFound", // the auth interceptor answers it as unauthenticated
+	// freezing and closing are staff and customer REST calls, never a merchant's
+	"identity.ErrWalletFrozen", "identity.ErrWalletUnknown", "identity.ErrWalletStatus", "identity.ErrInvalidReason",
+	"identity.ErrPINBlocked", // PINs are checked in REST calls of customers, never in a merchant's
 	"ledger.ErrDuplicateEntry", "ledger.ErrInvalidAccount", "ledger.ErrInvalidEntry", "ledger.ErrUnbalancedEntry",
 	"ledger.ErrAccountNotFound", // system accounts exist from the migrations; a missing one is a bug
 	"money.ErrCurrencyMismatch",
@@ -36,7 +39,7 @@ var internalErrors = []string{
 
 var docRow = regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| [^|]+ \\| `([A-Z_]+)` \\|")
 
-// TestDomainErrors_EachHasARowOrIsInternal keeps the table whole, as docs/error-codes.md promises.
+// TestDomainErrors_EachHasARowOrIsInternal keeps the table whole.
 func TestDomainErrors_EachHasARowOrIsInternal(t *testing.T) {
 	t.Parallel()
 	mapped := map[string]bool{}
@@ -75,7 +78,7 @@ func TestErrorCodes_EachReasonIsDocumentedWithItsCode(t *testing.T) {
 	}
 }
 
-// toSnake turns FailedPrecondition into failed_precondition, the spelling of the doc's gRPC column.
+// toSnake turns FailedPrecondition into failed_precondition, as the doc does.
 func toSnake(s string) string {
 	var b strings.Builder
 	for i, r := range s {

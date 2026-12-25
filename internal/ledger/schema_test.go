@@ -30,7 +30,7 @@ func connectAs(tb testing.TB, url string) *pgx.Conn {
 	tb.Helper()
 	conn, err := pgx.Connect(tb.Context(), url)
 	require.NoError(tb, err)
-	tb.Cleanup(func() { _ = conn.Close(context.Background()) })
+	tb.Cleanup(func() { _ = conn.Close(context.WithoutCancel(tb.Context())) })
 	return conn
 }
 
@@ -75,7 +75,7 @@ func TestSchema_UnbalancedEntryFailsAtCommit(t *testing.T) {
 	app := connectAs(t, f.database.AppURL)
 	tx, err := app.Begin(t.Context())
 	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(context.Background()) }()
+	defer func() { _ = tx.Rollback(t.Context()) }()
 	entryID := ids.New()
 	_, err = tx.Exec(t.Context(), "INSERT INTO journal_entries (id, kind, reference) VALUES ($1, 'transfer', 'raw')", entryID)
 	require.NoError(t, err)

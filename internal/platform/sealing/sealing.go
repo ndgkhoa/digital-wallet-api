@@ -1,4 +1,4 @@
-// Package sealing encrypts small secrets at rest with AES-256-GCM under named, rotatable keys.
+// Package sealing encrypts small secrets at rest with AES-256-GCM.
 package sealing
 
 import (
@@ -15,7 +15,7 @@ const KeySize = 32
 
 var ErrUnknownKey = errors.New("sealed with unknown key")
 
-// Keyring seals with its active key and opens with any key it holds, so old rows stay readable after a rotation.
+// Keyring seals with its active key and opens with any, so rotation is safe.
 type Keyring struct {
 	keys     map[string]cipher.AEAD
 	activeID string
@@ -58,7 +58,7 @@ func NewKeyring(keys map[string][]byte, activeID string) (*Keyring, error) {
 	return &Keyring{keys: aeads, activeID: activeID}, nil
 }
 
-// Seal binds the ciphertext to owner, so a copy moved to another row fails to open.
+// Seal binds the ciphertext to owner, so a copy in another row fails to open.
 func (k *Keyring) Seal(plaintext []byte, owner string) (Sealed, error) {
 	aead := k.keys[k.activeID]
 	nonce := make([]byte, aead.NonceSize())

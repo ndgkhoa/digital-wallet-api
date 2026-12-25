@@ -9,6 +9,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -26,15 +27,15 @@ func TestSend_FailedWriteMovesNothingAndFreesTheKey(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			alice, bob := f.user(t, "0912345678", 1_000_000), f.user(t, "0987654321", 0)
-			f.failInserts(t, tt.table)
+			f.database.FailOn(t, "INSERT", tt.table)
 			cmd := send(t, alice, bob, 1_000, newKey())
 
 			_, err := f.transfers.Send(t.Context(), cmd)
 
 			require.ErrorContains(t, err, "injected failure")
-			require.Equal(t, int64(1_000_000), f.balance(t, alice.wallet.AccountID), "the posting rolled back")
-			f.requireLedgerConsistent(t)
-			f.healInserts(t, tt.table)
+			require.Equal(t, int64(1_000_000), f.books.Balance(t, alice.wallet.AccountID), "the posting rolled back")
+			f.books.RequireConsistent(t)
+			f.database.Heal(t, tt.table)
 			f.requireKeyFree(t, cmd)
 		})
 	}
@@ -44,15 +45,15 @@ func TestSend_RejectionThatCannotBeRecordedFreesTheKey(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	alice, bob := f.user(t, "0912345678", 0), f.user(t, "0987654321", 0)
-	f.failInserts(t, "transfers")
+	f.database.FailOn(t, "INSERT", "transfers")
 	cmd := send(t, alice, bob, 1_000, newKey())
 
 	_, err := f.transfers.Send(t.Context(), cmd)
 
 	require.ErrorIs(t, err, ledger.ErrInsufficientFunds)
 	require.ErrorContains(t, err, "record rejected transfer")
-	f.healInserts(t, "transfers")
-	f.post(t, "deposit", ledger.Debit(f.system(t, ledger.Shard(ledger.BankSettlement, alice.wallet.AccountID)), vnd(t, 10_000)), ledger.Credit(alice.wallet.AccountID, vnd(t, 10_000)))
+	f.database.Heal(t, "transfers")
+	f.books.Post(t, "deposit", ledger.Debit(f.books.SystemAccountID(t, ledger.Shard(ledger.BankSettlement, alice.wallet.AccountID)), testkit.VND(t, 10_000)), ledger.Credit(alice.wallet.AccountID, testkit.VND(t, 10_000)))
 	f.requireKeyFree(t, cmd)
 }
 
@@ -70,14 +71,14 @@ func TestSend_ReportsEachFailedStepAndMovesNothing(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			alice, bob := f.user(t, "0912345678", 100_000), f.user(t, "0987654321", 0)
-			f.asOwner(t, "REVOKE "+tt.privilege+" ON "+tt.table+" FROM wallet_app")
+			f.database.AsOwner(t, "REVOKE "+tt.privilege+" ON "+tt.table+" FROM wallet_app")
 			cmd := send(t, alice, bob, 1_000, newKey())
 
 			_, err := f.transfers.Send(t.Context(), cmd)
 
 			require.ErrorContains(t, err, tt.wantErr)
-			f.asOwner(t, "GRANT "+tt.privilege+" ON "+tt.table+" TO wallet_app")
-			require.Equal(t, int64(100_000), f.balance(t, alice.wallet.AccountID))
+			f.database.AsOwner(t, "GRANT "+tt.privilege+" ON "+tt.table+" TO wallet_app")
+			require.Equal(t, int64(100_000), f.books.Balance(t, alice.wallet.AccountID))
 			require.Zero(t, f.events(t))
 			f.requireKeyFree(t, cmd)
 		})
@@ -91,7 +92,7 @@ func TestSend_ReplayReportsAnUnreadableResult(t *testing.T) {
 	cmd := send(t, alice, bob, 1_000, newKey())
 	_, err := f.transfers.Send(t.Context(), cmd)
 	require.NoError(t, err)
-	f.asOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
 
 	_, err = f.transfers.Send(t.Context(), cmd)
 
@@ -143,10 +144,10 @@ func TestService_ReportsUnreadableTables(t *testing.T) {
 	result, err := f.transfers.Send(t.Context(), send(t, alice, bob, 1_000, newKey()))
 	require.NoError(t, err)
 
-	f.asOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON transfers FROM wallet_app")
 	_, getErr := f.transfers.Get(t.Context(), alice.id, result.Transfer.ID())
 	_, _, listErr := f.transfers.List(t.Context(), alice.id, nil, 10)
-	f.asOwner(t, "REVOKE SELECT ON wallets FROM wallet_app")
+	f.database.AsOwner(t, "REVOKE SELECT ON wallets FROM wallet_app")
 	_, walletErr := f.transfers.Get(t.Context(), alice.id, ids.New())
 
 	require.ErrorContains(t, getErr, "get transfer")

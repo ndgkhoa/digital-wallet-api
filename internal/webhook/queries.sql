@@ -2,7 +2,7 @@
 INSERT INTO webhook_endpoints (id, merchant_id, url, secret_key_id, secret_ciphertext, status, created_at, updated_at)
 VALUES (@id, @merchant_id, @url, @secret_key_id, @secret_ciphertext, @status, @created_at, @updated_at);
 
--- Two endpoints added at once cannot pass the limit together; merchants rows are not the app's to lock.
+-- Serialises endpoint adds per merchant; merchants rows are not ours to lock.
 -- name: LockMerchantEndpoints :exec
 SELECT pg_advisory_xact_lock(hashtextextended('webhook-endpoints:' || sqlc.arg(merchant_id)::uuid::text, 0));
 

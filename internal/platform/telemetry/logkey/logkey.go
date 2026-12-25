@@ -1,4 +1,4 @@
-// Package logkey names log attributes, following OpenTelemetry where it has a name.
+// Package logkey names log attributes, following OpenTelemetry's names.
 package logkey
 
 const (

@@ -15,7 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
-// testingT lets helpers run inside rapid checks, so failures shrink to a minimal case.
+// testingT lets helpers run inside rapid checks, so failures shrink.
 type testingT interface {
 	require.TestingT
 	Helper()

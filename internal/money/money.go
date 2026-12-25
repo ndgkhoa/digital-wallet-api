@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"strconv"
 )
 
@@ -23,6 +24,8 @@ type Amount struct {
 	minor    int64
 	currency Currency
 }
+
+const BasisPointsPerWhole = 10_000
 
 func New(minor int64, currency Currency) (Amount, error) {
 	if _, err := ParseCurrency(string(currency)); err != nil {
@@ -115,4 +118,15 @@ func (a Amount) sameCurrency(b Amount) error {
 		return fmt.Errorf("%w: %s and %s", ErrCurrencyMismatch, a.currency, b.currency)
 	}
 	return nil
+}
+
+// MulBasisPoints rounds half up: 33,333 VND at 50 bp is 166.665, so 167.
+func (a Amount) MulBasisPoints(bps int64) (Amount, error) {
+	if a.minor < 0 || bps < 0 || bps > BasisPointsPerWhole {
+		return Amount{}, fmt.Errorf("%w: %s at %d bp", ErrInvalidAmount, a, bps)
+	}
+	hi, lo := bits.Mul64(uint64(a.minor), uint64(bps))
+	lo, carry := bits.Add64(lo, BasisPointsPerWhole/2, 0)
+	quotient, _ := bits.Div64(hi+carry, lo, BasisPointsPerWhole)
+	return Amount{minor: int64(quotient), currency: a.currency}, nil
 }

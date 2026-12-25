@@ -1,10 +1,13 @@
 version: "2"
 formatters:
-  enable: [gofumpt, goimports]
+  enable: [gci, gofumpt]
   settings:
-    goimports:
-      local-prefixes: [github.com/ndgkhoa/digital-wallet-api]
-  # golangci-lint fmt must leave generated code as its generator wrote it, or make generated fails.
+    # Standard library, outside, this module, blank: one import order everywhere.
+    gci:
+      sections: [standard, default, localmodule, blank]
+      # Without it gci keeps its own order, blank imports before this module's.
+      custom-order: true
+  # fmt must leave generated code as generated, or make generated fails.
   exclusions:
     generated: strict
     paths:
@@ -43,10 +46,14 @@ linters:
     - unconvert
     - unparam
     - usestdlibvars
+    - usetesting
     - wastedassign
   settings:
+    usetesting:
+      context-background: true
+      context-todo: true
     testpackage:
-      # White-box tests live in *_internal_test.go, so the exception is visible in the file name.
+      # White-box tests live in *_internal_test.go, so the name shows it.
       skip-regexp: _internal_test\.go$
     depguard:
       rules:
@@ -84,9 +91,15 @@ linters:
               desc: generated queries stay behind the domain's repository.go
             - pkg: github.com/ndgkhoa/digital-wallet-api/internal/reconcile/store
               desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/limits/store
+              desc: generated queries stay behind the domain's repository.go
+            - pkg: github.com/ndgkhoa/digital-wallet-api/internal/webhook/store
+              desc: generated queries stay behind the domain's repository.go
         domain:
           files:
             - "**/internal/money/**"
+            - "**/internal/idempotency/**"
+            - "**/internal/limits/**"
             - "**/internal/ledger/**"
             - "**/internal/identity/**"
             - "**/internal/transfer/**"
@@ -126,7 +139,7 @@ linters:
     godot:
       scope: toplevel
     gosec:
-      excludes: [G104, G115, G404]
+      excludes: [G104, G115]
     sloglint:
       no-mixed-args: true
       attr-only: true

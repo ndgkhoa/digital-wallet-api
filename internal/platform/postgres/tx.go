@@ -3,10 +3,9 @@ package postgres
 import (
 	"context"
 	"errors"
-	"fmt"
-	"math/rand/v2"
 	"time"
 
+	"github.com/cenkalti/backoff/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -19,44 +18,34 @@ const (
 	deadlockDetected   = "40P01"
 )
 
-// InTx retries serialization failures and deadlocks, so fn must have no side effects.
+// InTx retries serialization failures and deadlocks: fn must have no effects.
 func (db *DB) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
-	var err error
-	for attempt := 1; attempt <= maxTxAttempts; attempt++ {
-		err = db.runTx(ctx, fn)
-		if err == nil || !retryable(err) || attempt == maxTxAttempts {
-			break
+	retry := backoff.NewExponentialBackOff()
+	retry.InitialInterval, retry.MaxInterval = minRetryBackoff, maxRetryBackoff
+	_, err := backoff.Retry(ctx, func() (struct{}, error) {
+		err := pgx.BeginFunc(ctx, db.pool, fn)
+		if err != nil && !retryable(err) {
+			return struct{}{}, backoff.Permanent(err)
 		}
-		if waitErr := wait(ctx, backoff()); waitErr != nil {
-			return errors.Join(err, waitErr)
-		}
-	}
+		return struct{}{}, err
+	}, backoff.WithBackOff(retry), backoff.WithMaxTries(maxTxAttempts), backoff.WithMaxElapsedTime(0))
 	return err
+}
+
+// InTxValue is InTx returning a value: what the last attempt returned.
+func InTxValue[T any](ctx context.Context, db *DB, fn func(pgx.Tx) (T, error)) (T, error) {
+	var out T
+	err := db.InTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		out, err = fn(tx)
+		return err
+	})
+	return out, err
 }
 
 // InSnapshot runs fn in a read-only, consistent snapshot.
 func (db *DB) InSnapshot(ctx context.Context, fn func(pgx.Tx) error) error {
-	tx, err := db.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return fmt.Errorf("begin snapshot: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	return fn(tx)
-}
-
-func (db *DB) runTx(ctx context.Context, fn func(pgx.Tx) error) error {
-	tx, err := db.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit transaction: %w", err)
-	}
-	return nil
+	return pgx.BeginTxFunc(ctx, db.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
 }
 
 func retryable(err error) bool {
@@ -65,19 +54,4 @@ func retryable(err error) bool {
 		return false
 	}
 	return pgErr.Code == serializationError || pgErr.Code == deadlockDetected
-}
-
-func backoff() time.Duration {
-	return minRetryBackoff + rand.N(maxRetryBackoff-minRetryBackoff)
-}
-
-func wait(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }

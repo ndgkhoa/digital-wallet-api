@@ -1,7 +1,7 @@
 info:
   name: retry with the same key
   type: http
-  seq: 3
+  seq: 4
 
 http:
   method: POST
@@ -10,18 +10,16 @@ http:
     - name: Idempotency-Key
       value: "{{transferKey}}"
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-
       {
-        "recipient": { "phone_number": "0900000002" },
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "333333",
         "currency": "VND",
-        "note": "Tiền cơm trưa"
+        "note": "{{testTransferNote}}"
       }
 
 runtime:

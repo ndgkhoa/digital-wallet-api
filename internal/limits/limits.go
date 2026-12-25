@@ -1,4 +1,4 @@
-// Package limits caps the money a wallet sends per transaction, business day and month.
+// Package limits caps what a wallet sends per transaction, day and month.
 package limits
 
 import (
@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/limits/store"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 )
 
@@ -23,7 +22,7 @@ type Limits struct {
 	Monthly        int64
 }
 
-// Checker sums what a wallet sent in the business day and month of a new operation.
+// Checker sums what a wallet sent in the business day and month.
 type Checker struct {
 	limits   Limits
 	calendar clock.Calendar
@@ -46,21 +45,19 @@ func NewChecker(l Limits, calendar clock.Calendar) (*Checker, error) {
 	return &Checker{limits: l, calendar: calendar}, nil
 }
 
-// CheckAmount rejects an amount above the per-transaction limit before any lock is taken.
+// CheckAmount rejects an amount over the per-transaction limit before locking.
 func (c *Checker) CheckAmount(amount int64) error {
 	return c.limits.check(amount, 0, 0)
 }
 
-// Check must run after the wallet's account is locked, so concurrent sends see each other.
+// Check must run after the wallet's account is locked, so sends see each other.
 func (c *Checker) Check(ctx context.Context, tx pgx.Tx, walletID uuid.UUID, amount int64, at time.Time) error {
 	day, month := c.calendar.Day(at), c.calendar.Month(at)
-	sent, err := store.New(tx).SumOutgoing(ctx, store.SumOutgoingParams{
-		DayStart: day.Start, WalletID: walletID, MonthStart: month.Start, Until: month.End,
-	})
+	total, err := sentWithin(ctx, tx, walletID, day.Start, month.Start, month.End)
 	if err != nil {
-		return fmt.Errorf("sum money sent: %w", err)
+		return err
 	}
-	return c.limits.check(amount, sent.Day, sent.Month)
+	return c.limits.check(amount, total.day, total.month)
 }
 
 func (l Limits) check(amount, sentToday, sentThisMonth int64) error {

@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/hold"
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestCreate_MovesNothingUntilTheCustomerApproves(t *testing.T) {
@@ -26,9 +28,9 @@ func TestCreate_MovesNothingUntilTheCustomerApproves(t *testing.T) {
 
 	require.Equal(t, hold.Pending, created.Hold.Status())
 	require.Equal(t, start.Add(hold.ApprovalWindow), created.Hold.ExpiresAt())
-	require.Equal(t, "Cửa hàng", seen.MerchantName(), "the customer sees who asks")
+	require.Equal(t, sample.Get().TestData.MerchantName, seen.MerchantName(), "the customer sees who asks")
 	require.Zero(t, f.entries(t))
-	require.Equal(t, int64(1_000_000), f.balance(t, wallet.AccountID))
+	require.Equal(t, int64(1_000_000), f.books.Balance(t, wallet.AccountID))
 }
 
 func TestApprove_Refuses(t *testing.T) {
@@ -81,8 +83,8 @@ func TestApprove_Refuses(t *testing.T) {
 			err = tt.approve(f, payer, other, created.Hold)
 
 			require.ErrorIs(t, err, tt.wantErr)
-			require.Equal(t, int64(1_000_000), f.balance(t, other.AccountID))
-			f.requireLedgerConsistent(t)
+			require.Equal(t, int64(1_000_000), f.books.Balance(t, other.AccountID))
+			f.books.RequireConsistent(t)
 		})
 	}
 }
@@ -102,7 +104,7 @@ func TestPending_RefusesWhatNeedsAnApproval(t *testing.T) {
 
 	require.ErrorIs(t, refund, hold.ErrInvalidState)
 	require.ErrorIs(t, release, hold.ErrInvalidState)
-	require.ErrorIs(t, key, hold.ErrIdempotencyKey)
+	require.ErrorIs(t, key, idempotency.ErrInvalidKey)
 	require.Zero(t, f.entries(t))
 }
 
@@ -162,8 +164,8 @@ func TestApprove_TwoCustomersAtOnceOnlyOnePays(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, failed)
-	require.Equal(t, int64(1_700_000), f.balance(t, payers[0].AccountID)+f.balance(t, payers[1].AccountID))
-	f.requireLedgerConsistent(t)
+	require.Equal(t, int64(1_700_000), f.books.Balance(t, payers[0].AccountID)+f.books.Balance(t, payers[1].AccountID))
+	f.books.RequireConsistent(t)
 }
 
 func TestReleaseExpired_EndsAnUnapprovedPaymentWithoutPosting(t *testing.T) {
@@ -195,7 +197,7 @@ func TestNewApprovals_Rejects(t *testing.T) {
 	require.ErrorContains(t, err, "approvals need")
 }
 
-// checkViolation is SQLSTATE 23514, raised by the holds checks and transition trigger.
+// checkViolation is SQLSTATE 23514, raised by the holds checks and trigger.
 const checkViolation = "23514"
 
 func TestHolds_DatabaseRefusesSkippingApprovalOrChangingThePayer(t *testing.T) {

@@ -1,4 +1,4 @@
-// Package webhook tells merchants what happened to their payments: signed, retried and logged.
+// Package webhook tells merchants about their payments: signed and retried.
 package webhook
 
 import (
@@ -22,7 +22,7 @@ const (
 	Disabled EndpointStatus = "disabled"
 )
 
-// Endpoint is where a merchant receives events; its secret is shown once, when it is created.
+// Endpoint is where a merchant receives events; its secret shows once.
 type Endpoint struct {
 	id         uuid.UUID
 	merchantID uuid.UUID
@@ -31,7 +31,7 @@ type Endpoint struct {
 	createdAt  time.Time
 }
 
-// newEndpoint accepts plain http only where the configuration allows it, for local runs.
+// newEndpoint accepts plain http only where configured, for local runs.
 func newEndpoint(id, merchantID uuid.UUID, raw string, allowHTTP bool, at time.Time) (Endpoint, error) {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > maxURL || u.Host == "" || u.User != nil || u.Fragment != "" ||

@@ -9,9 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
-	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile/store"
 )
 
@@ -20,6 +18,12 @@ type Unresolved struct {
 	Type   BreakType
 	Count  int64
 	Oldest time.Time
+}
+
+// fileImport is when a business date's file came in.
+type fileImport struct {
+	date       time.Time
+	importedAt time.Time
 }
 
 // Filter narrows a list of breaks; zero fields match everything.
@@ -81,7 +85,7 @@ func (r *repository) file(ctx context.Context, date time.Time) (File, error) {
 	return toFile(row, err)
 }
 
-// lockFile serialises runs of a date until the transaction ends, then reads its file.
+// lockFile serialises runs of a date until the transaction ends.
 func (r *repository) lockFile(ctx context.Context, date time.Time) (File, error) {
 	if err := r.q.LockBusinessDate(ctx, date); err != nil {
 		return File{}, fmt.Errorf("lock business date: %w", err)
@@ -115,26 +119,6 @@ func (r *repository) lines(ctx context.Context, first, last time.Time) ([]Line, 
 		out[i] = Line{
 			id: row.ID, number: int(row.LineNumber), raw: row.Raw, settledOn: row.BusinessDate.UTC(), bankID: row.BankTransactionID,
 			direction: Direction(row.Direction), reference: row.Reference, amount: amount,
-		}
-	}
-	return out, nil
-}
-
-// records reads deposits and settled withdrawals posted within period, dated by the calendar.
-func (r *repository) records(ctx context.Context, period clock.Period, calendar clock.Calendar) ([]Record, error) {
-	rows, err := r.q.SettledRecords(ctx, period.Start, period.End)
-	if err != nil {
-		return nil, fmt.Errorf("read settled records: %w", err)
-	}
-	out := make([]Record, len(rows))
-	for i, row := range rows {
-		amount, err := amountOf(row.Amount, row.Currency)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = Record{
-			ID: row.ID, Direction: Direction(row.Direction), BankID: row.BankTransactionID, Reference: row.Reference,
-			Amount: amount, PostedOn: calendar.DateOf(row.PostedAt),
 		}
 	}
 	return out, nil
@@ -230,15 +214,16 @@ func (r *repository) unresolved(ctx context.Context) ([]Unresolved, error) {
 	return out, nil
 }
 
-func (r *repository) staffRole(ctx context.Context, id uuid.UUID) (identity.Role, error) {
-	role, err := r.q.StaffRole(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrInvalidAssignee
-	}
+func (r *repository) fileImports(ctx context.Context) ([]fileImport, error) {
+	rows, err := r.q.SettlementFileImports(ctx)
 	if err != nil {
-		return "", fmt.Errorf("read staff role: %w", err)
+		return nil, fmt.Errorf("list settlement file imports: %w", err)
 	}
-	return identity.Role(role), nil
+	out := make([]fileImport, len(rows))
+	for i, row := range rows {
+		out[i] = fileImport{date: row.BusinessDate, importedAt: row.ImportedAt.UTC()}
+	}
+	return out, nil
 }
 
 func updateParams(b Break) store.UpdateBreaksParams {

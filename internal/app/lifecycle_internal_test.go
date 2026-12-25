@@ -50,13 +50,13 @@ func lifecycleConfig(tb testing.TB) Config {
 	return cfg
 }
 
-// runUntilReady starts a process, waits for its readiness check, then stops it and returns its error.
-func runUntilReady(tb testing.TB, cfg Config, run func(context.Context, Config, Info) error) (string, error) {
+// runUntilReady starts a process, reads its metrics once ready, then stops it.
+func runUntilReady(tb testing.TB, cfg Config, run func(context.Context, Config, Info) error) (logs, metrics string, err error) {
 	tb.Helper()
-	logs := &testkit.SyncBuffer{}
+	out := &testkit.SyncBuffer{}
 	ctx, cancel := context.WithCancel(tb.Context())
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, cfg, Info{Version: "test", Stdout: logs}) }()
+	go func() { done <- run(ctx, cfg, Info{Version: "test", Stdout: out}) }()
 
 	require.Eventually(tb, func() bool {
 		request, err := http.NewRequestWithContext(tb.Context(), http.MethodGet, "http://"+cfg.Admin.Addr+"/readyz", nil)
@@ -67,30 +67,46 @@ func runUntilReady(tb testing.TB, cfg Config, run func(context.Context, Config, 
 		}
 		_ = response.Body.Close()
 		return response.StatusCode == http.StatusOK
-	}, 10*time.Second, 50*time.Millisecond, "never ready: %s", logs.String())
+	}, 10*time.Second, 50*time.Millisecond, "never ready: %s", out.String())
+	metrics = get(tb, "http://"+cfg.Admin.Addr+"/metrics")
 
 	cancel()
 	select {
 	case err := <-done:
-		return logs.String(), err
+		return out.String(), metrics, err
 	case <-time.After(30 * time.Second):
 		tb.Fatal("did not stop after cancel")
-		return "", nil
+		return "", "", nil
 	}
 }
 
+func get(tb testing.TB, url string) string {
+	tb.Helper()
+	request, err := http.NewRequestWithContext(tb.Context(), http.MethodGet, url, nil)
+	require.NoError(tb, err)
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(tb, err)
+	defer func() { _ = response.Body.Close() }()
+	body, err := io.ReadAll(response.Body)
+	require.NoError(tb, err)
+	return string(body)
+}
+
 func TestServe_IsReadyThenStopsCleanly(t *testing.T) {
-	logs, err := runUntilReady(t, lifecycleConfig(t), Serve)
+	logs, _, err := runUntilReady(t, lifecycleConfig(t), Serve)
 
 	require.NoError(t, err)
 	require.Contains(t, logs, `"msg":"servers stopped"`)
 }
 
 func TestWork_IsReadyThenStopsCleanly(t *testing.T) {
-	logs, err := runUntilReady(t, lifecycleConfig(t), Work)
+	logs, metrics, err := runUntilReady(t, lifecycleConfig(t), Work)
 
 	require.NoError(t, err)
 	require.Contains(t, logs, `"msg":"jobs stopped"`)
+	for _, name := range []string{"wallet_webhook_delivery_delay_seconds_count", "wallet_funding_withdrawal_report_delay_seconds_count", "wallet_reconcile_days_total"} {
+		require.Contains(t, metrics, name, "the objectives' indicators come from the worker")
+	}
 }
 
 func TestWork_RefusesAccountKeysItCannotUse(t *testing.T) {
@@ -112,7 +128,7 @@ func TestWork_RejectsMissingSettings(t *testing.T) {
 	require.ErrorContains(t, Work(t.Context(), broken, Info{Stdout: io.Discard}), "parse database URL")
 }
 
-// setGRPCCerts writes a CA and a server certificate for the gRPC server, as `wallet certs` does.
+// setGRPCCerts writes a CA and server certificate, as `wallet certs` does.
 func setGRPCCerts(tb testing.TB) {
 	tb.Helper()
 	dir := tb.TempDir()

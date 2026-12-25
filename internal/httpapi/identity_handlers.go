@@ -136,3 +136,31 @@ func toSession(session identity.Session) gen.Session {
 		RefreshTokenExpiresAt: session.ExpiresAt,
 	}
 }
+
+func (s *Server) FreezeWallet(ctx context.Context, request gen.FreezeWalletRequestObject) (gen.FreezeWalletResponseObject, error) {
+	actor, err := actorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	state, err := s.identity.Freeze(ctx, actor, identity.FreezeCommand{WalletID: request.WalletId, Reason: request.Body.Reason})
+	if err != nil {
+		return nil, err
+	}
+	return gen.FreezeWallet200JSONResponse{Body: toWalletState(state)}, nil
+}
+
+func (s *Server) UnfreezeWallet(ctx context.Context, request gen.UnfreezeWalletRequestObject) (gen.UnfreezeWalletResponseObject, error) {
+	actor, err := actorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	state, err := s.identity.Unfreeze(ctx, actor, identity.FreezeCommand{WalletID: request.WalletId, Reason: request.Body.Reason})
+	if err != nil {
+		return nil, err
+	}
+	return gen.UnfreezeWallet200JSONResponse{Body: toWalletState(state)}, nil
+}
+
+func toWalletState(state identity.WalletState) gen.WalletState {
+	return gen.WalletState{WalletId: state.WalletID, Status: gen.WalletStateStatus(state.Status), UpdatedAt: state.UpdatedAt}
+}

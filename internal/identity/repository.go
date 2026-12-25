@@ -17,6 +17,8 @@ import (
 const (
 	uniqueViolation     = "23505"
 	phoneNumberKey      = "users_phone_number_key"
+	checkViolation      = "23514"
+	moneyInFlight       = "wallets_closed_without_money_in_flight"
 	revokedOnLogout     = "logout"
 	revokedOnTokenReuse = "refresh_reuse"
 )
@@ -42,8 +44,14 @@ type refreshTokenState struct {
 }
 
 type pinState struct {
-	hash           string
+	hash     string
+	attempts pinAttempts
+}
+
+// pinAttempts counts wrong PINs and the lockouts they caused in a row.
+type pinAttempts struct {
 	failedAttempts int
+	lockouts       int
 	lockedUntil    time.Time
 }
 
@@ -60,7 +68,7 @@ func (r *repository) WithTx(tx pgx.Tx) *repository {
 	return &repository{q: r.q.WithTx(tx)}
 }
 
-func (r *repository) InsertUser(ctx context.Context, u newUser) (uuid.UUID, error) {
+func (r *repository) insertUser(ctx context.Context, u newUser) (uuid.UUID, error) {
 	phone := u.phoneNumber.String()
 	row, err := r.q.InsertUser(ctx, store.InsertUserParams{
 		PhoneNumber:          &phone,
@@ -80,7 +88,7 @@ func (r *repository) InsertUser(ctx context.Context, u newUser) (uuid.UUID, erro
 	return row.ID, nil
 }
 
-func (r *repository) InsertWallet(ctx context.Context, userID, accountID uuid.UUID, currency money.Currency) (uuid.UUID, error) {
+func (r *repository) insertWallet(ctx context.Context, userID, accountID uuid.UUID, currency money.Currency) (uuid.UUID, error) {
 	id, err := r.q.InsertWallet(ctx, store.InsertWalletParams{UserID: userID, AccountID: accountID, Currency: string(currency)})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("insert wallet: %w", err)
@@ -88,7 +96,7 @@ func (r *repository) InsertWallet(ctx context.Context, userID, accountID uuid.UU
 	return id, nil
 }
 
-func (r *repository) Credentials(ctx context.Context, phone PhoneNumber) (credentials, error) {
+func (r *repository) credentials(ctx context.Context, phone PhoneNumber) (credentials, error) {
 	p := phone.String()
 	row, err := r.q.GetCredentials(ctx, &p)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -100,7 +108,7 @@ func (r *repository) Credentials(ctx context.Context, phone PhoneNumber) (creden
 	return credentials{userID: row.ID, passwordHash: row.PasswordHash, role: Role(row.Role)}, nil
 }
 
-func (r *repository) Profile(ctx context.Context, userID uuid.UUID) (Profile, error) {
+func (r *repository) profile(ctx context.Context, userID uuid.UUID) (Profile, error) {
 	row, err := r.q.GetProfile(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Profile{}, ErrUserNotFound
@@ -123,14 +131,14 @@ func (r *repository) Profile(ctx context.Context, userID uuid.UUID) (Profile, er
 	}, nil
 }
 
-func (r *repository) InsertSession(ctx context.Context, id, userID uuid.UUID, expiresAt time.Time) error {
+func (r *repository) insertSession(ctx context.Context, id, userID uuid.UUID, expiresAt time.Time) error {
 	if err := r.q.InsertSession(ctx, store.InsertSessionParams{ID: id, UserID: userID, ExpiresAt: expiresAt}); err != nil {
 		return fmt.Errorf("insert session: %w", err)
 	}
 	return nil
 }
 
-func (r *repository) InsertRefreshToken(ctx context.Context, sessionID uuid.UUID, digest []byte) error {
+func (r *repository) insertRefreshToken(ctx context.Context, sessionID uuid.UUID, digest []byte) error {
 	if err := r.q.InsertRefreshToken(ctx, sessionID, digest); err != nil {
 		return fmt.Errorf("insert refresh token: %w", err)
 	}
@@ -138,7 +146,7 @@ func (r *repository) InsertRefreshToken(ctx context.Context, sessionID uuid.UUID
 }
 
 // LockRefreshToken serialises refreshes of one session.
-func (r *repository) LockRefreshToken(ctx context.Context, digest []byte) (refreshTokenState, error) {
+func (r *repository) lockRefreshToken(ctx context.Context, digest []byte) (refreshTokenState, error) {
 	row, err := r.q.LockRefreshToken(ctx, digest)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refreshTokenState{}, ErrInvalidRefreshToken
@@ -157,21 +165,32 @@ func (r *repository) LockRefreshToken(ctx context.Context, digest []byte) (refre
 	}, nil
 }
 
-func (r *repository) MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID, at time.Time) error {
+func (r *repository) markRefreshTokenUsed(ctx context.Context, id uuid.UUID, at time.Time) error {
 	if err := r.q.MarkRefreshTokenUsed(ctx, &at, id); err != nil {
 		return fmt.Errorf("mark refresh token used: %w", err)
 	}
 	return nil
 }
 
-func (r *repository) RevokeSession(ctx context.Context, id uuid.UUID, reason string, at time.Time) error {
+func (r *repository) revokeSession(ctx context.Context, id uuid.UUID, reason string, at time.Time) error {
 	if err := r.q.RevokeSession(ctx, store.RevokeSessionParams{ID: id, RevokedAt: &at, RevokeReason: &reason}); err != nil {
 		return fmt.Errorf("revoke session %s: %w", id, err)
 	}
 	return nil
 }
 
-func (r *repository) PasswordHash(ctx context.Context, userID uuid.UUID) (string, error) {
+func (r *repository) activeRole(ctx context.Context, userID uuid.UUID) (Role, error) {
+	role, err := r.q.GetActiveRole(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrUserNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("get active role: %w", err)
+	}
+	return Role(role), nil
+}
+
+func (r *repository) passwordHash(ctx context.Context, userID uuid.UUID) (string, error) {
 	hash, err := r.q.GetPasswordHash(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrUserNotFound
@@ -182,14 +201,14 @@ func (r *repository) PasswordHash(ctx context.Context, userID uuid.UUID) (string
 	return hash, nil
 }
 
-func (r *repository) UpsertPIN(ctx context.Context, userID uuid.UUID, pinHash string) error {
+func (r *repository) upsertPIN(ctx context.Context, userID uuid.UUID, pinHash string) error {
 	if err := r.q.UpsertPIN(ctx, userID, pinHash); err != nil {
 		return fmt.Errorf("save PIN: %w", err)
 	}
 	return nil
 }
 
-func (r *repository) LockPIN(ctx context.Context, userID uuid.UUID) (pinState, error) {
+func (r *repository) lockPIN(ctx context.Context, userID uuid.UUID) (pinState, error) {
 	row, err := r.q.LockPIN(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pinState{}, ErrPINNotSet
@@ -200,18 +219,18 @@ func (r *repository) LockPIN(ctx context.Context, userID uuid.UUID) (pinState, e
 	if UserStatus(row.Status) != UserActive {
 		return pinState{}, ErrUserNotFound
 	}
-	state := pinState{hash: row.PinHash, failedAttempts: int(row.FailedAttempts)}
+	state := pinState{hash: row.PinHash, attempts: pinAttempts{failedAttempts: int(row.FailedAttempts), lockouts: int(row.Lockouts)}}
 	if row.LockedUntil != nil {
-		state.lockedUntil = row.LockedUntil.UTC()
+		state.attempts.lockedUntil = row.LockedUntil.UTC()
 	}
 	return state, nil
 }
 
-// SavePINAttempts stores the count and the lock; a zero until clears the lock.
-func (r *repository) SavePINAttempts(ctx context.Context, userID uuid.UUID, failed int, until time.Time) error {
-	params := store.SavePINAttemptsParams{UserID: userID, FailedAttempts: int64(failed)}
-	if !until.IsZero() {
-		params.LockedUntil = &until
+// savePINAttempts stores the counts; a zero lockedUntil clears the lock.
+func (r *repository) savePINAttempts(ctx context.Context, userID uuid.UUID, a pinAttempts) error {
+	params := store.SavePINAttemptsParams{UserID: userID, FailedAttempts: int64(a.failedAttempts), Lockouts: int64(a.lockouts)}
+	if !a.lockedUntil.IsZero() {
+		params.LockedUntil = &a.lockedUntil
 	}
 	if err := r.q.SavePINAttempts(ctx, params); err != nil {
 		return fmt.Errorf("save PIN attempts: %w", err)
@@ -219,7 +238,7 @@ func (r *repository) SavePINAttempts(ctx context.Context, userID uuid.UUID, fail
 	return nil
 }
 
-func (r *repository) Consent(ctx context.Context, userID uuid.UUID) (string, time.Time, error) {
+func (r *repository) consent(ctx context.Context, userID uuid.UUID) (string, time.Time, error) {
 	row, err := r.q.GetConsent(ctx, userID)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("get consent: %w", err)
@@ -227,7 +246,7 @@ func (r *repository) Consent(ctx context.Context, userID uuid.UUID) (string, tim
 	return row.PrivacyPolicyVersion, row.ConsentedAt.UTC(), nil
 }
 
-func (r *repository) Wallet(ctx context.Context, userID uuid.UUID) (ExportedWallet, error) {
+func (r *repository) wallet(ctx context.Context, userID uuid.UUID) (ExportedWallet, error) {
 	row, err := r.q.GetWallet(ctx, userID)
 	if err != nil {
 		return ExportedWallet{}, fmt.Errorf("get wallet: %w", err)
@@ -235,7 +254,7 @@ func (r *repository) Wallet(ctx context.Context, userID uuid.UUID) (ExportedWall
 	return ExportedWallet{ID: row.ID, Currency: row.Currency, Status: row.Status, CreatedAt: row.CreatedAt.UTC()}, nil
 }
 
-func (r *repository) Sessions(ctx context.Context, userID uuid.UUID) ([]ExportedSession, error) {
+func (r *repository) sessions(ctx context.Context, userID uuid.UUID) ([]ExportedSession, error) {
 	rows, err := r.q.ListSessions(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
@@ -254,19 +273,39 @@ func (r *repository) Sessions(ctx context.Context, userID uuid.UUID) ([]Exported
 	return sessions, nil
 }
 
-func (r *repository) LockWallet(ctx context.Context, userID uuid.UUID) (walletID, accountID uuid.UUID, err error) {
+func (r *repository) lockWallet(ctx context.Context, userID uuid.UUID) (walletID, accountID uuid.UUID, status WalletStatus, err error) {
 	row, err := r.q.LockWallet(ctx, userID)
 	if err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("lock wallet: %w", err)
+		return uuid.Nil, uuid.Nil, "", fmt.Errorf("lock wallet: %w", err)
 	}
-	return row.ID, row.AccountID, nil
+	return row.ID, row.AccountID, WalletStatus(row.Status), nil
 }
 
-func (r *repository) CloseUser(ctx context.Context, userID, walletID uuid.UUID) error {
+func (r *repository) lockWalletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
+	row, err := r.q.LockWalletByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Wallet{}, ErrWalletUnknown
+	}
+	return toWallet(row, err)
+}
+
+func (r *repository) setWalletStatus(ctx context.Context, id uuid.UUID, status WalletStatus, at time.Time) (time.Time, error) {
+	updatedAt, err := r.q.SetWalletStatus(ctx, store.SetWalletStatusParams{Status: string(status), UpdatedAt: at, ID: id})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("set wallet status: %w", err)
+	}
+	return updatedAt, nil
+}
+
+func (r *repository) closeUser(ctx context.Context, userID, walletID uuid.UUID) error {
 	if err := r.q.CloseUser(ctx, userID); err != nil {
 		return fmt.Errorf("pseudonymise user: %w", err)
 	}
 	if err := r.q.CloseWallet(ctx, walletID); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == checkViolation && pgErr.ConstraintName == moneyInFlight {
+			return ErrBalanceNotZero
+		}
 		return fmt.Errorf("close wallet: %w", err)
 	}
 	if err := r.q.ClearPIN(ctx, userID); err != nil {
@@ -275,28 +314,28 @@ func (r *repository) CloseUser(ctx context.Context, userID, walletID uuid.UUID) 
 	return nil
 }
 
-func (r *repository) RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error {
+func (r *repository) revokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error {
 	if err := r.q.RevokeUserSessions(ctx, &at, userID); err != nil {
 		return fmt.Errorf("revoke sessions: %w", err)
 	}
 	return nil
 }
 
-func (r *repository) WalletByUser(ctx context.Context, userID uuid.UUID) (Wallet, error) {
+func (r *repository) walletByUser(ctx context.Context, userID uuid.UUID) (Wallet, error) {
 	return toWallet(r.q.GetWalletByUser(ctx, userID))
 }
 
-func (r *repository) WalletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
+func (r *repository) walletByID(ctx context.Context, id uuid.UUID) (Wallet, error) {
 	return toWallet(r.q.GetWalletByID(ctx, id))
 }
 
-func (r *repository) WalletByPhone(ctx context.Context, phone PhoneNumber) (Wallet, error) {
+func (r *repository) walletByPhone(ctx context.Context, phone PhoneNumber) (Wallet, error) {
 	number := phone.String()
 	row, err := r.q.GetWalletByPhone(ctx, &number)
 	return toWallet(row.Wallet, err)
 }
 
-func (r *repository) WalletStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
+func (r *repository) walletStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]WalletStatus, error) {
 	rows, err := r.q.GetWalletStatuses(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("get wallet statuses: %w", err)
@@ -312,7 +351,7 @@ func newRepository(db store.DBTX) *repository {
 	return &repository{q: store.New(db)}
 }
 
-func (r *repository) InsertReceiptAccount(ctx context.Context, walletID uuid.UUID, shard int, accountID uuid.UUID, currency money.Currency) error {
+func (r *repository) insertReceiptAccount(ctx context.Context, walletID uuid.UUID, shard int, accountID uuid.UUID, currency money.Currency) error {
 	err := r.q.InsertReceiptAccount(ctx, store.InsertReceiptAccountParams{
 		WalletID: walletID, Shard: int64(shard), AccountID: accountID, Currency: string(currency),
 	})
@@ -322,7 +361,7 @@ func (r *repository) InsertReceiptAccount(ctx context.Context, walletID uuid.UUI
 	return nil
 }
 
-func (r *repository) ReceiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
+func (r *repository) receiptAccounts(ctx context.Context, accountID uuid.UUID) (ReceiptAccounts, error) {
 	ids, err := r.q.GetReceiptAccounts(ctx, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("get receipt accounts: %w", err)
@@ -344,7 +383,7 @@ func toWallet(row store.Wallet, err error) (Wallet, error) {
 	return Wallet{ID: row.ID, UserID: row.UserID, AccountID: row.AccountID, Currency: currency, Status: WalletStatus(row.Status)}, nil
 }
 
-func (r *repository) InsertMerchant(ctx context.Context, userID uuid.UUID, clientIdentity string, at time.Time) error {
+func (r *repository) insertMerchant(ctx context.Context, userID uuid.UUID, clientIdentity string, at time.Time) error {
 	err := r.q.InsertMerchant(ctx, store.InsertMerchantParams{UserID: userID, ClientIdentity: clientIdentity, CreatedAt: at})
 	if err != nil {
 		return fmt.Errorf("register merchant: %w", err)
@@ -352,7 +391,7 @@ func (r *repository) InsertMerchant(ctx context.Context, userID uuid.UUID, clien
 	return nil
 }
 
-func (r *repository) MerchantWallet(ctx context.Context, clientIdentity string) (Wallet, error) {
+func (r *repository) merchantWallet(ctx context.Context, clientIdentity string) (Wallet, error) {
 	row, err := r.q.GetMerchantWallet(ctx, clientIdentity)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Wallet{}, ErrMerchantNotFound

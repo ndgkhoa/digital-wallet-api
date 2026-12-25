@@ -5,8 +5,6 @@ import (
 	"log/slog"
 	"runtime"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	goredis "github.com/redis/go-redis/v9"
@@ -27,6 +25,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/redis"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
+	"github.com/ndgkhoa/digital-wallet-api/internal/webhook"
 )
 
 // domain holds the services every adapter shares.
@@ -46,6 +45,20 @@ type domain struct {
 	webhooks     *webhook.Service
 	inbox        *funding.Inbox
 	jobs         *river.Client[pgx.Tx]
+}
+
+// jobServices are built by serve, which inserts jobs, and the worker.
+type jobServices struct {
+	deposits  *funding.Deposits
+	payouts   *funding.Payouts
+	holds     *hold.Service
+	accounts  *funding.AccountCipher
+	keys      *idempotency.Keys
+	limits    *limits.Checker
+	reconcile *reconcile.Service
+	webhooks  *webhook.Service
+	// webhookJobs is attached once the River client exists, which needs it first.
+	webhookJobs *jobs.LateEvents
 }
 
 func newDomain(ctx context.Context, cfg Config, db *postgres.DB, registry prometheus.Registerer, logger *slog.Logger) (*domain, error) {
@@ -158,20 +171,6 @@ func (d *domain) closeAfter(err error) error {
 	return err
 }
 
-// jobServices are built by serve, which inserts their jobs, and by the worker, which runs them.
-type jobServices struct {
-	deposits  *funding.Deposits
-	payouts   *funding.Payouts
-	holds     *hold.Service
-	accounts  *funding.AccountCipher
-	keys      *idempotency.Keys
-	limits    *limits.Checker
-	reconcile *reconcile.Service
-	webhooks  *webhook.Service
-	// webhookJobs reaches River once its client exists, which needs the webhook worker first.
-	webhookJobs *jobs.LateEvents
-}
-
 func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, registry prometheus.Registerer, logger *slog.Logger, clk clock.Clock) (jobServices, error) {
 	client, err := bank.NewClient(bank.Defaults(cfg.Bank.URL), registry, logger)
 	if err != nil {
@@ -226,8 +225,12 @@ func newJobServices(cfg Config, db *postgres.DB, ledgerService *ledger.Service, 
 	if err != nil {
 		return jobServices{}, err
 	}
+	staff, err := identity.NewStaff(db)
+	if err != nil {
+		return jobServices{}, err
+	}
 	s.reconcile, err = reconcile.NewService(reconcile.Deps{
-		DB: db, Ledger: ledgerService, Bank: client, Audit: auditLog, Keys: s.keys, Calendar: calendar, Clock: clk,
+		DB: db, Ledger: ledgerService, Bank: client, Staff: staff, Audit: auditLog, Keys: s.keys, Calendar: calendar, Clock: clk,
 	})
 	return s, err
 }

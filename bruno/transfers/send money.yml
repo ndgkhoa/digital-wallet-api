@@ -1,7 +1,7 @@
 info:
   name: send money
   type: http
-  seq: 2
+  seq: 3
 
 http:
   method: POST
@@ -10,25 +10,23 @@ http:
     - name: Idempotency-Key
       value: "{{transferKey}}"
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-
       {
-        "recipient": { "phone_number": "0900000002" },
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "333333",
         "currency": "VND",
-        "note": "Tiền cơm trưa"
+        "note": "{{testTransferNote}}"
       }
 
 runtime:
   scripts:
     - type: before-request
       code: |-
-        bru.setVar("transferKey", "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9));
+        bru.setVar("transferKey", bru.interpolate("{{$randomUUID}}"));
     - type: after-response
       code: |-
         bru.setVar("transferId", res.body.id);

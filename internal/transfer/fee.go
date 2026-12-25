@@ -6,7 +6,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
-// FeePolicy is the strategy that prices a transfer; configuration picks one at start-up.
+// FeePolicy prices a transfer; configuration picks one at start-up.
 type FeePolicy interface {
 	Fee(amount money.Amount) (money.Amount, error)
 }
@@ -16,7 +16,7 @@ type FlatFee struct {
 	Minor int64
 }
 
-// PercentageFee charges basis points of the amount, clamped to Min and to Max when Max is set.
+// PercentageFee charges basis points of the amount, clamped to Min and Max.
 type PercentageFee struct {
 	BasisPoints, Min, Max int64
 }

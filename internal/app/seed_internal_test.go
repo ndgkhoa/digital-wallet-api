@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -57,7 +58,7 @@ func TestSeed_CreatesEachUserOnce(t *testing.T) {
 	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM transaction_pins").Scan(&pins))
 	require.Equal(t, int64(10), pins)
 	var merchants int64
-	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM merchants WHERE client_identity = $1", SeedMerchantIdentity).Scan(&merchants))
+	require.NoError(t, pool.QueryRow(t.Context(), "SELECT count(*) FROM merchants WHERE client_identity = $1", sample.Get().MerchantIdentity).Scan(&merchants))
 	require.Equal(t, int64(1), merchants, "the merchant is bound to the dev certificate once")
 	require.NotContains(t, logs.String(), "0900000001")
 }
@@ -104,7 +105,7 @@ func seedWithRevoked(tb testing.TB, revoke, want string) {
 	require.NoError(tb, err)
 	owner, err := pgx.Connect(tb.Context(), database.OwnerURL)
 	require.NoError(tb, err)
-	tb.Cleanup(func() { _ = owner.Close(context.Background()) })
+	tb.Cleanup(func() { _ = owner.Close(context.WithoutCancel(tb.Context())) })
 	_, err = owner.Exec(tb.Context(), "REVOKE "+revoke+" FROM wallet_app")
 	require.NoError(tb, err)
 

@@ -1,4 +1,4 @@
-// Package migrations embeds the SQL migrations, so the binary carries its own schema.
+// Package migrations embeds the SQL migrations in the binary.
 package migrations
 
 import "embed"

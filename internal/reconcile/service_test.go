@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/banksim"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
@@ -26,7 +27,7 @@ func typesOf(breaks []reconcile.Break, status reconcile.Status) map[reconcile.Br
 	return out
 }
 
-// faultyDay books one deposit and one payout cleanly and one of each fault the bank can make on day.
+// faultyDay books a clean deposit and payout and one of each bank fault.
 func (f fixture) faultyDay(tb testing.TB) customer {
 	tb.Helper()
 	c := f.customer(tb, "0901000001", 5_000_000)
@@ -235,4 +236,78 @@ func breaksOfType(tb testing.TB, breaks []reconcile.Break, t reconcile.BreakType
 	}
 	require.FailNow(tb, "no break of type "+string(t))
 	return reconcile.Break{}
+}
+
+func TestRun_ReadsTheLedgerInsideItsTransaction(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.clock.Advance(24 * time.Hour)
+	_, err := f.service.Import(t.Context(), day, reconcile.Upload, file())
+	require.NoError(t, err)
+	single, err := postgres.Connect(t.Context(), postgres.Config{
+		URL: f.database.AppURL, MaxConns: 1, ConnectTimeout: 5 * time.Second,
+		StatementTimeout: 15 * time.Second, LockTimeout: 10 * time.Second, IdleInTxSessionTimeout: 10 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(single.Close)
+	deps := f.deps
+	deps.DB = single
+	service, err := reconcile.NewService(deps)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	_, err = service.Run(ctx, day)
+
+	require.NoError(t, err, "a run needs one connection: it reads the ledger in its own transaction")
+}
+
+func TestTimeliness_CountsDatesReconciledBy0600TheNextDay(t *testing.T) {
+	t.Parallel()
+	// Offsets from start, 10:00 on the 21st; a date is due at 06:00 the day after.
+	type upload struct {
+		after time.Duration
+		date  int
+	}
+	tests := []struct {
+		name    string
+		uploads []upload
+		now     time.Duration
+		want    reconcile.Timeliness
+	}{
+		{name: "no file yet", now: 91 * time.Hour},
+		{
+			name: "in at 01:00, before its deadline", uploads: []upload{{after: 15 * time.Hour, date: 0}}, now: 21 * time.Hour,
+			want: reconcile.Timeliness{Days: 1, OnTime: 1},
+		},
+		{
+			name: "in at 07:00, after its deadline", uploads: []upload{{after: 21 * time.Hour, date: 0}}, now: 22 * time.Hour,
+			want: reconcile.Timeliness{Days: 1},
+		},
+		{
+			name: "a missing date is late once due", uploads: []upload{{after: 15 * time.Hour, date: 0}}, now: 45 * time.Hour,
+			want: reconcile.Timeliness{Days: 2, OnTime: 1},
+		},
+		{
+			name: "a missing date is not counted before it is due", uploads: []upload{{after: 15 * time.Hour, date: 0}}, now: 43 * time.Hour,
+			want: reconcile.Timeliness{Days: 1, OnTime: 1},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			for _, u := range tt.uploads {
+				f.clock.Advance(u.after - f.clock.Now().Sub(start))
+				_, err := f.service.Import(t.Context(), day.AddDate(0, 0, u.date), reconcile.Upload, file())
+				require.NoError(t, err)
+			}
+			f.clock.Advance(tt.now - f.clock.Now().Sub(start))
+
+			got, err := f.service.Timeliness(t.Context())
+
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
 }

@@ -1,22 +1,20 @@
 info:
   name: send without a key
   type: http
-  seq: 7
+  seq: 8
 
 http:
   method: POST
   url: "{{baseUrl}}/v1/transfers"
   headers:
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-
       {
-        "recipient": { "phone_number": "0900000002" },
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "1000",
         "currency": "VND"
       }

@@ -17,7 +17,7 @@ func TestService_AuditsWhatHappensToAnAccount(t *testing.T) {
 	_, refused := f.identity.Login(t.Context(), identity.LoginCommand{PhoneNumber: "0912345678", Password: "wrong password!"})
 	actor, err := f.tokens.Verify(session.AccessToken.Value)
 	require.NoError(t, err)
-	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: "482917"}))
+	require.NoError(t, f.identity.SetPIN(t.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
 	for range 5 {
 		_ = f.identity.VerifyPIN(t.Context(), actor.UserID, "000001")
 	}

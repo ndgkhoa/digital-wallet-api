@@ -16,7 +16,7 @@ const allowReportStatements = `-- name: AllowReportStatements :exec
 SELECT set_config('statement_timeout', '60s', true)
 `
 
-// The check reads every posting, so it gets the reports' 60 s instead of the app's 5 s, for its transaction only.
+// The check reads every posting: 60 s for this transaction, not the app's 5 s.
 func (q *Queries) AllowReportStatements(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, allowReportStatements)
 	return err

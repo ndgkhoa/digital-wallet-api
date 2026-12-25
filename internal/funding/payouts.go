@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
@@ -31,20 +30,6 @@ type Unsettled struct {
 	Oldest time.Time
 }
 
-// BankTotals is what moved through the bank by our books: all deposits, succeeded withdrawals, and
-// withdrawals still waiting, which the bank may already have paid.
-type BankTotals struct {
-	Deposited int64
-	PaidOut   int64
-	Unsettled int64
-}
-
-// BankPayouts is the part of the bank client that pays withdrawals out.
-type BankPayouts interface {
-	Payout(ctx context.Context, req bank.PayoutRequest) (bank.Transaction, error)
-	PayoutByReference(ctx context.Context, reference string) (bank.Transaction, error)
-}
-
 type PayoutsDeps struct {
 	DB       *postgres.DB
 	Ledger   *ledger.Service
@@ -53,10 +38,22 @@ type PayoutsDeps struct {
 	Clock    clock.Clock
 }
 
-// Payouts takes withdrawals to the bank and settles or releases them on its answer.
+// Payouts sends withdrawals to the bank and settles or releases them.
 type Payouts struct {
 	deps PayoutsDeps
 	repo *repository
+}
+
+// outcome is the bank's definite answer about a payout.
+type outcome struct {
+	status WithdrawalStatus
+	reason string
+	bankID string
+}
+
+type payoutAccounts struct {
+	inFlight   uuid.UUID
+	settlement uuid.UUID
 }
 
 func NewPayouts(deps PayoutsDeps) (*Payouts, error) {
@@ -74,7 +71,7 @@ func (p *Payouts) Advance(ctx context.Context, id uuid.UUID) (Withdrawal, error)
 	}
 	t, err := p.current(ctx, w)
 	switch {
-	case errors.Is(err, bank.ErrRejected):
+	case errors.Is(err, ErrBankRejected):
 		return p.finish(ctx, w, outcome{status: Failed, reason: reasonBankRejected})
 	case err != nil:
 		return w, err
@@ -97,31 +94,31 @@ func (p *Payouts) Failed(ctx context.Context) (int64, error) {
 }
 
 // current looks up a payout that may have been sent, and sends one that was not.
-func (p *Payouts) current(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
+func (p *Payouts) current(ctx context.Context, w Withdrawal) (BankTransaction, error) {
 	if w.status == Pending {
 		if err := p.markSent(ctx, w.id); err != nil {
-			return bank.Transaction{}, err
+			return BankTransaction{}, err
 		}
 		return p.send(ctx, w)
 	}
 	t, err := p.deps.Bank.PayoutByReference(ctx, w.reference)
 	switch {
-	case errors.Is(err, bank.ErrNotFound):
+	case errors.Is(err, ErrBankNotFound):
 		return p.send(ctx, w)
-	case errors.Is(err, bank.ErrRejected):
-		// A refused status query says nothing about the payout, so it must not release the money.
-		return t, fmt.Errorf("%w: status query refused: %s", bank.ErrUnavailable, err.Error())
+	case errors.Is(err, ErrBankRejected):
+		// A refused status query says nothing of the payout: keep the money held.
+		return t, fmt.Errorf("%w: status query refused: %s", ErrBankUnavailable, err.Error())
 	}
 	return t, err
 }
 
 // send pays under the withdrawal's ID, so a repeat after a lost reply pays once.
-func (p *Payouts) send(ctx context.Context, w Withdrawal) (bank.Transaction, error) {
+func (p *Payouts) send(ctx context.Context, w Withdrawal) (BankTransaction, error) {
 	number, err := p.deps.Accounts.open(w.bankAccount, w.reference)
 	if err != nil {
-		return bank.Transaction{}, err
+		return BankTransaction{}, err
 	}
-	return p.deps.Bank.Payout(ctx, bank.PayoutRequest{
+	return p.deps.Bank.Payout(ctx, PayoutOrder{
 		IdempotencyKey: w.id.String(), Reference: w.reference, AccountNumber: number,
 		Amount: w.amount.Minor(), Currency: string(w.amount.Currency()),
 	})
@@ -147,28 +144,13 @@ func (p *Payouts) finish(ctx context.Context, w Withdrawal, o outcome) (Withdraw
 	if err != nil {
 		return Withdrawal{}, err
 	}
-	var done Withdrawal
-	err = p.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var postErr error
-		done, postErr = p.post(ctx, tx, w.id, o, accounts)
-		return postErr
+	done, err := postgres.InTxValue(ctx, p.deps.DB, func(tx pgx.Tx) (Withdrawal, error) {
+		return p.post(ctx, tx, w.id, o, accounts)
 	})
 	if err != nil {
 		return Withdrawal{}, fmt.Errorf("finish withdrawal %s: %w", w.id, err)
 	}
 	return done, nil
-}
-
-// outcome is the bank's definite answer about a payout.
-type outcome struct {
-	status WithdrawalStatus
-	reason string
-	bankID string
-}
-
-type payoutAccounts struct {
-	inFlight   uuid.UUID
-	settlement uuid.UUID
 }
 
 // accounts reads outside the transaction; the hold's shard is the wallet's.
@@ -212,9 +194,4 @@ func (p *Payouts) post(ctx context.Context, tx pgx.Tx, id uuid.UUID, o outcome, 
 		w.bankTransactionID = o.bankID
 	}
 	return w, repo.updateWithdrawal(ctx, w)
-}
-
-// TotalsOf sums deposits and paid withdrawals, for the invariant checker to compare with the bank.
-func TotalsOf(ctx context.Context, db *postgres.DB) (BankTotals, error) {
-	return newRepository(db.Pool()).bankTotals(ctx)
 }

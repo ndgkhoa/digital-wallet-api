@@ -1,0 +1,36 @@
+info:
+  name: register a customer to freeze
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/users"
+  body:
+    type: json
+    data: |-
+      {
+        "phone_number": "{{freezePhone}}",
+        "full_name": "{{testCustomerName}}",
+        "password": "{{freezePassword}}",
+        "privacy_policy_version": "{{samplePrivacyPolicyVersion}}"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const digits = String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+        bru.setVar("freezePhone", "09" + digits);
+        bru.setVar("freezePassword", "bruno-password-" + digits);
+    - type: after-response
+      code: |-
+        bru.setVar("freezeWalletId", res.body.wallet_id);
+    - type: tests
+      code: |-
+        test("creates the user with a wallet", function() {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true

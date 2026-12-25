@@ -1,7 +1,7 @@
 info:
   name: reuse the key for another amount
   type: http
-  seq: 4
+  seq: 5
 
 http:
   method: POST
@@ -10,15 +10,13 @@ http:
     - name: Idempotency-Key
       value: "{{transferKey}}"
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-
       {
-        "recipient": { "phone_number": "0900000002" },
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "444444",
         "currency": "VND"
       }

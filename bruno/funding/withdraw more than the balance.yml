@@ -10,10 +10,8 @@ http:
     - name: Idempotency-Key
       value: "{{overdraftKey}}"
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{withdrawerToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-
@@ -27,7 +25,7 @@ runtime:
   scripts:
     - type: before-request
       code: |-
-        bru.setVar("overdraftKey", "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 1e9));
+        bru.setVar("overdraftKey", bru.interpolate("{{$randomUUID}}"));
     - type: tests
       code: |-
         test("refuses and moves nothing", function() {

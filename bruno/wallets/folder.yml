@@ -1,0 +1,8 @@
+info:
+  name: wallets
+  seq: 10
+
+request:
+  auth:
+    type: bearer
+    token: "{{walletsOperatorToken}}"

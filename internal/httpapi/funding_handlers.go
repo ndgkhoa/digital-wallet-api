@@ -5,7 +5,6 @@ import (
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
 
 func (s *Server) GetDepositReference(ctx context.Context, _ gen.GetDepositReferenceRequestObject) (gen.GetDepositReferenceResponseObject, error) {
@@ -46,11 +45,7 @@ func (s *Server) CreateWithdrawal(ctx context.Context, request gen.CreateWithdra
 	if err != nil {
 		return nil, err
 	}
-	currency, err := money.ParseCurrency(request.Body.Currency)
-	if err != nil {
-		return nil, err
-	}
-	amount, err := money.Parse(request.Body.Amount, currency)
+	amount, err := parseAmount(request.Body.Amount, request.Body.Currency)
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +57,8 @@ func (s *Server) CreateWithdrawal(ctx context.Context, request gen.CreateWithdra
 		return nil, err
 	}
 	response := gen.CreateWithdrawal202JSONResponse{Body: toWithdrawal(result.Withdrawal)}
+	location := "/v1/withdrawals/" + result.Withdrawal.ID().String()
+	response.Headers.Location = &location
 	if result.Replayed {
 		response.Headers.IdempotentReplayed = &result.Replayed
 	}

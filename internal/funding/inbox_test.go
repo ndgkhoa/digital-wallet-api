@@ -83,7 +83,7 @@ func TestInboxRecord_RejectsMalformedCallbacks(t *testing.T) {
 func TestInboxRecord_StoresNothingWhenTheJobCannotBeSaved(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.failInserts(t, "river_job")
+	f.database.FailOn(t, "INSERT", "river_job")
 
 	_, err := f.inbox.Record(t.Context(), callback("deposit.received", "DP1"))
 

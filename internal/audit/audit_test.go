@@ -16,6 +16,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -38,12 +39,12 @@ func newFixture(tb testing.TB) fixture {
 	return fixture{database: database, db: db, log: log}
 }
 
-// operator adds a staff user straight to the table; the audit log only needs the ID to exist.
+// operator inserts a staff user directly; the audit log only needs the ID.
 func (f fixture) operator(tb testing.TB) uuid.UUID {
 	tb.Helper()
 	id := ids.New()
 	_, err := f.db.Pool().Exec(tb.Context(), `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-		VALUES ($1, '+84900000001', 'Vận hành', 'x', 'operator', '2026-01', now())`, id)
+		VALUES ($1, '+84900000001', $2, 'x', 'operator', $3, now())`, id, sample.Get().TestData.StaffName, sample.Get().PrivacyPolicyVersion)
 	require.NoError(tb, err)
 	return id
 }
@@ -133,7 +134,7 @@ func TestLog_AppCannotChangeARecord(t *testing.T) {
 	require.NoError(t, f.write(t, audit.Record{Action: "settlement_break.resolved", SubjectID: subject}))
 	app, err := pgx.Connect(t.Context(), f.database.AppURL)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	t.Cleanup(func() { _ = app.Close(context.WithoutCancel(t.Context())) })
 	tests := []struct {
 		name string
 		sql  string

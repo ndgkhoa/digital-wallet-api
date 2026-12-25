@@ -4,12 +4,8 @@ Quality assurance (QA) is the process that stops defects from being made. Qualit
 
 ## QA: how work is done
 
-### Definition of ready
-A task starts only when:
-- [ ] The behaviour is written as examples, including what happens on retry, timeout and concurrent use.
-- [ ] Affected money flows are drawn as journal entries (which accounts, which direction, which state).
-- [ ] The API or proto change is sketched, with error codes.
-- [ ] Open questions are answered or listed in the plan.
+### Before work starts
+The plan in `plans/` writes the behaviour as examples (retry, timeout, concurrent use), the journal entries of any money flow, the API or proto change with its error codes, and the open questions.
 
 ### Definition of done
 A change is done only when:
@@ -28,27 +24,28 @@ A change is done only when:
 | Property | Ledger invariants under random operations | rapid | Every commit |
 | Integration | One domain against real Postgres and Redis | testcontainers | Every pull request |
 | Contract | HTTP and gRPC against the spec: every status code in the spec is reached | Bruno, buf, kin-openapi response validation | Every pull request |
-| End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection, Go e2e tests | Every pull request |
+| End to end | Whole stack in Docker Compose with the bank simulator | Bruno collection | Every pull request |
 | Concurrency | Many goroutines on one account; the invariant checker after | go test -race | Every pull request |
 | Fault | SIGKILL of the service and the worker, a Postgres restart and the bank cut off, under transfers, withdrawals and deposits; then `wallet verify --simulator` and every acknowledged transfer checked (`make chaos`) | k6, Toxiproxy, `test/chaos/run.sh`; bank timeouts and lost replies also in Go tests | Nightly, ten runs on a pull request labelled `chaos`, and before release |
+| Upgrade | The last release with its data and its own Bruno collection, the new migrations under it, then the new image on that data and `wallet verify` (`make test-upgrade`) | Bruno, Docker Compose, `test/upgrade/run.sh` | Every pull request into `main` |
 | Load | Steady transfers, a spike, one merchant paid by everyone, withdrawals beside deposits called back twice and late; thresholds are the objectives; `wallet verify` after (`make load LOAD_SCENARIO=…`) | k6 | Before release, and on a pull request labelled `load-test` |
 | Fuzz | Settlement file parser, basis-point arithmetic | go test -fuzz, ten minutes a target | Nightly |
 
-Coverage is reported to Codecov. Targets: 80% overall, 90% for `ledger`, `transfer`, `hold` and `funding`. A coverage number never replaces the invariant tests.
+Coverage is reported to Codecov, whose check fails when a pull request's new lines are less than 90% covered or the total drops by more than 1%; it is reviewed before merging, not required by branch protection, since it can post late or not at all for docs. A coverage number never replaces the invariant tests.
 
 ### Automated gates
 
-Pull requests cannot merge until all of these pass:
+Branch protection on `develop` and `main` requires every one of these before a pull request can merge, and `main` also requires `upgrade`:
 
 | Gate | Checks |
 |---|---|
-| `commits` | Every commit message and the PR title (commitlint) |
-| `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff |
-| `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against `main`, `buf lint` |
-| `lint-sql` | squawk on new migrations, `sqlc vet`, `sqlc diff` |
+| `commits` | Every commit message and the PR title (commitlint), except Dependabot's, whose headers name long module paths |
+| `lint-go` | golangci-lint, `go mod tidy -diff`, generated code has no diff, `make lint-tests`, `lint-comments`, `lint-declarations` |
+| `lint-contracts` | Spectral on OpenAPI, `oasdiff breaking` and `buf breaking` against the base branch, `buf lint` |
+| `lint-sql` | squawk on the migrations, `sqlc diff` (generated queries current) |
 | `lint-repo` | hadolint, actionlint, zizmor, shellcheck, typos |
 | `test` | Unit, property and integration tests with `-race`, coverage upload |
-| `e2e` | Compose stack, migrations from empty, Bruno collection, Go e2e tests |
+| `e2e` | Compose stack, migrations from empty, Bruno collection |
 | `security` | govulncheck, gitleaks, trivy filesystem scan |
 | `build` | Docker image builds for amd64 and arm64; trivy image scan, no high or critical findings |
 
@@ -61,7 +58,6 @@ Every endpoint has a request, and every code in [error codes](error-codes.md) ha
 
 | Code | Why not in Bruno | Covered by |
 |---|---|---|
-| `wallet_frozen` | no API freezes a wallet yet | `internal/transfer/service_test.go`, `internal/hold/service_test.go` |
 | `idempotency_key_in_progress` | needs two requests with one key at the same instant | `internal/idempotency/keys_test.go`, `internal/transfer/concurrency_test.go` |
 | `second_operator_required` | needs a settlement break, made from a bank file | `internal/reconcile/operations_test.go`, `internal/httpapi/reconcile_handlers_test.go` |
 | `capture_exceeds_hold`, `webhook_endpoint_limit` | gRPC; `bru` cannot call gRPC in CI | `internal/hold/service_test.go`, `internal/grpcapi/webhooks_test.go` |
@@ -70,7 +66,7 @@ Every endpoint has a request, and every code in [error codes](error-codes.md) ha
 The gRPC requests in `payments/` and `webhooks/` run in the Bruno app with the merchant's certificate.
 
 ### Money scenarios
-Run by the e2e suite on every pull request. Each row ends with the invariant checker: every entry balances, every wallet balance equals the sum of its postings, and the bank simulator's totals match our settlement accounts.
+Run on every pull request by each domain package's tests against Postgres. Each ends with the ledger's invariant check, `testkit.Ledger.RequireConsistent`: every entry balances and every wallet balance equals the sum of its postings.
 
 | # | Scenario | Expected |
 |---|---|---|
@@ -95,18 +91,15 @@ Run by the e2e suite on every pull request. Each row ends with the invariant che
 
 ### Release checklist
 Before merging the release pull request:
-- [ ] All gates green on `develop`, including nightly fault and fuzz runs from the last 24 hours.
-- [ ] k6 run on the release candidate meets the latency objectives in `docs/service-level-objectives.md` and the numbers are added to the release notes.
-- [ ] Upgrade test: start the previous release with data, run the new migrations, run the new image beside the old one, then the Bruno collection. Nothing fails.
-- [ ] Backup and restore: dump, restore into an empty database, the invariant checker passes.
-- [ ] trivy finds no high or critical issue in the image; govulncheck is clean.
+- [ ] All gates green on `develop`, including nightly fault, fuzz and full-history secret scans from the last 24 hours.
+- [ ] The `load` workflow on `develop` meets the latency objectives in `docs/service-level-objectives.md`; the numbers go into `docs/benchmarks.md`.
+- [ ] The `upgrade` workflow passed on the release pull request (`make test-upgrade` locally): the last release with its data and its own Bruno collection, then the new migrations under it, then the new image on that data, called as the last release was, and `wallet verify`. A request the new release refuses on purpose is listed in `test/upgrade/known-changes.txt` with its reason.
+- [ ] The weekly `restore` workflow passed in the last seven days.
 - [ ] CHANGELOG reads well for an outsider; breaking changes have upgrade notes.
 - [ ] README, runbook, `docs/configuration.md` and `.env.example` match the release.
 - [ ] The personal-data table in `docs/security-and-data-protection.md` matches the schema, and its check against Decree 356/2025 is recorded in an ADR.
 
-After the release workflow:
-- [ ] The tag, GitHub release, image and signature exist; `cosign verify` passes for the published digest.
-- [ ] `docker compose up` with the published image passes the Bruno smoke folder.
+The release workflow then builds, scans (trivy, no high or critical finding) and signs the image, fails unless `cosign verify` passes for the published digest, and runs the Bruno collection against that digest (`smoke`).
 
 ### Defects
 - Every bug gets a failing test before the fix.

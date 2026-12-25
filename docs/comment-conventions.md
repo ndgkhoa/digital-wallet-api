@@ -32,18 +32,20 @@ Based on [Go Doc Comments](https://go.dev/doc/comment), [Go Code Review Comments
 - Link other identifiers with brackets: `[money.Amount]`, `[Service.Create]`.
 - Comments stay true. Changing the code without its comment fails review.
 - Generated files are never edited, including their comments.
+- The form holds in every file type: SQL, YAML, Makefile and shell comments are one short line too.
 
 ## Other file types
 
 | File | Rule |
 |---|---|
 | `queries.sql` | `-- name:` annotation always; one line before a query only for a locking or index reason |
-| Migrations | No comments; the file name says what it does |
+| Migrations | The file name says what it does; one line only for what SQL cannot show: a lock or statement timeout, `CONCURRENTLY`, a squawk exception. River's migration stays as River ships it |
 | `openapi.yaml`, `.proto` | `description` and proto comments on every operation, field and error code: they are the published API documentation |
-| YAML and TOML config | Only to explain a disabled rule or an unusual value |
+| YAML and TOML config | Only to explain a disabled rule, an unusual value, or why a workflow runs when it does |
 | Shell and Makefile | `make help` text per target; a line only for a non-obvious command |
 
 ## Enforced by tools
+- `make lint-comments` (pre-push and CI): every comment, in every file type above, is one line of at most 80 characters; directives, generated code and released migrations are left out.
 - `godot`: top-level comments end with a period.
 - `nolintlint`: every `//nolint` names the linter and gives a reason.
 - `revive` rules `package-comments` and `comment-spacings`. The `exported` rule is off: not every exported name needs a comment.

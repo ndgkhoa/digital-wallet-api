@@ -1,4 +1,4 @@
-// Package reconcile proves each business day that the ledger matches the bank's settlement file.
+// Package reconcile proves daily that the ledger matches the bank's file.
 package reconcile
 
 import (

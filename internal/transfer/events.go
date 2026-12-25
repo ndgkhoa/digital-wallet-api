@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CompletedEvent is recorded in the transfer's transaction, so it exists iff money moved.
+// CompletedEvent is recorded with the transfer, so it exists iff money moved.
 type CompletedEvent struct {
 	TransferID        uuid.UUID
 	Reference         string

@@ -1,0 +1,41 @@
+# promtool tests: the 30-day SLIs, evaluated hourly to keep the run short.
+rule_files:
+  - recording.yml
+evaluation_interval: 1h
+
+tests:
+  - name: the 30-day ratios of withdrawals, webhooks and reconciliation that ran late
+    interval: 1d
+    input_series:
+      - series: wallet_funding_withdrawal_report_delay_seconds_bucket{le="900",job="worker",instance="worker:8081"}
+        values: "0+1x31"
+      - series: wallet_funding_withdrawal_report_delay_seconds_count{job="worker",instance="worker:8081"}
+        values: "0+2x31"
+      - series: wallet_webhook_delivery_delay_seconds_bucket{le="60",job="worker",instance="worker:8081"}
+        values: "0+1x31"
+      - series: wallet_webhook_delivery_delay_seconds_count{job="worker",instance="worker:8081"}
+        values: "0+2x31"
+      - series: wallet_reconcile_days_total{on_time="false",job="worker",instance="worker:8081"}
+        values: "0+1x31"
+      - series: wallet_reconcile_days_total{on_time="true",job="worker",instance="worker:8081"}
+        values: "0+1x31"
+      - series: wallet_reconcile_days_total{on_time="false",job="worker",instance="worker-2:8081"}
+        values: "0+1x31"
+      - series: wallet_reconcile_days_total{on_time="true",job="worker",instance="worker-2:8081"}
+        values: "0+1x31"
+    promql_expr_test:
+      - expr: wallet:withdrawal_settled_late:ratio_30d
+        eval_time: 30d
+        exp_samples:
+          - labels: 'wallet:withdrawal_settled_late:ratio_30d'
+            value: 0.5
+      - expr: wallet:webhook_delivered_late:ratio_30d
+        eval_time: 30d
+        exp_samples:
+          - labels: 'wallet:webhook_delivered_late:ratio_30d'
+            value: 0.5
+      - expr: wallet:reconciliation_late:ratio_30d
+        eval_time: 30d
+        exp_samples:
+          - labels: 'wallet:reconciliation_late:ratio_30d'
+            value: 0.5

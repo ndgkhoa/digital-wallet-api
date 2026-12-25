@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
@@ -148,6 +150,41 @@ func TestApplicationRole_CannotChangeSchema(t *testing.T) {
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	require.Equal(t, "42501", pgErr.Code)
+}
+
+func TestApplicationRole_OnlyReadsViews(t *testing.T) {
+	t.Parallel()
+	db := testkit.Postgres(t).Connect(t)
+
+	var writable []string
+	rows, err := db.Pool().Query(t.Context(), `
+		SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'v'
+		  AND (has_table_privilege('wallet_app', oid, 'INSERT') OR has_table_privilege('wallet_app', oid, 'UPDATE')
+		    OR has_table_privilege('wallet_app', oid, 'DELETE'))`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		writable = append(writable, name)
+	}
+	require.NoError(t, rows.Err())
+
+	require.Empty(t, writable, "views the application role may write to")
+}
+
+func TestDB_PoolCollectorReportsTheConfiguredPool(t *testing.T) {
+	t.Parallel()
+	db := testkit.Postgres(t).Connect(t)
+	require.NoError(t, db.Ping(t.Context()))
+
+	collector := db.PoolCollector()
+
+	require.Equal(t, 6, testutil.CollectAndCount(collector))
+	require.NoError(t, testutil.CollectAndCompare(collector, strings.NewReader(`
+# HELP wallet_db_pool_max_connections Most connections the pool may open.
+# TYPE wallet_db_pool_max_connections gauge
+wallet_db_pool_max_connections 4
+`), "wallet_db_pool_max_connections"))
 }
 
 func schemaCheck(tb testing.TB, database testkit.Database) *postgres.SchemaCheck {

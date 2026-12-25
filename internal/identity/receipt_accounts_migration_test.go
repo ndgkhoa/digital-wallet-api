@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 	"github.com/ndgkhoa/digital-wallet-api/migrations"
 )
@@ -42,11 +43,11 @@ func TestMigration_GivesExistingMerchantsReceiptAccounts(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close(t.Context()) })
 	insertUser := `WITH account AS (INSERT INTO ledger_accounts (type, currency) VALUES ('liability', 'VND') RETURNING id),
 		owner AS (INSERT INTO users (phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-			VALUES ($1, 'Cửa hàng', 'x', $2, '2026-01', now()) RETURNING id)
+			VALUES ($1, $3, 'x', $2, $4, now()) RETURNING id)
 		INSERT INTO wallets (user_id, account_id, currency) SELECT owner.id, account.id, 'VND' FROM owner, account RETURNING id`
 	var merchant, customer string
-	require.NoError(t, conn.QueryRow(t.Context(), insertUser, "+84902000001", "merchant").Scan(&merchant))
-	require.NoError(t, conn.QueryRow(t.Context(), insertUser, "+84902000002", "customer").Scan(&customer))
+	require.NoError(t, conn.QueryRow(t.Context(), insertUser, "+84902000001", "merchant", sample.Get().TestData.MerchantName, sample.Get().PrivacyPolicyVersion).Scan(&merchant))
+	require.NoError(t, conn.QueryRow(t.Context(), insertUser, "+84902000002", "customer", sample.Get().TestData.CustomerName, sample.Get().PrivacyPolicyVersion).Scan(&customer))
 
 	require.NoError(t, postgres.Migrate(t.Context(), database.OwnerURL, migrations.FS, logger))
 

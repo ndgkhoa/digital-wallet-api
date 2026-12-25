@@ -25,7 +25,6 @@ type BankTotalsRow struct {
 	Unsettled int64
 }
 
-// What moved through the bank by our books, to compare with the bank's own totals.
 func (q *Queries) BankTotals(ctx context.Context) (BankTotalsRow, error) {
 	row := q.db.QueryRow(ctx, bankTotals)
 	var i BankTotalsRow
@@ -69,7 +68,6 @@ const failedWithdrawals = `-- name: FailedWithdrawals :one
 SELECT count(*)::bigint FROM withdrawals WHERE status = 'failed'
 `
 
-// A failed withdrawal stays failed, so the count only grows and is reported as a counter.
 func (q *Queries) FailedWithdrawals(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, failedWithdrawals)
 	var column_1 int64
@@ -260,6 +258,54 @@ func (q *Queries) LockWithdrawal(ctx context.Context, id uuid.UUID) (Withdrawal,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const settledRecords = `-- name: SettledRecords :many
+SELECT d.id, 'deposit'::text AS direction, d.bank_transaction_id, d.reference, d.amount, d.currency, d.created_at AS posted_at
+FROM deposits d
+WHERE d.created_at >= $1 AND d.created_at < $2
+UNION ALL
+SELECT w.id, 'payout'::text, coalesce(w.bank_transaction_id, ''), w.reference, w.amount, w.currency, w.updated_at
+FROM withdrawals w
+WHERE w.status = 'succeeded' AND w.updated_at >= $1 AND w.updated_at < $2
+`
+
+type SettledRecordsRow struct {
+	ID                uuid.UUID
+	Direction         string
+	BankTransactionID string
+	Reference         string
+	Amount            int64
+	Currency          string
+	PostedAt          time.Time
+}
+
+func (q *Queries) SettledRecords(ctx context.Context, fromTime time.Time, toTime time.Time) ([]SettledRecordsRow, error) {
+	rows, err := q.db.Query(ctx, settledRecords, fromTime, toTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SettledRecordsRow{}
+	for rows.Next() {
+		var i SettledRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Direction,
+			&i.BankTransactionID,
+			&i.Reference,
+			&i.Amount,
+			&i.Currency,
+			&i.PostedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unsettledWithdrawals = `-- name: UnsettledWithdrawals :many

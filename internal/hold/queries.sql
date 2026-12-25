@@ -14,11 +14,7 @@ VALUES (@id, @hold_id, @kind, @amount, @entry_id, @created_at);
 -- name: GetHold :one
 SELECT * FROM holds WHERE id = @id;
 
--- The customer approving a payment sees who asks for it.
--- name: GetMerchantName :one
-SELECT full_name FROM users WHERE id = @id;
-
--- Locked so concurrent captures, releases and refunds of one hold apply one at a time.
+-- Locked so captures, releases and refunds of one hold apply in turn.
 -- name: LockHold :one
 SELECT * FROM holds WHERE id = @id FOR UPDATE;
 

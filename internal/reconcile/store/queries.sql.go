@@ -16,8 +16,7 @@ const allowBatchStatements = `-- name: AllowBatchStatements :exec
 SELECT set_config('statement_timeout', '60s', true), set_config('lock_timeout', '60s', true)
 `
 
-// A day's file and run are batch work: for this transaction only, a statement may take the reports' 60 s, and
-// a run may wait as long for another run of its date to finish, instead of the app's 5 s and 2 s.
+// Batch work: 60 s statements and lock waits, for this transaction only.
 func (q *Queries) AllowBatchStatements(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, allowBatchStatements)
 	return err
@@ -285,59 +284,10 @@ const lockBusinessDate = `-- name: LockBusinessDate :exec
 SELECT pg_advisory_xact_lock(hashtextextended('reconcile:' || to_char($1::date, 'YYYY-MM-DD'), 0))
 `
 
-// Two runs of one date write its breaks one after the other; files are read-only, so no row lock.
+// Serialises runs of a date; files are read-only, so no row lock.
 func (q *Queries) LockBusinessDate(ctx context.Context, businessDate time.Time) error {
 	_, err := q.db.Exec(ctx, lockBusinessDate, businessDate)
 	return err
-}
-
-const settledRecords = `-- name: SettledRecords :many
-SELECT d.id, 'deposit'::text AS direction, d.bank_transaction_id, d.reference, d.amount, d.currency, d.created_at AS posted_at
-FROM deposits d
-WHERE d.created_at >= $1 AND d.created_at < $2
-UNION ALL
-SELECT w.id, 'payout'::text, coalesce(w.bank_transaction_id, ''), w.reference, w.amount, w.currency, w.updated_at
-FROM withdrawals w
-WHERE w.status = 'succeeded' AND w.updated_at >= $1 AND w.updated_at < $2
-`
-
-type SettledRecordsRow struct {
-	ID                uuid.UUID
-	Direction         string
-	BankTransactionID string
-	Reference         string
-	Amount            int64
-	Currency          string
-	PostedAt          time.Time
-}
-
-// Deposits and settled withdrawals are what the bank's file lists: money that moved at the bank.
-func (q *Queries) SettledRecords(ctx context.Context, fromTime time.Time, toTime time.Time) ([]SettledRecordsRow, error) {
-	rows, err := q.db.Query(ctx, settledRecords, fromTime, toTime)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SettledRecordsRow{}
-	for rows.Next() {
-		var i SettledRecordsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Direction,
-			&i.BankTransactionID,
-			&i.Reference,
-			&i.Amount,
-			&i.Currency,
-			&i.PostedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const settlementFileDates = `-- name: SettlementFileDates :many
@@ -357,6 +307,35 @@ func (q *Queries) SettlementFileDates(ctx context.Context, first time.Time, last
 			return nil, err
 		}
 		items = append(items, business_date)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const settlementFileImports = `-- name: SettlementFileImports :many
+SELECT business_date, imported_at FROM settlement_files ORDER BY business_date
+`
+
+type SettlementFileImportsRow struct {
+	BusinessDate time.Time
+	ImportedAt   time.Time
+}
+
+func (q *Queries) SettlementFileImports(ctx context.Context) ([]SettlementFileImportsRow, error) {
+	rows, err := q.db.Query(ctx, settlementFileImports)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SettlementFileImportsRow{}
+	for rows.Next() {
+		var i SettlementFileImportsRow
+		if err := rows.Scan(&i.BusinessDate, &i.ImportedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -413,17 +392,6 @@ func (q *Queries) SettlementLinesBetween(ctx context.Context, first time.Time, l
 		return nil, err
 	}
 	return items, nil
-}
-
-const staffRole = `-- name: StaffRole :one
-SELECT role FROM users WHERE id = $1 AND status = 'active'
-`
-
-func (q *Queries) StaffRole(ctx context.Context, id uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, staffRole, id)
-	var role string
-	err := row.Scan(&role)
-	return role, err
 }
 
 const unresolvedBreaks = `-- name: UnresolvedBreaks :many

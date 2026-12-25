@@ -7,7 +7,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const referenceChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+// referenceLength keeps 50 random bits, short enough to type.
+const referenceLength = 10
 
 // New returns a UUIDv7, which sorts by time and keeps index inserts local.
 func New() uuid.UUID {
@@ -16,10 +17,5 @@ func New() uuid.UUID {
 
 // Reference is prefix-XXXXXXXXXX in base32, for codes people read or type.
 func Reference(prefix string) string {
-	raw := make([]byte, 10)
-	_, _ = rand.Read(raw)
-	for i, b := range raw {
-		raw[i] = referenceChars[b&31]
-	}
-	return prefix + "-" + string(raw)
+	return prefix + "-" + rand.Text()[:referenceLength]
 }

@@ -11,15 +11,17 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
-// Payers finds a customer's own wallet and checks the PIN they approve payments with.
+// Payers finds a customer's wallet, checks their PIN and names the merchant.
 type Payers interface {
 	WalletOf(ctx context.Context, userID uuid.UUID) (identity.Wallet, error)
 	VerifyPIN(ctx context.Context, userID uuid.UUID, pin string) error
+	FullName(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
-// Approvals is the customer's side of a payment: seeing what a merchant asks for and agreeing to it.
+// Approvals is the customer's side: seeing a merchant's request and agreeing.
 type Approvals struct {
 	holds  *Service
 	payers Payers
@@ -32,7 +34,7 @@ func NewApprovals(holds *Service, payers Payers) (*Approvals, error) {
 	return &Approvals{holds: holds, payers: payers}, nil
 }
 
-// Get shows a customer a pending payment, so they can decide, or one they approved; any other is not found.
+// Get shows a customer a payment they may approve or approved; else not found.
 func (a *Approvals) Get(ctx context.Context, userID, id uuid.UUID) (Hold, error) {
 	wallet, err := a.payers.WalletOf(ctx, userID)
 	if err != nil {
@@ -45,12 +47,12 @@ func (a *Approvals) Get(ctx context.Context, userID, id uuid.UUID) (Hold, error)
 	if !h.visibleTo(wallet.ID) {
 		return Hold{}, ErrHoldNotFound
 	}
-	return a.holds.repo.withMerchantName(ctx, h)
+	return a.withMerchantName(ctx, h)
 }
 
-// Approve checks the PIN, then holds the payment in the customer's wallet after the checks of a transfer.
+// Approve checks the PIN, then holds the payment after a transfer's checks.
 func (a *Approvals) Approve(ctx context.Context, cmd ApproveCommand) (Result, error) {
-	if err := validKey(cmd.IdempotencyKey); err != nil {
+	if err := idempotency.ValidKey(cmd.IdempotencyKey); err != nil {
 		return Result{}, err
 	}
 	if err := a.payers.VerifyPIN(ctx, cmd.UserID, cmd.PIN); err != nil {
@@ -62,7 +64,7 @@ func (a *Approvals) Approve(ctx context.Context, cmd ApproveCommand) (Result, er
 	if err != nil {
 		return Result{}, err
 	}
-	result.Hold, err = a.holds.repo.withMerchantName(ctx, result.Hold)
+	result.Hold, err = a.withMerchantName(ctx, result.Hold)
 	return result, err
 }
 
@@ -86,11 +88,8 @@ func (a *Approvals) approve(ctx context.Context, lease idempotency.Lease, cmd Ap
 	if err != nil {
 		return Hold{}, err
 	}
-	var h Hold
-	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		var approveErr error
-		h, approveErr = a.approveLocked(ctx, tx, lease, loaded.id, wallet, held)
-		return approveErr
+	h, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (Hold, error) {
+		return a.approveLocked(ctx, tx, lease, loaded.id, wallet, held)
 	})
 	if err != nil {
 		return Hold{}, fmt.Errorf("approve payment: %w", err)
@@ -98,7 +97,7 @@ func (a *Approvals) approve(ctx context.Context, lease idempotency.Lease, cmd Ap
 	return h, nil
 }
 
-// approveLocked locks the payment before the accounts, in the order captures take them.
+// approveLocked locks the payment before the accounts, as captures do.
 func (a *Approvals) approveLocked(ctx context.Context, tx pgx.Tx, lease idempotency.Lease, id uuid.UUID, wallet identity.Wallet, held uuid.UUID) (Hold, error) {
 	s := a.holds
 	repo := s.repo.WithTx(tx)
@@ -137,4 +136,13 @@ func (a *Approvals) approveLocked(ctx context.Context, tx pgx.Tx, lease idempote
 		return Hold{}, err
 	}
 	return h, s.deps.Keys.Finish(ctx, tx, lease, idempotency.Outcome{ResultID: h.id})
+}
+
+func (a *Approvals) withMerchantName(ctx context.Context, h Hold) (Hold, error) {
+	name, err := a.payers.FullName(ctx, h.merchantID)
+	if err != nil {
+		return Hold{}, fmt.Errorf("read merchant name: %w", err)
+	}
+	h.merchantName = name
+	return h, nil
 }

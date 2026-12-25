@@ -42,10 +42,10 @@ Versions were checked on 2026-12-18. Usage rules come from each project's own do
 
 | Checks | Tool | Version |
 |---|---|---|
-| Go | golangci-lint (gofumpt, goimports and about 35 linters) | v2.16 |
+| Go | golangci-lint (gofumpt, gci and about 35 linters) | v2.16 |
 | Go vulnerabilities | govulncheck | v1.11 |
 | SQL migrations | squawk | v2.75 |
-| Queries | `sqlc vet`, `sqlc diff` | v1.31 |
+| Queries | `sqlc diff`; every query runs against Postgres in the tests | v1.31 |
 | OpenAPI | Spectral, `spectral:oas` and OWASP rules | v6.17 |
 | OpenAPI changes | `oasdiff breaking` | v1.46 |
 | Protobuf | `buf lint`, `buf breaking` | v1.76 |
@@ -64,8 +64,11 @@ Each tool is pinned to an exact version. No `latest`.
 - Go tools are `tool` lines in `tools/go.mod`, a module of their own so their dependencies never change the service's, run with `go tool -modfile=tools/go.mod <name>`. Dependabot updates them.
 - golangci-lint is the exception: its docs support only the release binary. `make setup` installs it into `bin/`; CI uses `golangci-lint-action`. The version is pinned in both `Makefile` and the workflow and changes in the same commit.
 - Node.js tools (Spectral and its OWASP ruleset, squawk, Bruno CLI, commitlint) are exact versions in `package.json` with `package-lock.json`, installed by `npm ci` and run with `npx --no`; Dependabot updates them. The Node.js version is in `.nvmrc`.
-- gitleaks is a Go tool like the others, so the hook and CI scan with the same version.
-- Docker images (oasdiff) are pinned in `Makefile`; actions and other images in the workflow.
+- Bruno CLI 4.4 pins dependencies with published advisories (axios, ws, domutils, faker, csv-parse, uuid, Google auth). `overrides` in `package.json` lift each to its patched release; the whole Bruno collection, with the JUnit reporter, passes on them. Drop an override once Bruno's own range includes the fix, and run the collection after changing any of them.
+- `tools/go.mod` raises `mholt/archives` above what gitleaks asks for, to v0.1.5, which reads rar and xz through the patched `rardecode` and `xz`. Raising `rardecode` alone breaks the gitleaks build.
+- gitleaks is a Go tool like the others, so the hook, CI and the nightly full-history scan use the same version. It runs its default rules; a finding checked and known safe goes in `.gitleaksignore` by fingerprint, never as an allowlist pattern.
+- `test/upgrade/run.sh` reads Bruno's JSON report with `jq`, which GitHub's runners carry; locally it is a prerequisite in CONTRIBUTING.
+- Docker images (oasdiff) are pinned in `Makefile`, other images in the workflow. Every action is pinned by its full commit SHA with the release in a comment (`actions/checkout@<sha> # v7.0.1`), as GitHub advises: a tag can be moved, as `trivy-action`'s were in March 2026. zizmor fails CI on an action pinned by tag; Dependabot updates the SHA and the comment together.
 
 ## Usage rules taken from the docs
 
@@ -78,9 +81,8 @@ Each tool is pinned to an exact version. No `latest`.
 
 ### pgx, transactions and sqlc
 - Build the pool with `pgxpool.ParseConfig` then `NewWithConfig`. `NewWithConfig` does not connect, so start-up pings the database before reporting ready.
-- Use `PrepareConn`, not the deprecated `BeforeAcquire`.
-- A transaction is `BeginTx`, `defer tx.Rollback(ctx)`, work through `queries.WithTx(tx)`, then `Commit`. One helper in `internal/platform/postgres` does this and retries the whole function on `40001` (serialization failure) and `40P01` (deadlock). Never retry part of a transaction.
-- sqlc: `sql_package: pgx/v5`, `emit_pointers_for_null_types: true`, `emit_empty_slices: true`, `query_parameter_limit: 2`, `uuid` mapped to `github.com/google/uuid`. Each domain owns its queries and its generated package. CI runs `sqlc diff` and `sqlc vet`.
+- A transaction goes through `postgres.InTx`, or `InTxValue` when it returns a value: `pgx.BeginFunc` commits when the function returns nil and rolls back otherwise, and the helper retries the whole function on `40001` (serialization failure) and `40P01` (deadlock). Repositories join it with `WithTx(tx)`. Never retry part of a transaction.
+- sqlc: `sql_package: pgx/v5`, `emit_pointers_for_null_types: true`, `emit_empty_slices: true`, `query_parameter_limit: 2`, `uuid` mapped to `github.com/google/uuid`. Each domain owns its queries and its generated package. CI runs `sqlc diff`, and every query runs against Postgres in the tests.
 - Money columns are `bigint` minor units. Never `float`, never `numeric` in Go code paths.
 
 ### goose and squawk
@@ -108,10 +110,10 @@ Each tool is pinned to an exact version. No `latest`.
 
 ### Bruno
 - The collection is stored as OpenCollection YAML (the Bruno default) under `bruno/`. Every request has tests.
-- CI runs `bru run --env ci --reporter-junit` against the stack started by Docker Compose. Secrets go through `--env-var`, never into the collection.
+- CI runs `bru run --env local --reporter-junit`, the environment developers use, against the stack started by Docker Compose. Secrets go through `--env-var`, never into the collection.
 
 ### Releases
-- release-please with `include-component-in-tag: false`, so tags are `v1.2.3`, and `bump-minor-pre-major: true` until 1.0.
+- release-please with `include-component-in-tag: false`, so tags are `v1.2.3`.
 
 ## Observability stack
 

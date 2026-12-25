@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "phone_number": "0900000098",
-        "full_name": "Khách hàng",
+        "full_name": "{{testCustomerName}}",
         "password": "bruno-password-1",
         "privacy_policy_version": "2025-01"
       }

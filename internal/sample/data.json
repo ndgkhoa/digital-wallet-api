@@ -1,0 +1,23 @@
+{
+  "password": "seed-password-1",
+  "pin": "582047",
+  "privacy_policy_version": "2026-01",
+  "merchant_identity": "spiffe://digital-wallet-api/merchant/sample-shop",
+  "users": [
+    { "key": "customer_one", "phone": "0900000001", "name": "Customer One", "role": "customer", "balance": 10000000 },
+    { "key": "customer_two", "phone": "0900000002", "name": "Customer Two", "role": "customer", "balance": 10000000 },
+    { "key": "customer_three", "phone": "0900000003", "name": "Customer Three", "role": "customer", "balance": 0 },
+    { "key": "support", "phone": "0900000004", "name": "Support Agent", "role": "support", "balance": 0 },
+    { "key": "operator", "phone": "0900000005", "name": "Operations Officer", "role": "operator", "balance": 0 },
+    { "key": "admin", "phone": "0900000006", "name": "Administrator", "role": "admin", "balance": 0 },
+    { "key": "merchant", "phone": "0900000007", "name": "Sample Merchant", "role": "merchant", "balance": 0 }
+  ],
+  "load_customers": { "name": "Load Customer", "phone_prefix": "091", "balance": 1000000, "max": 10000 },
+  "test_data": {
+    "customer_name": "Test Customer",
+    "merchant_name": "Test Merchant",
+    "staff_name": "Test Staff",
+    "transfer_note": "Lunch money",
+    "payment_description": "Order 42"
+  }
+}

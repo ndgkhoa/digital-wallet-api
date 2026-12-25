@@ -1,4 +1,4 @@
-// Package idempotency replays the first result when a request is retried with its key.
+// Package idempotency replays the first result when a request is retried.
 package idempotency
 
 import (
@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,9 +20,10 @@ var (
 	ErrInProgress = errors.New("a request with this idempotency key has not finished")
 	ErrReused     = errors.New("idempotency key was used for a different request")
 	ErrLeaseLost  = errors.New("idempotency key was taken over after its lease ran out")
+	ErrInvalidKey = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
 )
 
-// Request names one attempt: the same user, key and fingerprint mean the same request.
+// Request is one attempt: the same user, key and fingerprint mean the same.
 type Request struct {
 	UserID      uuid.UUID
 	Key         string
@@ -35,8 +37,7 @@ type Outcome struct {
 	ErrorCode string
 }
 
-// Mismatches are finished keys whose result row is missing, and result rows that no key names;
-// both are zero when every acknowledged request exists exactly once.
+// Mismatches are keys without their row and rows no key names; both zero is right.
 type Mismatches struct {
 	KeysWithoutResult int64
 	ResultsWithoutKey int64
@@ -62,7 +63,9 @@ type Keys struct {
 	leaseTTL time.Duration
 }
 
-// NewKeys needs a lease longer than any request, or a takeover could double-commit.
+var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+
+// NewKeys needs a lease longer than any request, or a takeover double-commits.
 func NewKeys(db *postgres.DB, clk clock.Clock, leaseTTL time.Duration) (*Keys, error) {
 	if db == nil || clk == nil || leaseTTL <= 0 {
 		return nil, errors.New("idempotency keys need a database, a clock and a positive lease")
@@ -93,7 +96,7 @@ func (k *Keys) Claim(ctx context.Context, req Request) (Claim, error) {
 	return Claim{Replay: &stored.outcome}, nil
 }
 
-// Finish stores the outcome in the caller's transaction, committing with the result.
+// Finish stores the outcome in the caller's transaction, with the result.
 func (k *Keys) Finish(ctx context.Context, tx pgx.Tx, lease Lease, outcome Outcome) error {
 	if (outcome.ResultID == uuid.Nil) == (outcome.ErrorCode == "") {
 		return errors.New("an outcome has either a result ID or an error code")
@@ -112,6 +115,14 @@ func (k *Keys) Finish(ctx context.Context, tx pgx.Tx, lease Lease, outcome Outco
 func (k *Keys) Release(ctx context.Context, lease Lease) error {
 	if err := k.repo.release(ctx, lease, k.clock.Now()); err != nil {
 		return fmt.Errorf("release idempotency key: %w", err)
+	}
+	return nil
+}
+
+// ValidKey checks a key before any claim, one rule for every operation.
+func ValidKey(key string) error {
+	if !keyPattern.MatchString(key) {
+		return ErrInvalidKey
 	}
 	return nil
 }

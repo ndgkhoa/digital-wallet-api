@@ -13,11 +13,12 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 const breaksPath = "/v1/admin/settlement-breaks"
 
-// staff is a signed-in staff user who exists in the database, as resolutions and audit rows name them.
+// staff is a stored staff user, as resolutions and audit rows name them.
 type staff struct {
 	id    uuid.UUID
 	token string
@@ -27,14 +28,14 @@ func (a api) staff(tb testing.TB, role identity.Role, phone string) staff {
 	tb.Helper()
 	id := ids.New()
 	_, err := a.db.Pool().Exec(tb.Context(), `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-		VALUES ($1, $2, 'Nhân viên', 'x', $3, '2026-01', now())`, id, phone, string(role))
+		VALUES ($1, $2, $4, 'x', $3, $5, now())`, id, phone, string(role), sample.Get().TestData.StaffName, sample.Get().PrivacyPolicyVersion)
 	require.NoError(tb, err)
 	token, err := a.tokens.Issue(identity.Actor{UserID: id, SessionID: ids.New(), Role: role})
 	require.NoError(tb, err)
 	return staff{id: id, token: token.Value}
 }
 
-// breaks imports a file of 18 December that the ledger knows nothing of: each line is a break.
+// breaks imports a file the ledger knows nothing of: each line is a break.
 func (a api) breaks(tb testing.TB, lines int) []string {
 	tb.Helper()
 	var data strings.Builder

@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "phone_number": "0900000002",
-        "password": "seed-password-1"
+        "phone_number": "{{customerTwoPhone}}",
+        "password": "{{samplePassword}}"
       }
 
 runtime:

@@ -2,8 +2,11 @@ package identity
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
+
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
 const (
@@ -25,6 +28,11 @@ type actorKey struct{}
 
 type Role string
 
+// Staff looks up roles for services that run without the rest of identity.
+type Staff struct {
+	repo *repository
+}
+
 func WithActor(ctx context.Context, a Actor) context.Context {
 	return context.WithValue(ctx, actorKey{}, a)
 }
@@ -40,4 +48,16 @@ func (r Role) Valid() bool {
 		return true
 	}
 	return false
+}
+
+func NewStaff(db *postgres.DB) (*Staff, error) {
+	if db == nil {
+		return nil, errors.New("staff needs a database")
+	}
+	return &Staff{repo: newRepository(db.Pool())}, nil
+}
+
+// ActiveRole is an active user's role; a closed or unknown one is not found.
+func (s *Staff) ActiveRole(ctx context.Context, userID uuid.UUID) (Role, error) {
+	return s.repo.activeRole(ctx, userID)
 }

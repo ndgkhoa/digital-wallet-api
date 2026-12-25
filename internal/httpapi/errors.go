@@ -39,6 +39,7 @@ var domainErrors = []errorMapping{
 	{identity.ErrPhoneNumberTaken, codePhoneNumberTaken, "The phone number is already registered.", nil},
 	{identity.ErrPrivacyPolicyOutdated, codePrivacyPolicyOutdated, "Accept the current privacy policy version.", nil},
 	{identity.ErrInvalidPhoneNumber, httpserver.CodeValidationFailed, "The phone number is not a Vietnamese mobile number.", nil},
+	{identity.ErrPasswordTooCommon, httpserver.CodeValidationFailed, "The password is one of the most commonly used; choose another.", []httpserver.FieldError{{Field: "password", Code: "too_common"}}},
 	{identity.ErrInvalidRegistration, httpserver.CodeValidationFailed, "", nil},
 	{identity.ErrUserNotFound, httpserver.CodeUnauthenticated, "The account is closed. Its access token no longer works.", nil},
 	{identity.ErrPasswordIncorrect, codePasswordIncorrect, "The password is wrong.", nil},
@@ -47,6 +48,7 @@ var domainErrors = []errorMapping{
 	{identity.ErrBalanceNotZero, codeBalanceNotZero, "Withdraw or transfer the remaining balance before closing the account.", nil},
 	{identity.ErrInvalidPIN, httpserver.CodeValidationFailed, "The PIN must be 6 digits.", []httpserver.FieldError{{Field: "pin", Code: "pattern"}}},
 	{identity.ErrPINTooSimple, httpserver.CodeValidationFailed, "The PIN must not repeat or count through digits.", []httpserver.FieldError{{Field: "pin", Code: "too_simple"}}},
+	{identity.ErrPINTooCommon, httpserver.CodeValidationFailed, "The PIN is one of the most commonly used; choose another.", []httpserver.FieldError{{Field: "pin", Code: "too_common"}}},
 	{context.DeadlineExceeded, httpserver.CodeServiceUnavailable, "The request took too long. Retry with the same key.", nil},
 }
 
@@ -81,27 +83,29 @@ var moneyErrors = []errorMapping{
 	{transfer.ErrSameWallet, codeSameWallet, "A wallet cannot send to itself.", nil},
 	{transfer.ErrWalletFrozen, codeWalletFrozen, "", nil},
 	{identity.ErrWalletNotFound, codeRecipientNotFound, "No open wallet has this phone number or ID.", nil},
+	{identity.ErrWalletUnknown, httpserver.CodeNotFound, "No wallet has this ID.", nil},
+	{identity.ErrWalletStatus, codeInvalidState, "Only an active wallet can be frozen, and only a frozen one unfrozen.", nil},
+	{identity.ErrWalletFrozen, codeWalletFrozen, "The wallet is frozen; it cannot close until the freeze is lifted.", nil},
+	{identity.ErrInvalidReason, httpserver.CodeValidationFailed, "Give a reason of 1 to 500 characters.", []httpserver.FieldError{{Field: "reason", Code: "min_length"}}},
 	{transfer.ErrTransferNotFound, httpserver.CodeNotFound, "", nil},
 	{funding.ErrInvalidCallback, httpserver.CodeValidationFailed, "The callback names no transaction or event type.", nil},
 	{funding.ErrAmountOutOfRange, codeAmountOutOfRange, "", nil},
-	{funding.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
-	{transfer.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
+	{idempotency.ErrInvalidKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{money.ErrInvalidAmount, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "amount", Code: "pattern"}}},
 	{funding.ErrWalletFrozen, codeWalletFrozen, "", nil},
 	{funding.ErrWithdrawalNotFound, httpserver.CodeNotFound, "", nil},
 	{hold.ErrHoldNotFound, httpserver.CodeNotFound, "", nil},
 	{hold.ErrInvalidState, codeInvalidState, "The payment was approved already, or its 15 minutes to approve are over.", nil},
 	{hold.ErrWalletFrozen, codeWalletFrozen, "", nil},
-	{hold.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{funding.ErrBankAccountInvalid, httpserver.CodeValidationFailed, "The bank account number must be 6 to 19 digits.", []httpserver.FieldError{{Field: "bank_account.account_number", Code: "pattern"}}},
 	{identity.ErrPINNotSet, codePINNotSet, "Set a transaction PIN before sending money.", nil},
+	{identity.ErrPINBlocked, codePINLocked, "Too many wrong PINs in a row. Set a new PIN with your password to unlock it.", nil},
 	{reconcile.ErrBreakNotFound, httpserver.CodeNotFound, "", nil},
 	{reconcile.ErrInvalidState, codeInvalidState, "The break is resolved already, or has no correction waiting for approval.", nil},
 	{reconcile.ErrSecondOperator, codeSecondOperatorRequired, "Another operator must approve or reject a correction you proposed.", nil},
 	{reconcile.ErrInvalidAssignee, httpserver.CodeValidationFailed, "Assign the break to an active operator or admin.", []httpserver.FieldError{{Field: "assignee_id", Code: "invalid"}}},
 	{reconcile.ErrInvalidReason, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "reason", Code: "pattern"}}},
 	{reconcile.ErrInvalidAdjust, httpserver.CodeValidationFailed, "The adjustment must be a positive amount in the break's currency.", []httpserver.FieldError{{Field: "adjustment", Code: "invalid"}}},
-	{reconcile.ErrIdempotencyKey, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "header.Idempotency-Key", Code: "pattern"}}},
 	{transfer.ErrNoteTooLong, httpserver.CodeValidationFailed, "", []httpserver.FieldError{{Field: "note", Code: "max_length"}}},
 }
 
@@ -113,7 +117,7 @@ type errorMapping struct {
 	fields []httpserver.FieldError
 }
 
-// handlerError answers 503 on a deadline: the transaction rolled back, so a retry is safe.
+// handlerError answers 503 on a deadline: the transaction rolled back.
 func handlerError(c *gin.Context, err error) {
 	_ = c.Error(err)
 	if c.Writer.Written() || pinProblem(c, err) {

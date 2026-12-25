@@ -10,6 +10,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestRegister_CreatesUserWithAnEmptyLiabilityWallet(t *testing.T) {
@@ -19,7 +20,7 @@ func TestRegister_CreatesUserWithAnEmptyLiabilityWallet(t *testing.T) {
 	profile := f.register(t, "0912345678")
 
 	require.Equal(t, identity.PhoneNumber("+84912345678"), profile.PhoneNumber)
-	require.Equal(t, "Nguyễn Văn An", profile.FullName)
+	require.Equal(t, sample.Get().TestData.CustomerName, profile.FullName)
 	require.Equal(t, identity.RoleCustomer, profile.Role)
 	require.Equal(t, identity.UserActive, profile.Status)
 	var accountID uuid.UUID
@@ -46,7 +47,8 @@ func TestRegister_Rejects(t *testing.T) {
 	}{
 		{name: "taken phone number", change: func(c *identity.RegisterCommand) { c.PhoneNumber = "0912345678" }, wantErr: identity.ErrPhoneNumberTaken},
 		{name: "landline number", change: func(c *identity.RegisterCommand) { c.PhoneNumber = "0241234567" }, wantErr: identity.ErrInvalidPhoneNumber},
-		{name: "short password", change: func(c *identity.RegisterCommand) { c.Password = "1234567" }, wantErr: identity.ErrInvalidRegistration},
+		{name: "password of 14 characters", change: func(c *identity.RegisterCommand) { c.Password = "fourteen-chars" }, wantErr: identity.ErrInvalidRegistration},
+		{name: "common password, any case", change: func(c *identity.RegisterCommand) { c.Password = "Demon1Q2W3E4R5T" }, wantErr: identity.ErrPasswordTooCommon},
 		{name: "empty name", change: func(c *identity.RegisterCommand) { c.FullName = "" }, wantErr: identity.ErrInvalidRegistration},
 		{name: "outdated privacy terms", change: func(c *identity.RegisterCommand) { c.PrivacyPolicyVersion = "2025-01" }, wantErr: identity.ErrPrivacyPolicyOutdated},
 	}

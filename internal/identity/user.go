@@ -9,7 +9,8 @@ import (
 )
 
 const (
-	minPasswordLength = 8
+	// NIST SP 800-63B-4 asks 15 when a password alone signs in; 128 is above 64.
+	minPasswordLength = 15
 	maxPasswordLength = 128
 	maxFullNameLength = 100
 )
@@ -53,6 +54,9 @@ func (c RegisterCommand) Validate() error {
 	}
 	if n := utf8.RuneCountInString(c.Password); n < minPasswordLength || n > maxPasswordLength {
 		return fmt.Errorf("%w: password must be %d to %d characters", ErrInvalidRegistration, minPasswordLength, maxPasswordLength)
+	}
+	if commonPassword(c.Password) {
+		return ErrPasswordTooCommon
 	}
 	return nil
 }

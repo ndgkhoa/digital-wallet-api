@@ -6,7 +6,7 @@ info:
     - grpc
 
 grpc:
-  url: grpcs://localhost:9090
+  url: "{{grpcUrl}}"
   method: /wallet.v1.PaymentService/ReleasePayment
   methodType: unary
   message:
@@ -16,3 +16,11 @@ grpc:
           "idempotency_key": "{{$randomUUID}}",
           "payment_id": "{{paymentId}}"
         }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        test("releases what is still held", function() {
+          expect(bru.grpc.response.statusCode).to.equal(0);
+        });

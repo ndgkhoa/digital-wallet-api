@@ -19,7 +19,7 @@ import (
 
 const (
 	maxBody = 16 << 10
-	// callbackAttempts and callbackFirstRetry give a restarting wallet about 15 s to come back.
+	// callbackAttempts and callbackFirstRetry give a restarting wallet about 15 s.
 	callbackAttempts   = 6
 	callbackFirstRetry = 500 * time.Millisecond
 )
@@ -119,7 +119,7 @@ func (s *Server) transaction(w http.ResponseWriter, r *http.Request) {
 	s.answer(w, func() (Transaction, error) { return s.bank.ByID(r.PathValue("id")) })
 }
 
-// createDeposit is money arriving from another bank; tests call it to start a deposit.
+// createDeposit is money arriving from another bank, to start a deposit.
 func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 	faults, ok := s.faults(w, r)
 	if !ok {
@@ -137,7 +137,7 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t)
 }
 
-// settlement is the daily file: one row per payout and deposit the bank settled that business day.
+// settlement is the daily file: one row per payout and deposit settled.
 func (s *Server) settlement(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.faults(w, r); !ok {
 		return
@@ -151,7 +151,7 @@ func (s *Server) settlement(w http.ResponseWriter, r *http.Request) {
 	out.Flush()
 }
 
-// totals exists only in the simulator: a real bank answers with statements, which reconciliation reads.
+// totals exists only here: a real bank sends statements instead.
 func (s *Server) totals(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.bank.Totals())
 }
@@ -208,7 +208,7 @@ func (s *Server) callback(ctx context.Context, eventType string, t Transaction, 
 	}
 }
 
-// deliver retries a callback until the wallet answers 2xx, as banks and payment providers do, for about 15 s.
+// deliver retries a callback for about 15 s until the wallet answers 2xx.
 func (s *Server) deliver(ctx context.Context, body []byte) {
 	wait := callbackFirstRetry
 	for attempt := 1; ; attempt++ {

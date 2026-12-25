@@ -1,0 +1,27 @@
+info:
+  name: lift the freeze
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/admin/wallets/{{freezeWalletId}}/unfreeze"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "reason": "Phone recovered"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("lets the wallet move money again", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.status).to.equal("active");
+        });
+
+settings:
+  encodeUrl: true

@@ -12,3 +12,92 @@ variables:
     value: http://localhost:8090
     enabled: true
     secret: false
+  # From internal/sample/data.json; TestSampleData_MatchesBrunoEnvironments fails if they drift apart.
+  - name: samplePassword
+    value: "seed-password-1"
+    enabled: true
+    secret: false
+  - name: samplePin
+    value: "582047"
+    enabled: true
+    secret: false
+  - name: samplePrivacyPolicyVersion
+    value: "2026-01"
+    enabled: true
+    secret: false
+  - name: customerOnePhone
+    value: "0900000001"
+    enabled: true
+    secret: false
+  - name: customerOneName
+    value: "Customer One"
+    enabled: true
+    secret: false
+  - name: customerTwoPhone
+    value: "0900000002"
+    enabled: true
+    secret: false
+  - name: customerTwoName
+    value: "Customer Two"
+    enabled: true
+    secret: false
+  - name: customerThreePhone
+    value: "0900000003"
+    enabled: true
+    secret: false
+  - name: customerThreeName
+    value: "Customer Three"
+    enabled: true
+    secret: false
+  - name: supportPhone
+    value: "0900000004"
+    enabled: true
+    secret: false
+  - name: supportName
+    value: "Support Agent"
+    enabled: true
+    secret: false
+  - name: operatorPhone
+    value: "0900000005"
+    enabled: true
+    secret: false
+  - name: operatorName
+    value: "Operations Officer"
+    enabled: true
+    secret: false
+  - name: adminPhone
+    value: "0900000006"
+    enabled: true
+    secret: false
+  - name: adminName
+    value: "Administrator"
+    enabled: true
+    secret: false
+  - name: merchantPhone
+    value: "0900000007"
+    enabled: true
+    secret: false
+  - name: merchantName
+    value: "Sample Merchant"
+    enabled: true
+    secret: false
+  - name: testCustomerName
+    value: "Test Customer"
+    enabled: true
+    secret: false
+  - name: testMerchantName
+    value: "Test Merchant"
+    enabled: true
+    secret: false
+  - name: testStaffName
+    value: "Test Staff"
+    enabled: true
+    secret: false
+  - name: testTransferNote
+    value: "Lunch money"
+    enabled: true
+    secret: false
+  - name: testPaymentDescription
+    value: "Order 42"
+    enabled: true
+    secret: false

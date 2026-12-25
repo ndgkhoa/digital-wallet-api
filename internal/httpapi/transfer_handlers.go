@@ -6,7 +6,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/httpapi/gen"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -15,11 +14,7 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 	if err != nil {
 		return nil, err
 	}
-	currency, err := money.ParseCurrency(request.Body.Currency)
-	if err != nil {
-		return nil, err
-	}
-	amount, err := money.Parse(request.Body.Amount, currency)
+	amount, err := parseAmount(request.Body.Amount, request.Body.Currency)
 	if err != nil {
 		return nil, err
 	}
@@ -29,23 +24,50 @@ func (s *Server) CreateTransfer(ctx context.Context, request gen.CreateTransferR
 	if request.Body.Note != nil {
 		cmd.Note = *request.Body.Note
 	}
-	switch recipient := request.Body.Recipient; {
-	case recipient.PhoneNumber != nil:
-		cmd.Recipient = identity.WalletRef{PhoneNumber: *recipient.PhoneNumber}
-	case recipient.WalletId != nil:
-		cmd.Recipient = identity.WalletRef{ID: *recipient.WalletId}
-	}
+	cmd.Recipient = walletRef(request.Body.Recipient)
 	result, err := s.transfers.Send(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
 	response := gen.CreateTransfer201JSONResponse{Body: toTransfer(result.Transfer)}
+	location := "/v1/transfers/" + result.Transfer.ID().String()
+	response.Headers.Location = &location
 	if result.Replayed {
 		response.Headers.IdempotentReplayed = &result.Replayed
 	} else if result.Transfer.Status() == transfer.Completed {
 		s.business.transferred(result.Transfer.Amount())
 	}
 	return response, nil
+}
+
+func (s *Server) QuoteTransfer(ctx context.Context, request gen.QuoteTransferRequestObject) (gen.QuoteTransferResponseObject, error) {
+	actor, err := actorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	amount, err := parseAmount(request.Body.Amount, request.Body.Currency)
+	if err != nil {
+		return nil, err
+	}
+	q, err := s.transfers.Quote(ctx, transfer.QuoteCommand{SenderID: actor.UserID, Recipient: walletRef(request.Body.Recipient), Amount: amount})
+	if err != nil {
+		return nil, err
+	}
+	return gen.QuoteTransfer200JSONResponse{Body: gen.TransferQuote{
+		RecipientWalletId: q.RecipientWalletID, RecipientName: q.RecipientName,
+		Amount: minorUnits(q.Amount), Fee: minorUnits(q.Fee), Total: minorUnits(q.Total), Currency: string(q.Amount.Currency()),
+	}}, nil
+}
+
+// walletRef reads the one recipient field the contract allows.
+func walletRef(recipient gen.Recipient) identity.WalletRef {
+	var ref identity.WalletRef
+	if recipient.PhoneNumber != nil {
+		ref.PhoneNumber = *recipient.PhoneNumber
+	} else if recipient.WalletId != nil {
+		ref.ID = *recipient.WalletId
+	}
+	return ref
 }
 
 func (s *Server) ListTransfers(ctx context.Context, request gen.ListTransfersRequestObject) (gen.ListTransfersResponseObject, error) {

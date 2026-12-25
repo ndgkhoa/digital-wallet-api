@@ -35,18 +35,18 @@ type Record struct {
 	PostedOn  time.Time
 }
 
-// Window is what one date is matched against: the dates on either side hold its timing differences.
+// Window is one date's matching: the days around it hold timing differences.
 type Window struct {
 	Date time.Time
-	// Lines come from the files of the day before, the day and the day after, as far as imported.
+	// Lines come from the day before, the day and the day after, if imported.
 	Lines []Line
 	// Records were posted on the day before, the day or the day after.
 	Records []Record
-	// NextFile says the next day's file is in, so a record still missing there is missing at the bank.
+	// NextFile says the next day's file is in, so a missing record is final.
 	NextFile bool
 }
 
-// Finding is one break; a line-owned break belongs to the line's date, a record-owned one to the record's.
+// Finding is one break, owned by its line's date or its record's date.
 type Finding struct {
 	Type   BreakType
 	Line   *Line
@@ -84,13 +84,12 @@ func (t BreakType) Valid() bool {
 	return false
 }
 
-// OwnedByLine says the break is about a row of the bank's file, not a ledger record.
+// OwnedByLine says the break is about a bank file row, not a ledger record.
 func (t BreakType) OwnedByLine() bool {
 	return t != MissingAtBank && t != Timing
 }
 
-// Match pairs lines and records in tiers, strictest first, and reports the breaks owned by the window's date.
-// It is pure: the same window gives the same outcome in any input order.
+// Match pairs lines and records, strictest tier first; input order never matters.
 func Match(w Window) Outcome {
 	m := newMatcher(w)
 	m.duplicates()
@@ -126,7 +125,7 @@ func (m *matcher) duplicates() {
 	}
 }
 
-// byKey pairs on the bank's ID: the same amount is a match, another amount a break.
+// byKey pairs on the bank's ID; a different amount is a break.
 func (m *matcher) byKey() {
 	for r := range m.records {
 		i, ok := m.byBankID[m.records[r].BankID]
@@ -142,7 +141,7 @@ func (m *matcher) byKey() {
 	}
 }
 
-// byAmount pairs what is left by direction and amount within a day, the same date first, then the day before.
+// byAmount pairs the rest by direction and amount, same day first.
 func (m *matcher) byAmount() {
 	queues := map[amountKey][]int{}
 	for r, record := range m.records {

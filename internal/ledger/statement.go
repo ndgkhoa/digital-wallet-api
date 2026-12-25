@@ -37,10 +37,10 @@ func (s *Service) Postings(ctx context.Context, page Page) ([]PostingLine, bool,
 	if page.Limit < 1 || page.Limit > MaxPageSize {
 		return nil, false, fmt.Errorf("page size must be 1 to %d", MaxPageSize)
 	}
-	if _, err := s.repo.Account(ctx, page.AccountID); err != nil {
+	if _, err := s.repo.account(ctx, page.AccountID); err != nil {
 		return nil, false, err
 	}
-	lines, err := s.repo.Postings(ctx, page.AccountID, page.Before, page.Limit+1)
+	lines, err := s.repo.postings(ctx, page.AccountID, page.Before, page.Limit+1)
 	if err != nil {
 		return nil, false, err
 	}

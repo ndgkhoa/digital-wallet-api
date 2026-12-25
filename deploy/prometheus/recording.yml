@@ -1,17 +1,22 @@
-# SLIs of docs/service-level-objectives.md, over the windows the burn-rate alerts compare.
+# SLIs of docs/service-level-objectives.md; moving money includes merchants' gRPC.
 groups:
   - name: slo
     rules:
       - record: wallet:move_money_requests:rate5m
-        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[5m]))
+        expr: >
+          (sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[5m])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[5m])) or vector(0))
       - record: wallet:move_money_errors:ratio_rate5m
         expr: >
-          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[5m]))
+          ((sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[5m])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[5m])) or vector(0)))
           / wallet:move_money_requests:rate5m
       - record: wallet:move_money_slow:ratio_rate5m
         expr: >
-          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[5m]))
-          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[5m]))
+          1 - ((sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[5m])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_bucket{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",le="0.3"}[5m])) or vector(0)))
+          / ((sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[5m])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_count{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[5m])) or vector(0)))
       - record: wallet:read_errors:ratio_rate5m
         expr: >
           sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[5m]))
@@ -21,15 +26,20 @@ groups:
           1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[5m]))
           / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[5m]))
       - record: wallet:move_money_requests:rate30m
-        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[30m]))
+        expr: >
+          (sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[30m])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[30m])) or vector(0))
       - record: wallet:move_money_errors:ratio_rate30m
         expr: >
-          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[30m]))
+          ((sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[30m])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[30m])) or vector(0)))
           / wallet:move_money_requests:rate30m
       - record: wallet:move_money_slow:ratio_rate30m
         expr: >
-          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[30m]))
-          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[30m]))
+          1 - ((sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[30m])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_bucket{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",le="0.3"}[30m])) or vector(0)))
+          / ((sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[30m])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_count{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[30m])) or vector(0)))
       - record: wallet:read_errors:ratio_rate30m
         expr: >
           sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[30m]))
@@ -39,15 +49,20 @@ groups:
           1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[30m]))
           / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[30m]))
       - record: wallet:move_money_requests:rate1h
-        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[1h]))
+        expr: >
+          (sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[1h])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[1h])) or vector(0))
       - record: wallet:move_money_errors:ratio_rate1h
         expr: >
-          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[1h]))
+          ((sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[1h])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[1h])) or vector(0)))
           / wallet:move_money_requests:rate1h
       - record: wallet:move_money_slow:ratio_rate1h
         expr: >
-          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[1h]))
-          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[1h]))
+          1 - ((sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[1h])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_bucket{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",le="0.3"}[1h])) or vector(0)))
+          / ((sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[1h])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_count{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[1h])) or vector(0)))
       - record: wallet:read_errors:ratio_rate1h
         expr: >
           sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[1h]))
@@ -57,15 +72,20 @@ groups:
           1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[1h]))
           / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[1h]))
       - record: wallet:move_money_requests:rate6h
-        expr: sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[6h]))
+        expr: >
+          (sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[6h])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[6h])) or vector(0))
       - record: wallet:move_money_errors:ratio_rate6h
         expr: >
-          sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[6h]))
+          ((sum(rate(wallet_http_requests_total{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",status=~"5.."}[6h])) or vector(0))
+          + (sum(rate(wallet_grpc_requests_total{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",code=~"Internal|Unknown|Unavailable|DataLoss|DeadlineExceeded"}[6h])) or vector(0)))
           / wallet:move_money_requests:rate6h
       - record: wallet:move_money_slow:ratio_rate6h
         expr: >
-          1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[6h]))
-          / sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[6h]))
+          1 - ((sum(rate(wallet_http_request_duration_seconds_bucket{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve",le="0.3"}[6h])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_bucket{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)",le="0.3"}[6h])) or vector(0)))
+          / ((sum(rate(wallet_http_request_duration_seconds_count{method="POST",route=~"/v1/transfers|/v1/withdrawals|/v1/payments/:payment_id/approve"}[6h])) or vector(0))
+          + (sum(rate(wallet_grpc_request_duration_seconds_count{method=~"/wallet.v1.PaymentService/(CreatePayment|CapturePayment|ReleasePayment|RefundPayment)"}[6h])) or vector(0)))
       - record: wallet:read_errors:ratio_rate6h
         expr: >
           sum(rate(wallet_http_requests_total{method="GET",route=~"/v1/.+",status=~"5.."}[6h]))
@@ -74,3 +94,21 @@ groups:
         expr: >
           1 - sum(rate(wallet_http_request_duration_seconds_bucket{method="GET",route=~"/v1/.+",le="0.15"}[6h]))
           / sum(rate(wallet_http_request_duration_seconds_count{method="GET",route=~"/v1/.+"}[6h]))
+
+  # Objectives without a burn-rate alert: their ratio over the 30-day window.
+  - name: slo-30d
+    interval: 5m
+    rules:
+      - record: wallet:withdrawal_settled_late:ratio_30d
+        expr: >
+          1 - sum(increase(wallet_funding_withdrawal_report_delay_seconds_bucket{le="900"}[30d]))
+          / sum(increase(wallet_funding_withdrawal_report_delay_seconds_count[30d]))
+      - record: wallet:webhook_delivered_late:ratio_30d
+        expr: >
+          1 - sum(increase(wallet_webhook_delivery_delay_seconds_bucket{le="60"}[30d]))
+          / sum(increase(wallet_webhook_delivery_delay_seconds_count[30d]))
+      # Every worker reads the same database, so take one worker's count.
+      - record: wallet:reconciliation_late:ratio_30d
+        expr: >
+          max(increase(wallet_reconcile_days_total{on_time="false"}[30d]))
+          / (max(increase(wallet_reconcile_days_total{on_time="false"}[30d])) + max(increase(wallet_reconcile_days_total{on_time="true"}[30d])))

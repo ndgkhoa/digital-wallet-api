@@ -298,6 +298,7 @@ type TransactionPin struct {
 	LockedUntil    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Lockouts       int64
 }
 
 type Transfer struct {

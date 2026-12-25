@@ -21,7 +21,9 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/telemetry/logkey"
+	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
 const (
@@ -33,11 +35,11 @@ const (
 	maxSettlementFile = 64 << 20
 )
 
+// The client speaks funding's port, so its errors are funding's.
 var (
-	// ErrUnavailable means no definite answer: the request may or may not have taken effect.
-	ErrUnavailable = errors.New("bank did not give a definite answer")
-	ErrRejected    = errors.New("bank refused the request")
-	ErrNotFound    = errors.New("bank has no such transaction")
+	ErrUnavailable = funding.ErrBankUnavailable
+	ErrRejected    = funding.ErrBankRejected
+	ErrNotFound    = funding.ErrBankNotFound
 )
 
 // Config holds the limits from docs/timeouts-and-failure-modes.md.
@@ -52,17 +54,16 @@ type Config struct {
 	BreakerCooloff time.Duration
 }
 
-// PayoutRequest carries our idempotency key, so a retried payout is paid once.
-type PayoutRequest struct {
-	IdempotencyKey string `json:"-"`
-	Reference      string `json:"reference"`
-	AccountNumber  string `json:"account_number"`
-	Amount         int64  `json:"amount"`
-	Currency       string `json:"currency"`
+// payoutRequest is the body of a payout; the idempotency key travels as a header.
+type payoutRequest struct {
+	Reference     string `json:"reference"`
+	AccountNumber string `json:"account_number"`
+	Amount        int64  `json:"amount"`
+	Currency      string `json:"currency"`
 }
 
-// Transaction is a payout or deposit as the bank reports it.
-type Transaction struct {
+// transaction is a payout or deposit in the bank's wire format.
+type transaction struct {
 	ID            string `json:"id"`
 	Type          string `json:"type"`
 	Reference     string `json:"reference"`
@@ -72,7 +73,7 @@ type Transaction struct {
 	FailureReason string `json:"failure_reason"`
 }
 
-// Client calls the bank with timeouts, one shared breaker, and retries only for payouts.
+// Client calls the bank with timeouts and one breaker; only payouts retry.
 type Client struct {
 	cfg     Config
 	http    *http.Client
@@ -84,6 +85,13 @@ type Client struct {
 }
 
 type definite struct{ err error }
+
+// apiCall is one call to the bank; key is empty for lookups.
+type apiCall struct {
+	operation, method, path, key string
+	body                         []byte
+	limit                        int64
+}
 
 func (d definite) Error() string { return d.err.Error() }
 func (d definite) Unwrap() error { return d.err }
@@ -116,7 +124,7 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 	c := &Client{
 		cfg: cfg,
 		// otelhttp sends traceparent, so the bank's side of a call joins our trace.
-		http:   &http.Client{Transport: otelhttp.NewTransport(&http.Transport{DialContext: (&net.Dialer{Timeout: cfg.ConnectTimeout}).DialContext})},
+		http:   &http.Client{Transport: otelhttp.NewTransport(newTransport(cfg.ConnectTimeout))},
 		tracer: otel.Tracer("github.com/ndgkhoa/digital-wallet-api/internal/bank"),
 		calls:  calls,
 		state:  state,
@@ -137,11 +145,20 @@ func NewClient(cfg Config, registry prometheus.Registerer, logger *slog.Logger) 
 	return c, nil
 }
 
-// Payout retries with backoff because the idempotency key makes a repeat harmless; 4xx is never retried.
-func (c *Client) Payout(ctx context.Context, req PayoutRequest) (Transaction, error) {
-	body, err := json.Marshal(req)
+// newTransport keeps Go's default transport limits and bounds the dial.
+func newTransport(connectTimeout time.Duration) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	return t
+}
+
+// Payout retries: the idempotency key makes a repeat harmless; 4xx never retries.
+func (c *Client) Payout(ctx context.Context, order funding.PayoutOrder) (funding.BankTransaction, error) {
+	body, err := json.Marshal(payoutRequest{
+		Reference: order.Reference, AccountNumber: order.AccountNumber, Amount: order.Amount, Currency: order.Currency,
+	})
 	if err != nil {
-		return Transaction{}, err
+		return funding.BankTransaction{}, err
 	}
 	retry := backoff.NewExponentialBackOff()
 	retry.InitialInterval, retry.MaxInterval = c.cfg.BackoffMin, c.cfg.BackoffMax
@@ -152,45 +169,53 @@ func (c *Client) Payout(ctx context.Context, req PayoutRequest) (Transaction, er
 			c.calls.WithLabelValues("payout", "retry").Inc()
 			c.logger.WarnContext(ctx, "bank call retried", slog.Int(logkey.Attempt, attempt))
 		}
-		raw, err := c.call(ctx, "payout", http.MethodPost, "/v1/payouts", req.IdempotencyKey, body, maxResponseBody)
+		raw, err := c.call(ctx, apiCall{
+			operation: "payout", method: http.MethodPost, path: "/v1/payouts", key: order.IdempotencyKey, body: body, limit: maxResponseBody,
+		})
 		if errors.As(err, new(definite)) {
 			return nil, backoff.Permanent(err)
 		}
 		return raw, err
 	}, backoff.WithBackOff(retry), backoff.WithMaxTries(c.cfg.MaxAttempts))
 	if err != nil {
-		return Transaction{}, err
+		return funding.BankTransaction{}, err
 	}
 	return decode(raw)
 }
 
-// PayoutByReference finds a payout by our reference, for when the first reply never came.
-func (c *Client) PayoutByReference(ctx context.Context, reference string) (Transaction, error) {
+// PayoutByReference finds a payout whose first reply never came.
+func (c *Client) PayoutByReference(ctx context.Context, reference string) (funding.BankTransaction, error) {
 	return c.lookup(ctx, "payout_status", "/v1/payouts?reference="+url.QueryEscape(reference))
 }
 
 // Transaction confirms a callback by asking the bank directly.
-func (c *Client) Transaction(ctx context.Context, id string) (Transaction, error) {
+func (c *Client) Transaction(ctx context.Context, id string) (funding.BankTransaction, error) {
 	return c.lookup(ctx, "transaction_status", "/v1/transactions/"+url.PathEscape(id))
 }
 
-// SettlementFile downloads the bank's file for a business date, given as YYYY-MM-DD.
+// SettlementFile downloads the bank's file for a date given as YYYY-MM-DD.
 func (c *Client) SettlementFile(ctx context.Context, date string) ([]byte, error) {
-	return c.call(ctx, "settlement_file", http.MethodGet, "/v1/settlements/"+url.PathEscape(date), "", nil, maxSettlementFile)
+	raw, err := c.call(ctx, apiCall{
+		operation: "settlement_file", method: http.MethodGet, path: "/v1/settlements/" + url.PathEscape(date), limit: maxSettlementFile,
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("%w: %w", reconcile.ErrFileNotFound, err)
+	}
+	return raw, err
 }
 
-// lookup tries once: the job that asks retries on its own schedule, so there is no retry inside a retry.
-func (c *Client) lookup(ctx context.Context, operation, path string) (Transaction, error) {
-	raw, err := c.call(ctx, operation, http.MethodGet, path, "", nil, maxResponseBody)
+// lookup tries once: the asking job retries on its own schedule.
+func (c *Client) lookup(ctx context.Context, operation, path string) (funding.BankTransaction, error) {
+	raw, err := c.call(ctx, apiCall{operation: operation, method: http.MethodGet, path: path, limit: maxResponseBody})
 	if err != nil {
-		return Transaction{}, err
+		return funding.BankTransaction{}, err
 	}
 	return decode(raw)
 }
 
-// call is one attempt through the breaker, classified as success, definite refusal or unknown outcome.
-func (c *Client) call(ctx context.Context, operation, method, path, key string, body []byte, limit int64) (raw []byte, err error) {
-	ctx, span := c.tracer.Start(ctx, "bank."+operation, trace.WithSpanKind(trace.SpanKindClient))
+// call is one attempt through the breaker: success, refusal or no answer.
+func (c *Client) call(ctx context.Context, r apiCall) (raw []byte, err error) {
+	ctx, span := c.tracer.Start(ctx, "bank."+r.operation, trace.WithSpanKind(trace.SpanKindClient))
 	defer func() {
 		if err != nil {
 			span.RecordError(err)
@@ -202,20 +227,20 @@ func (c *Client) call(ctx context.Context, operation, method, path, key string, 
 	raw, err = c.breaker.Execute(func() ([]byte, error) {
 		attemptCtx, cancel := context.WithTimeout(ctx, c.cfg.AttemptTimeout)
 		defer cancel()
-		request, err := http.NewRequestWithContext(attemptCtx, method, c.cfg.BaseURL+path, bytes.NewReader(body))
+		request, err := http.NewRequestWithContext(attemptCtx, r.method, c.cfg.BaseURL+r.path, bytes.NewReader(r.body))
 		if err != nil {
 			return nil, definite{err}
 		}
 		request.Header.Set("Content-Type", "application/json")
-		if key != "" {
-			request.Header.Set("Idempotency-Key", key)
+		if r.key != "" {
+			request.Header.Set("Idempotency-Key", r.key)
 		}
 		response, err := c.http.Do(request)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		defer func() { _ = response.Body.Close() }()
-		raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+		raw, err := io.ReadAll(io.LimitReader(response.Body, r.limit+1))
 		switch {
 		case err != nil || response.StatusCode >= http.StatusInternalServerError:
 			return nil, fmt.Errorf("%w: status %d", ErrUnavailable, response.StatusCode)
@@ -223,9 +248,9 @@ func (c *Client) call(ctx context.Context, operation, method, path, key string, 
 			return nil, definite{ErrNotFound}
 		case response.StatusCode >= http.StatusBadRequest:
 			return nil, definite{fmt.Errorf("%w: status %d", ErrRejected, response.StatusCode)}
-		case int64(len(raw)) > limit:
+		case int64(len(raw)) > r.limit:
 			// A cut reply may hide a payout that went through, so it is no answer.
-			return nil, fmt.Errorf("%w: reply longer than %d bytes", ErrUnavailable, limit)
+			return nil, fmt.Errorf("%w: reply longer than %d bytes", ErrUnavailable, r.limit)
 		}
 		return raw, nil
 	})
@@ -236,7 +261,7 @@ func (c *Client) call(ctx context.Context, operation, method, path, key string, 
 		c.logger.WarnContext(ctx, "circuit breaker changed state",
 			slog.String(logkey.Breaker, "bank"), slog.String(logkey.From, before.String()), slog.String(logkey.To, after.String()))
 	}
-	c.calls.WithLabelValues(operation, result(err)).Inc()
+	c.calls.WithLabelValues(r.operation, result(err)).Inc()
 	return raw, err
 }
 
@@ -252,10 +277,13 @@ func result(err error) string {
 	return "unavailable"
 }
 
-func decode(raw []byte) (Transaction, error) {
-	var t Transaction
+func decode(raw []byte) (funding.BankTransaction, error) {
+	var t transaction
 	if err := json.Unmarshal(raw, &t); err != nil {
-		return Transaction{}, fmt.Errorf("%w: unreadable reply: %w", ErrUnavailable, err)
+		return funding.BankTransaction{}, fmt.Errorf("%w: unreadable reply: %w", ErrUnavailable, err)
 	}
-	return t, nil
+	return funding.BankTransaction{
+		ID: t.ID, Type: t.Type, Reference: t.Reference, Amount: t.Amount,
+		Currency: t.Currency, Status: t.Status, FailureReason: t.FailureReason,
+	}, nil
 }

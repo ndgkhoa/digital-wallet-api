@@ -27,6 +27,14 @@ type repository struct {
 	q *store.Queries
 }
 
+// operationRow is one money movement of a hold, as hold_operations stores it.
+type operationRow struct {
+	id, holdID, entryID uuid.UUID
+	kind                operation
+	amount              int64
+	at                  time.Time
+}
+
 func newRepository(db store.DBTX) *repository {
 	return &repository{q: store.New(db)}
 }
@@ -47,9 +55,9 @@ func (r *repository) insert(ctx context.Context, h Hold) error {
 	return nil
 }
 
-func (r *repository) insertOperation(ctx context.Context, id, holdID uuid.UUID, kind operation, amount int64, entryID uuid.UUID, at time.Time) error {
+func (r *repository) insertOperation(ctx context.Context, row operationRow) error {
 	err := r.q.InsertHoldOperation(ctx, store.InsertHoldOperationParams{
-		ID: id, HoldID: holdID, Kind: string(kind), Amount: amount, EntryID: entryID, CreatedAt: at,
+		ID: row.id, HoldID: row.holdID, Kind: string(row.kind), Amount: row.amount, EntryID: row.entryID, CreatedAt: row.at,
 	})
 	if err != nil {
 		return fmt.Errorf("insert hold operation: %w", err)
@@ -60,16 +68,6 @@ func (r *repository) insertOperation(ctx context.Context, id, holdID uuid.UUID, 
 func (r *repository) get(ctx context.Context, id uuid.UUID) (Hold, error) {
 	row, err := r.q.GetHold(ctx, id)
 	return toHold(row, err)
-}
-
-// withMerchantName adds the merchant's name for the customer deciding on the payment.
-func (r *repository) withMerchantName(ctx context.Context, h Hold) (Hold, error) {
-	name, err := r.q.GetMerchantName(ctx, h.merchantID)
-	if err != nil {
-		return Hold{}, fmt.Errorf("read merchant name: %w", err)
-	}
-	h.merchantName = name
-	return h, nil
 }
 
 func (r *repository) lock(ctx context.Context, id uuid.UUID) (Hold, error) {

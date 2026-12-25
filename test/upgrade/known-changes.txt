@@ -1,0 +1,4 @@
+# <release>|<request file>|<why the new release fails it on purpose>
+1.0.0|errors/set the new user pin.yml|1.0.0's sample PIN 147258 is now refused as common
+1.0.0|errors/send with a wrong pin five times.yml|its user has no PIN, since 147258 was refused
+1.0.0|errors/set a pin with a wrong password.yml|the common PIN is refused before the password

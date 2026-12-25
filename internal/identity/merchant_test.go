@@ -10,12 +10,13 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestMerchant_IsFoundByItsCertificateWhileActive(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	cmd := identity.RegisterCommand{PhoneNumber: "0902000001", FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: policyVersion}
+	cmd := identity.RegisterCommand{PhoneNumber: "0902000001", FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: policyVersion}
 	profile, err := f.identity.RegisterMerchant(t.Context(), cmd, "spiffe://wallet/merchant/shop")
 	require.NoError(t, err)
 	wallets, err := identity.NewWallets(f.db)
@@ -39,7 +40,7 @@ func TestMerchant_IsFoundByItsCertificateWhileActive(t *testing.T) {
 func TestRegisterMerchant_OpensAReceiptAccountPerShard(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	cmd := identity.RegisterCommand{PhoneNumber: "0902000002", FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: policyVersion}
+	cmd := identity.RegisterCommand{PhoneNumber: "0902000002", FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: policyVersion}
 	merchant, err := f.identity.RegisterMerchant(t.Context(), cmd, "spiffe://wallet/merchant/receipts")
 	require.NoError(t, err)
 	customer := f.register(t, "0902000003")
@@ -65,7 +66,7 @@ func TestRegisterMerchant_OpensAReceiptAccountPerShard(t *testing.T) {
 func TestClose_RefusesAMerchantWithMoneyInAReceiptAccount(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	cmd := identity.RegisterCommand{PhoneNumber: "0902000004", FullName: "Cửa hàng", Password: password, PrivacyPolicyVersion: policyVersion}
+	cmd := identity.RegisterCommand{PhoneNumber: "0902000004", FullName: sample.Get().TestData.MerchantName, Password: password, PrivacyPolicyVersion: policyVersion}
 	merchant, err := f.identity.RegisterMerchant(t.Context(), cmd, "spiffe://wallet/merchant/paid")
 	require.NoError(t, err)
 	wallet, err := f.identity.WalletOf(t.Context(), merchant.UserID)

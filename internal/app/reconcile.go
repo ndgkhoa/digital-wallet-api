@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
@@ -12,16 +11,16 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
 )
 
-// ReconcileOptions name a finished business date and, for a file an operator brings, its bytes.
+// ReconcileOptions name a finished date and, optionally, a file to use.
 type ReconcileOptions struct {
 	Date string
 	File []byte
 }
 
-// Reconcile imports a date's file, from the bank unless one is given, and matches it against the ledger.
+// Reconcile imports a date's file, the bank's unless given, and matches it.
 func Reconcile(ctx context.Context, cfg Config, info Info, opts ReconcileOptions) error {
-	if cfg.DB.URL == "" || cfg.Bank.URL == "" {
-		return errors.New("WALLET_DB_URL and WALLET_BANK_URL are required")
+	if err := cfg.requireDBAndBank(); err != nil {
+		return err
 	}
 	date, err := reconcile.ParseDate(opts.Date)
 	if err != nil {

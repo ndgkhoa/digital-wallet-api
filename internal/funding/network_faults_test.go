@@ -11,7 +11,6 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/toxiproxy"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 )
 
@@ -67,13 +66,13 @@ func TestAdvance_NetworkFaultsKeepTheWithdrawalProcessing(t *testing.T) {
 			f.settle(t, w, false)
 			settled, err := payouts.Advance(t.Context(), w.ID())
 
-			require.ErrorIs(t, unknown, bank.ErrUnavailable)
+			require.ErrorIs(t, unknown, funding.ErrBankUnavailable)
 			require.ErrorIs(t, sent, funding.ErrPayoutProcessing)
 			require.NoError(t, err)
 			require.Equal(t, funding.Succeeded, settled.Status())
-			require.Equal(t, int64(700_000), f.balance(t, c.wallet.AccountID))
+			require.Equal(t, int64(700_000), f.books.Balance(t, c.wallet.AccountID))
 			require.Equal(t, 1, f.count(t, "SELECT count(*) FROM journal_entries WHERE kind = 'withdrawal_settled'"), "paid once")
-			f.requireLedgerConsistent(t)
+			f.books.RequireConsistent(t)
 		})
 	}
 }

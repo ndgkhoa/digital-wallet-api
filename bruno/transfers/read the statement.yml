@@ -1,14 +1,12 @@
 info:
   name: read the statement
   type: http
-  seq: 8
+  seq: 9
 
 http:
   method: GET
   url: "{{baseUrl}}/v1/wallets/me/statement?limit=1"
-  auth:
-    type: bearer
-    token: "{{senderToken}}"
+  auth: inherit
 
 runtime:
   scripts:

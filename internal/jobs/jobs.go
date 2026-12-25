@@ -33,6 +33,8 @@ type Workers struct {
 	Webhooks WebhookDeliverer
 	// Reconciliation is registered only when its reconciler is set.
 	Reconciliation Reconciliation
+	// Delays are left zero by a client that only inserts.
+	Delays Delays
 }
 
 // jobLog writes each job's one summary log line.
@@ -73,7 +75,7 @@ func NewClient(pool *pgxpool.Pool, logger *slog.Logger, cfg Config, deps Workers
 	return river.NewClient(riverpgxv5.New(pool), config)
 }
 
-// addEventWorkers registers the workers of jobs that a change inserts in its transaction.
+// addEventWorkers registers the workers of jobs a change inserts.
 func addEventWorkers(workers *river.Workers, deps Workers) error {
 	if err := river.AddWorkerSafely(workers, &TransferCompletedWorker{}); err != nil {
 		return err
@@ -84,7 +86,7 @@ func addEventWorkers(workers *river.Workers, deps Workers) error {
 		}
 	}
 	if deps.Webhooks != nil {
-		if err := river.AddWorkerSafely(workers, &WebhookRequestedWorker{webhooks: deps.Webhooks}); err != nil {
+		if err := river.AddWorkerSafely(workers, &WebhookRequestedWorker{webhooks: deps.Webhooks, delay: deps.Delays.Webhook}); err != nil {
 			return err
 		}
 	}
@@ -92,12 +94,12 @@ func addEventWorkers(workers *river.Workers, deps Workers) error {
 		if err := river.AddWorkerSafely(workers, &WithdrawalRequestedWorker{payouts: deps.Payouts}); err != nil {
 			return err
 		}
-		return river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts})
+		return river.AddWorkerSafely(workers, &WithdrawalReportedWorker{payouts: deps.Payouts, delay: deps.Delays.Withdrawal})
 	}
 	return nil
 }
 
-// addPeriodicWorkers registers the workers River's scheduler starts, and their schedules.
+// addPeriodicWorkers registers the scheduled workers and their schedules.
 func addPeriodicWorkers(workers *river.Workers, deps Workers) ([]*river.PeriodicJob, error) {
 	var periodic []*river.PeriodicJob
 	if deps.Holds != nil {
@@ -136,7 +138,7 @@ func (m *jobLog) Work(ctx context.Context, job *rivertype.JobRow, doInner func(c
 	return err
 }
 
-// jobOutcome keeps waiting on a busy bank out of the error logs; a cancel is a definite no.
+// jobOutcome keeps a busy bank out of the error logs; a cancel is a definite no.
 func jobOutcome(err error) (slog.Level, string) {
 	var snoozed *rivertype.JobSnoozeError
 	var cancelled *rivertype.JobCancelError

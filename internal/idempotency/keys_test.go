@@ -3,6 +3,7 @@ package idempotency_test
 import (
 	"crypto/sha256"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
@@ -35,7 +37,7 @@ func newFixture(tb testing.TB) fixture {
 	var user uuid.UUID
 	require.NoError(tb, db.Pool().QueryRow(tb.Context(), `
 		INSERT INTO users (phone_number, full_name, password_hash, privacy_policy_version, consented_at)
-		VALUES ('+84912345678', 'Test', '!', '2026-01', now()) RETURNING id`).Scan(&user))
+		VALUES ('+84912345678', $1, '!', $2, now()) RETURNING id`, sample.Get().TestData.CustomerName, sample.Get().PrivacyPolicyVersion).Scan(&user))
 	return fixture{db: db, clock: clk, keys: keys, user: user}
 }
 
@@ -48,7 +50,7 @@ func (f fixture) finish(tb testing.TB, lease *idempotency.Lease, outcome idempot
 	return f.db.InTx(tb.Context(), func(tx pgx.Tx) error { return f.keys.Finish(tb.Context(), tx, *lease, outcome) })
 }
 
-// key is made at run time, so no fixed value in the repository looks like a secret.
+// key is made at run time, so nothing in the repository looks like a secret.
 var key = ids.New().String()
 
 func TestKeys_ReplayTheFirstOutcome(t *testing.T) {
@@ -179,4 +181,34 @@ func TestKeys_ReportDatabaseFailures(t *testing.T) {
 	_, err = f.keys.Claim(t.Context(), f.request(ids.New().String(), "a"))
 	require.ErrorContains(t, err, "claim idempotency key")
 	require.ErrorContains(t, f.keys.Release(t.Context(), *claim.Lease), "release idempotency key")
+}
+
+func TestValidKey(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		key     string
+		wantErr error
+	}{
+		{name: "uuid", key: ids.New().String()},
+		{name: "sixteen characters", key: strings.Repeat("a", 16)},
+		{name: "sixty four characters", key: strings.Repeat("Z_9-", 16)},
+		{name: "fifteen characters", key: strings.Repeat("a", 15), wantErr: idempotency.ErrInvalidKey},
+		{name: "sixty five characters", key: strings.Repeat("a", 65), wantErr: idempotency.ErrInvalidKey},
+		{name: "a space", key: "abcdefgh ijklmnop", wantErr: idempotency.ErrInvalidKey},
+		{name: "empty", key: "", wantErr: idempotency.ErrInvalidKey},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := idempotency.ValidKey(tt.key)
+
+			if tt.wantErr == nil {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, tt.wantErr)
+		})
+	}
 }

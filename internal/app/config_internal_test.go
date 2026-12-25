@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/transfer"
 )
 
@@ -30,7 +31,7 @@ func TestLoadConfig_Defaults(t *testing.T) {
 	cfg, err := LoadConfig()
 
 	require.NoError(t, err)
-	require.Equal(t, "local", cfg.Env)
+	require.Equal(t, EnvLocal, cfg.Env)
 	require.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	require.Equal(t, "Asia/Ho_Chi_Minh", cfg.BusinessTimezone)
 	require.Equal(t, ":8080", cfg.HTTP.Addr)
@@ -102,12 +103,14 @@ func TestConfig_CommandRequirements(t *testing.T) {
 	}
 	cfg.Bank = BankConfig{
 		AccountKeys: map[string]string{"local-1": testSeed}, AccountActiveKeyID: "local-1", AccountLookupKey: testSeed,
+		URL: "http://bank", CallbackSecret: "local-bank-callback-secret-000000",
 	}
 	err = cfg.requireServeSettings()
 	require.ErrorContains(t, err, `WALLET_AUTH_SIGNING_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, `WALLET_AUTH_PIN_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, `WALLET_BANK_ACCOUNT_KEYS key "local-1" is the local development key`)
 	require.ErrorContains(t, err, "WALLET_BANK_ACCOUNT_LOOKUP_KEY is the local development key")
+	require.ErrorContains(t, err, "WALLET_BANK_CALLBACK_SECRET is the local development secret")
 	require.ErrorContains(t, cfg.requireMigrateURL(), "WALLET_DB_MIGRATE_URL")
 }
 
@@ -191,7 +194,7 @@ func TestWebhookConfig_Keyring(t *testing.T) {
 	tests := []struct {
 		name    string
 		cfg     WebhookConfig
-		env     string
+		env     Environment
 		wantErr string
 	}{
 		{name: "the local key locally", cfg: WebhookConfig{SecretKeys: map[string]string{"w1": zero}, SecretActiveKeyID: "w1"}, env: "local"},
@@ -213,4 +216,13 @@ func TestWebhookConfig_Keyring(t *testing.T) {
 			require.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+func TestSampleData_UsesTheDefaultPrivacyPolicy(t *testing.T) {
+	t.Parallel()
+	field, ok := reflect.TypeFor[Config]().FieldByName("PrivacyPolicy")
+	require.True(t, ok)
+
+	require.Equal(t, field.Tag.Get("envDefault"), sample.Get().PrivacyPolicyVersion,
+		"internal/sample/data.json must name the privacy policy the service accepts by default")
 }

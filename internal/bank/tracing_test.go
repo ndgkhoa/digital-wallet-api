@@ -18,8 +18,6 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 )
 
-// TestClient_TracesEachCall swaps the global tracer provider, so it does not run in parallel.
-//
 //nolint:paralleltest // the global tracer provider and propagator are process-wide
 func TestClient_TracesEachCall(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()

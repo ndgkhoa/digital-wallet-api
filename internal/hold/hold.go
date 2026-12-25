@@ -1,12 +1,10 @@
-// Package hold lets a merchant ask for a payment that the customer approves; the approval holds the money,
-// which the merchant then captures, releases or refunds.
+// Package hold holds a customer's approved payment until captured or released.
 package hold
 
 import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/idempotency"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 )
@@ -29,7 +28,7 @@ const (
 	DefaultTTL = 7 * 24 * time.Hour
 	MaxTTL     = 7 * 24 * time.Hour
 	MinTTL     = time.Minute
-	// ApprovalWindow is how long a customer has to approve, as wallet checkouts give a QR order.
+	// ApprovalWindow is how long a customer has to approve, as wallet QR orders do.
 	ApprovalWindow = 15 * time.Minute
 
 	maxDescriptionRunes = 140
@@ -40,18 +39,17 @@ var (
 	ErrInvalidState         = errors.New("payment cannot do that in its current status")
 	ErrCaptureExceedsHold   = errors.New("capture is more than what is still held")
 	ErrRefundExceedsCapture = errors.New("refund is more than what was captured and not refunded")
-	ErrAmountOutOfRange     = errors.New("amount is zero, negative or above the maximum")
-	ErrIdempotencyKey       = errors.New("idempotency key must be 16 to 64 letters, digits, - or _")
-	ErrInvalidDescription   = errors.New("description must be at most 140 characters, without < or >")
-	ErrExpiryOutOfRange     = errors.New("expiry must be between one minute and seven days")
-	ErrWalletFrozen         = errors.New("wallet is frozen")
-	idempotencyKeyPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+	// ErrPayerClosed refuses a refund to a wallet nobody can use any more.
+	ErrPayerClosed        = fmt.Errorf("%w: the payer closed their wallet", ErrInvalidState)
+	ErrAmountOutOfRange   = errors.New("amount is zero, negative or above the maximum")
+	ErrInvalidDescription = errors.New("description must be at most 140 characters, without < or >")
+	ErrExpiryOutOfRange   = errors.New("expiry must be between one minute and seven days")
+	ErrWalletFrozen       = errors.New("wallet is frozen")
 )
 
 type Status string
 
-// Hold is a merchant's payment: pending until a customer approves it, then money held until captured,
-// released or expired. The wallet is empty until approval.
+// Hold is a merchant's payment: pending, then held until captured or released.
 type Hold struct {
 	id                uuid.UUID
 	reference         string
@@ -73,7 +71,7 @@ type Hold struct {
 	updatedAt         time.Time
 }
 
-// CreateCommand asks a customer to approve a payment; ExpiresIn is how long the money stays held after.
+// CreateCommand asks for a payment; ExpiresIn is how long money stays held.
 type CreateCommand struct {
 	Merchant       identity.Merchant
 	IdempotencyKey string
@@ -82,7 +80,7 @@ type CreateCommand struct {
 	ExpiresIn      time.Duration
 }
 
-// ApproveCommand is the customer agreeing, with their PIN, to hold the payment in their own wallet.
+// ApproveCommand holds the payment in the customer's own wallet, with their PIN.
 type ApproveCommand struct {
 	UserID         uuid.UUID
 	IdempotencyKey string
@@ -90,12 +88,22 @@ type ApproveCommand struct {
 	PaymentID      uuid.UUID
 }
 
-// ChangeCommand captures, releases or refunds one of the merchant's holds; Amount is empty for a release.
+// ChangeCommand captures, releases or refunds a hold; a release has no Amount.
 type ChangeCommand struct {
 	Merchant       identity.Merchant
 	IdempotencyKey string
 	HoldID         uuid.UUID
 	Amount         money.Amount
+}
+
+// movement is what one operation posts, from debit to credit; zero posts nothing.
+type movement struct {
+	amount int64
+	debit  uuid.UUID
+	credit uuid.UUID
+	kind   string
+	// sweep lists accounts emptied into debit before the money moves.
+	sweep []uuid.UUID
 }
 
 func (h Hold) ID() uuid.UUID             { return h.id }
@@ -116,7 +124,7 @@ func (h Hold) UpdatedAt() time.Time      { return h.updatedAt }
 func (h Hold) remaining() int64          { return h.amount.Minor() - h.captured - h.released }
 func (h Hold) ownedBy(id uuid.UUID) bool { return h.merchantID == id }
 
-// visibleTo lets any customer with the ID see a payment nobody paid, so they can approve it; then only the payer.
+// visibleTo shows an unpaid payment to any customer, then only to the payer.
 func (h Hold) visibleTo(walletID uuid.UUID) bool {
 	return h.walletID == uuid.Nil || h.walletID == walletID
 }
@@ -134,10 +142,10 @@ func (h *Hold) approve(wallet identity.Wallet, at time.Time) error {
 	return nil
 }
 
-// capture moves part of what is held to the merchant; taking the last of it closes the hold.
+// capture moves held money to the merchant; past expiry it captures nothing.
 func (h *Hold) capture(amount int64, at time.Time) error {
 	switch {
-	case h.status != Authorized:
+	case h.status != Authorized || !at.Before(h.expiresAt):
 		return ErrInvalidState
 	case amount > h.remaining():
 		return ErrCaptureExceedsHold
@@ -150,7 +158,7 @@ func (h *Hold) capture(amount int64, at time.Time) error {
 	return nil
 }
 
-// release returns what is still held; to is Released for the merchant's call and Expired for the job.
+// release returns what is held; to is Released or, for the job, Expired.
 func (h *Hold) release(to Status, at time.Time) (int64, error) {
 	if h.status != Authorized {
 		return 0, ErrInvalidState
@@ -171,13 +179,6 @@ func (h *Hold) refund(amount int64, at time.Time) error {
 	return nil
 }
 
-func validKey(key string) error {
-	if !idempotencyKeyPattern.MatchString(key) {
-		return ErrIdempotencyKey
-	}
-	return nil
-}
-
 func validAmount(a money.Amount, maxAmount int64) error {
 	if !a.IsPositive() || a.Minor() > maxAmount {
 		return ErrAmountOutOfRange
@@ -186,7 +187,7 @@ func validAmount(a money.Amount, maxAmount int64) error {
 }
 
 func (c CreateCommand) validate(maxAmount int64) error {
-	if err := validKey(c.IdempotencyKey); err != nil {
+	if err := idempotency.ValidKey(c.IdempotencyKey); err != nil {
 		return err
 	}
 	if err := validAmount(c.Amount, maxAmount); err != nil {
@@ -223,17 +224,7 @@ func (c ChangeCommand) fingerprint() [sha256.Size]byte {
 	return sha256.Sum256([]byte(strings.Join([]string{c.HoldID.String(), c.Amount.String()}, "\x00")))
 }
 
-// movement is what one operation posts: amount from debit to credit, under an entry kind; zero posts nothing.
-type movement struct {
-	amount int64
-	debit  uuid.UUID
-	credit uuid.UUID
-	kind   string
-	// sweep lists accounts emptied into debit before the money moves.
-	sweep []uuid.UUID
-}
-
-// operate applies op to the hold and says which accounts the money moves between; held is the hold's shard.
+// operate applies op and says which accounts money moves between.
 func (h *Hold) operate(op operation, amount int64, held uuid.UUID, at time.Time) (movement, error) {
 	switch op {
 	case opCapture:

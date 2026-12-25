@@ -8,3 +8,7 @@ coverage.out
 .openapi-base.yaml
 /deploy/certs/
 /backups/
+/bruno-results.xml
+/chaos-out/
+/plans/reports/
+/upgrade-out/

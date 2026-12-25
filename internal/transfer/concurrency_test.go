@@ -36,10 +36,10 @@ func TestSend_ConcurrentSpendsNeverOverdraw(t *testing.T) {
 
 	require.Equal(t, int64(25), succeeded.Load())
 	require.Equal(t, int64(175), refused.Load())
-	require.Zero(t, f.balance(t, alice.wallet.AccountID))
-	require.Equal(t, int64(250_000), f.balance(t, bob.wallet.AccountID))
+	require.Zero(t, f.books.Balance(t, alice.wallet.AccountID))
+	require.Equal(t, int64(250_000), f.books.Balance(t, bob.wallet.AccountID))
 	require.Equal(t, 25, f.events(t))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestSend_TwoWayTransfersDoNotDeadlock(t *testing.T) {
@@ -61,8 +61,8 @@ func TestSend_TwoWayTransfersDoNotDeadlock(t *testing.T) {
 	}
 	wg.Wait()
 
-	require.Equal(t, int64(20_000_000-100*1_000), f.balance(t, alice.wallet.AccountID)+f.balance(t, bob.wallet.AccountID))
-	f.requireLedgerConsistent(t)
+	require.Equal(t, int64(20_000_000-100*1_000), f.books.Balance(t, alice.wallet.AccountID)+f.books.Balance(t, bob.wallet.AccountID))
+	f.books.RequireConsistent(t)
 }
 
 func TestSend_RetryStormWithOneKeyMovesMoneyOnce(t *testing.T) {
@@ -91,5 +91,5 @@ func TestSend_RetryStormWithOneKeyMovesMoneyOnce(t *testing.T) {
 
 	require.Equal(t, int64(1), made.Load())
 	require.Equal(t, int64(49), replayed.Load()+inProgress.Load())
-	require.Equal(t, int64(10_000), f.balance(t, bob.wallet.AccountID))
+	require.Equal(t, int64(10_000), f.books.Balance(t, bob.wallet.AccountID))
 }

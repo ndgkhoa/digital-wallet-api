@@ -2,7 +2,6 @@ package reconcile_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"fmt"
 	"log/slog"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
@@ -26,19 +24,20 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/limits"
-	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/ids"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 	"github.com/ndgkhoa/digital-wallet-api/internal/reconcile"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 const (
-	password = "correct horse battery"
-	pin      = "482917"
-	zone     = "Asia/Ho_Chi_Minh"
+	zone = "Asia/Ho_Chi_Minh"
 )
+
+// pin is every test user's, from the shared sample data.
+var pin = sample.PIN()
 
 // start is 10:00 in Ho Chi Minh City on 21 December 2026, the business date day.
 var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
@@ -46,7 +45,8 @@ var start = time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
 var lightArgon2 = identity.Argon2Params{MemoryKiB: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 
 type fixture struct {
-	ownerURL    string
+	database    testkit.Database
+	books       testkit.Ledger
 	db          *postgres.DB
 	clock       *testkit.Clock
 	ledger      *ledger.Service
@@ -58,6 +58,7 @@ type fixture struct {
 	payouts     *funding.Payouts
 	audit       *audit.Log
 	service     *reconcile.Service
+	deps        reconcile.Deps
 	staffCount  *atomic.Int64
 }
 
@@ -66,7 +67,7 @@ type customer struct {
 	wallet identity.Wallet
 }
 
-// newFixture runs the real funding flows against the simulated bank, its faults set per call.
+// newFixture runs the real funding flows against the simulated bank.
 func newFixture(tb testing.TB) fixture {
 	tb.Helper()
 	database := testkit.Postgres(tb)
@@ -76,7 +77,7 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	ledgerService, err := ledger.NewService(ledger.Deps{DB: db})
 	require.NoError(tb, err)
-	f := fixture{ownerURL: database.OwnerURL, db: db, clock: clk, ledger: ledgerService, faults: &atomic.Value{}, staffCount: &atomic.Int64{}}
+	f := fixture{database: database, books: testkit.NewLedger(db, ledgerService), db: db, clock: clk, ledger: ledgerService, faults: &atomic.Value{}, staffCount: &atomic.Int64{}}
 	f.faults.Store("")
 	f.identity = newIdentity(tb, db, ledgerService, clk)
 
@@ -98,9 +99,12 @@ func newFixture(tb testing.TB) fixture {
 	require.NoError(tb, err)
 	f.audit, err = audit.NewLog(db, clk)
 	require.NoError(tb, err)
-	f.service, err = reconcile.NewService(reconcile.Deps{
-		DB: db, Ledger: ledgerService, Bank: client, Audit: f.audit, Keys: keys, Calendar: calendar, Clock: clk,
-	})
+	staff, err := identity.NewStaff(db)
+	require.NoError(tb, err)
+	f.deps = reconcile.Deps{
+		DB: db, Ledger: ledgerService, Bank: client, Staff: staff, Audit: f.audit, Keys: keys, Calendar: calendar, Clock: clk,
+	}
+	f.service, err = reconcile.NewService(f.deps)
 	require.NoError(tb, err)
 	return f
 }
@@ -141,35 +145,22 @@ func newIdentity(tb testing.TB, db *postgres.DB, ledgerService *ledger.Service, 
 	}, clk)
 	require.NoError(tb, err)
 	service, err := identity.NewService(tb.Context(),
-		identity.Config{PrivacyPolicyVersion: "2026-01", SessionTTL: 24 * time.Hour},
+		identity.Config{PrivacyPolicyVersion: sample.Get().PrivacyPolicyVersion, SessionTTL: 24 * time.Hour},
 		identity.Deps{DB: db, Ledger: ledgerService, Hasher: hasher, PINHasher: pins, AccessTokens: tokens, Audit: testkit.AuditLog(tb, db, clk), Clock: clk},
 	)
 	require.NoError(tb, err)
 	return service
 }
 
-// customer registers a user with a PIN and books balance in their wallet without a bank deposit.
+// customer books a balance in a new wallet without a bank deposit.
 func (f fixture) customer(tb testing.TB, phone string, balance int64) customer {
 	tb.Helper()
-	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Khách hàng", Password: password, PrivacyPolicyVersion: "2026-01",
-	})
-	require.NoError(tb, err)
-	actor := identity.Actor{UserID: profile.UserID, SessionID: ids.New(), Role: identity.RoleCustomer}
-	require.NoError(tb, f.identity.SetPIN(tb.Context(), actor, identity.SetPINCommand{Password: password, PIN: pin}))
-	wallet, err := f.identity.WalletOf(tb.Context(), profile.UserID)
-	require.NoError(tb, err)
+	c := testkit.NewCustomer(tb, f.identity, phone)
 	if balance > 0 {
-		opening := f.systemID(tb, ledger.DepositsInFlight)
-		entry, err := ledger.NewEntry(ids.New(), "opening", ids.New().String(),
-			ledger.Debit(opening, vnd(tb, balance)), ledger.Credit(wallet.AccountID, vnd(tb, balance)))
-		require.NoError(tb, err)
-		require.NoError(tb, f.db.InTx(tb.Context(), func(tx pgx.Tx) error {
-			_, err := f.ledger.Post(tb.Context(), tx, entry)
-			return err
-		}))
+		opening := f.books.SystemAccountID(tb, ledger.DepositsInFlight)
+		f.books.Post(tb, "opening", ledger.Debit(opening, testkit.VND(tb, balance)), ledger.Credit(c.Wallet.AccountID, testkit.VND(tb, balance)))
 	}
-	return customer{id: profile.UserID, wallet: wallet}
+	return customer{id: c.ID, wallet: c.Wallet}
 }
 
 // staff adds an active staff user; the reconciliation only reads their role.
@@ -178,12 +169,12 @@ func (f fixture) staff(tb testing.TB, role identity.Role) identity.Actor {
 	id := ids.New()
 	phone := fmt.Sprintf("+8490%07d", f.staffCount.Add(1))
 	_, err := f.db.Pool().Exec(tb.Context(), `INSERT INTO users (id, phone_number, full_name, password_hash, role, privacy_policy_version, consented_at)
-		VALUES ($1, $2, 'Nhân viên', 'x', $3, '2026-01', now())`, id, phone, string(role))
+		VALUES ($1, $2, $4, 'x', $3, $5, now())`, id, phone, string(role), sample.Get().TestData.StaffName, sample.Get().PrivacyPolicyVersion)
 	require.NoError(tb, err)
 	return identity.Actor{UserID: id, SessionID: ids.New(), Role: role}
 }
 
-// deposit is money arriving at the bank with faults; confirmed, the ledger books it as a callback would.
+// deposit is money arriving at the bank, booked as a callback would.
 func (f fixture) deposit(tb testing.TB, c customer, amount int64, faults banksim.Faults, confirm bool) string {
 	tb.Helper()
 	reference, err := f.deposits.Reference(tb.Context(), c.wallet.ID)
@@ -196,11 +187,11 @@ func (f fixture) deposit(tb testing.TB, c customer, amount int64, faults banksim
 	return received.ID
 }
 
-// payout withdraws through the bank with faults and settles it, as the payout job would.
+// payout withdraws through the bank and settles it, as the payout job would.
 func (f fixture) payout(tb testing.TB, c customer, amount int64, faults string) funding.Withdrawal {
 	tb.Helper()
 	result, err := f.withdrawals.Withdraw(tb.Context(), funding.WithdrawCommand{
-		UserID: c.id, IdempotencyKey: ids.New().String(), PIN: pin, Amount: vnd(tb, amount), AccountNumber: "0123456789",
+		UserID: c.id, IdempotencyKey: ids.New().String(), PIN: pin, Amount: testkit.VND(tb, amount), AccountNumber: "0123456789",
 	})
 	require.NoError(tb, err)
 	f.faults.Store(faults)
@@ -217,20 +208,9 @@ func (f fixture) payout(tb testing.TB, c customer, amount int64, faults string) 
 	return settled
 }
 
-func (f fixture) systemID(tb testing.TB, code ledger.SystemAccount) uuid.UUID {
-	tb.Helper()
-	id, err := f.ledger.SystemAccountID(tb.Context(), code, money.VND)
-	require.NoError(tb, err)
-	return id
-}
-
 func (f fixture) balance(tb testing.TB, code ledger.SystemAccount) int64 {
 	tb.Helper()
-	account, err := f.ledger.Account(tb.Context(), f.systemID(tb, code))
-	require.NoError(tb, err)
-	balance, err := account.Balance()
-	require.NoError(tb, err)
-	return balance.Minor()
+	return f.books.Balance(tb, f.books.SystemAccountID(tb, code))
 }
 
 // fetchAndRun imports the bank's file for date and reconciles it.
@@ -255,39 +235,4 @@ func (f fixture) count(tb testing.TB, sql string, args ...any) int {
 	var n int
 	require.NoError(tb, f.db.Pool().QueryRow(tb.Context(), sql, args...).Scan(&n))
 	return n
-}
-
-// failOn makes every statement of kind on table fail, as a broken disk would, until heal.
-func (f fixture) failOn(tb testing.TB, kind, table string) {
-	tb.Helper()
-	f.asOwner(tb, `CREATE OR REPLACE FUNCTION fail_statement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`)
-	f.asOwner(tb, "CREATE TRIGGER fail_statement BEFORE "+kind+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_statement()")
-}
-
-func (f fixture) heal(tb testing.TB, table string) {
-	tb.Helper()
-	f.asOwner(tb, "DROP TRIGGER fail_statement ON "+table)
-}
-
-func (f fixture) asOwner(tb testing.TB, sql string) {
-	tb.Helper()
-	conn, err := pgx.Connect(tb.Context(), f.ownerURL)
-	require.NoError(tb, err)
-	defer func() { _ = conn.Close(context.Background()) }()
-	_, err = conn.Exec(tb.Context(), sql)
-	require.NoError(tb, err)
-}
-
-func (f fixture) requireLedgerConsistent(tb testing.TB) {
-	tb.Helper()
-	report, err := f.ledger.Verify(tb.Context())
-	require.NoError(tb, err)
-	require.True(tb, report.OK(), "%+v", report)
-}
-
-func vnd(tb helperT, minor int64) money.Amount {
-	tb.Helper()
-	a, err := money.New(minor, money.VND)
-	require.NoError(tb, err)
-	return a
 }

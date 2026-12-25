@@ -10,7 +10,6 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/bank"
 	"github.com/ndgkhoa/digital-wallet-api/internal/funding"
 	"github.com/ndgkhoa/digital-wallet-api/internal/jobs"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
@@ -33,7 +32,7 @@ func TestDepositReportedWorker_FinishesOnlyOnADefiniteAnswer(t *testing.T) {
 	}{
 		{name: "credited", wantEvent: river.EventKindJobCompleted, wantFinal: true},
 		{name: "bank says no such deposit", answer: funding.ErrNotADeposit, wantEvent: river.EventKindJobCancelled, wantFinal: true},
-		{name: "bank down", answer: bank.ErrUnavailable, wantEvent: river.EventKindJobFailed, wantFinal: false},
+		{name: "bank down", answer: funding.ErrBankUnavailable, wantEvent: river.EventKindJobFailed, wantFinal: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -5,20 +5,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
-
 	"github.com/stretchr/testify/require"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 	"github.com/ndgkhoa/digital-wallet-api/internal/testkit"
 )
 
 const (
-	policyVersion = "2026-01"
-	sessionTTL    = 30 * 24 * time.Hour
-	password      = "correct horse battery"
+	sessionTTL = 30 * 24 * time.Hour
+)
+
+// password, pin and policyVersion are every test user's, from sample data.
+var (
+	password      = sample.Password()
+	pin           = sample.PIN()
+	policyVersion = sample.Get().PrivacyPolicyVersion
 )
 
 type fixture struct {
@@ -53,7 +58,7 @@ func newFixture(tb testing.TB) fixture {
 func (f fixture) register(tb testing.TB, phone string) identity.Profile {
 	tb.Helper()
 	profile, err := f.identity.Register(tb.Context(), identity.RegisterCommand{
-		PhoneNumber: phone, FullName: "Nguyễn Văn An", Password: password, PrivacyPolicyVersion: policyVersion,
+		PhoneNumber: phone, FullName: sample.Get().TestData.CustomerName, Password: password, PrivacyPolicyVersion: policyVersion,
 	})
 	require.NoError(tb, err)
 	return profile

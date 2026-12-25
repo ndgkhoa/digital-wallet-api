@@ -20,7 +20,7 @@ var statuses = map[hold.Status]walletv1.PaymentStatus{
 	hold.Expired:    walletv1.PaymentStatus_PAYMENT_STATUS_EXPIRED,
 }
 
-// payments adapts wallet.v1.PaymentService to the hold service; validation already ran.
+// payments adapts wallet.v1.PaymentService to the hold service.
 type payments struct {
 	walletv1.UnimplementedPaymentServiceServer
 	holds *hold.Service
@@ -85,7 +85,7 @@ func (p *payments) GetPayment(ctx context.Context, req *walletv1.GetPaymentReque
 	return &walletv1.GetPaymentResponse{Payment: toPayment(h)}, nil
 }
 
-// change builds the command the three changing calls share; a release has no amount.
+// change builds the command capture, release and refund share.
 func (p *payments) change(ctx context.Context, key, paymentID string, amount *walletv1.Money,
 	run func(context.Context, hold.ChangeCommand) (hold.Result, error),
 ) (hold.Result, error) {
@@ -106,7 +106,7 @@ func (p *payments) change(ctx context.Context, key, paymentID string, amount *wa
 	return run(ctx, cmd)
 }
 
-// parseID repeats the protovalidate rule, so a handler never trusts that the interceptor ran.
+// parseID repeats the protovalidate rule, never trusting the interceptor ran.
 func parseID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil {

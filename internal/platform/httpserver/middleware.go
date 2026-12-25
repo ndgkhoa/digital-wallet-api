@@ -37,7 +37,7 @@ type Metrics struct {
 	duration *prometheus.HistogramVec
 }
 
-func NewMetrics(registerer prometheus.Registerer) *Metrics {
+func NewMetrics(registerer prometheus.Registerer) (*Metrics, error) {
 	labels := []string{"method", "route", "status"}
 	m := &Metrics{
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -50,8 +50,12 @@ func NewMetrics(registerer prometheus.Registerer) *Metrics {
 			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5, 10},
 		}, labels),
 	}
-	registerer.MustRegister(m.requests, m.duration)
-	return m
+	for _, collector := range []prometheus.Collector{m.requests, m.duration} {
+		if err := registerer.Register(collector); err != nil {
+			return nil, fmt.Errorf("register HTTP metrics: %w", err)
+		}
+	}
+	return m, nil
 }
 
 func RequestID() gin.HandlerFunc {
@@ -75,10 +79,14 @@ func Deadline(timeout time.Duration) gin.HandlerFunc {
 	}
 }
 
-// NoStore keeps tokens and personal data out of shared and browser caches.
-func NoStore() gin.HandlerFunc {
+// SecurityHeaders sets the headers OWASP's REST cheat sheet asks of APIs.
+func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
+		h := c.Writer.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("X-Frame-Options", "DENY")
 		c.Next()
 	}
 }

@@ -11,6 +11,9 @@ updates:
       prefix: build
       include: scope
     groups:
+      # Buf's SDKs version as <plugin>-<timestamp>-<commit>; no update type fits.
+      buf-generated:
+        patterns: ["buf.build/gen/*"]
       minor-and-patch:
         update-types: [minor, patch]
 

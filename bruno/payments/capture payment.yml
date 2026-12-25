@@ -6,7 +6,7 @@ info:
     - grpc
 
 grpc:
-  url: grpcs://localhost:9090
+  url: "{{grpcUrl}}"
   method: /wallet.v1.PaymentService/CapturePayment
   methodType: unary
   message:
@@ -17,3 +17,11 @@ grpc:
           "payment_id": "{{paymentId}}",
           "amount": { "minor": "100000", "currency": "VND" }
         }
+
+runtime:
+  scripts:
+    - type: grpc:after-call-end
+      code: |-
+        test("captures part of the held money", function() {
+          expect(bru.grpc.response.statusCode).to.equal(0);
+        });

@@ -10,15 +10,13 @@ http:
     - name: Idempotency-Key
       value: "{{$randomUUID}}"
     - name: Transaction-PIN
-      value: "147258"
-  auth:
-    type: bearer
-    token: "{{errorsToken}}"
+      value: "{{samplePin}}"
+  auth: inherit
   body:
     type: json
     data: |-
       {
-        "recipient": { "phone_number": "0900000002" },
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
         "amount": "1000",
         "currency": "VND",
         "note": "{{longNote}}"

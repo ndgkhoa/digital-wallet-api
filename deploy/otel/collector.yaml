@@ -1,4 +1,4 @@
-# Traces from the service and worker go to Tempo; the json-file logs of the app containers go to Loki.
+# Traces go to Tempo; the app containers' json-file logs go to Loki.
 receivers:
   otlp:
     protocols:

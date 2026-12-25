@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/app"
+	"github.com/ndgkhoa/digital-wallet-api/internal/sample"
 )
 
 func TestCertsCommand_WritesCertificatesTheServerAndMerchantAccept(t *testing.T) {
@@ -40,7 +40,7 @@ func TestCertsCommand_WritesCertificatesTheServerAndMerchantAccept(t *testing.T)
 	info, err := os.Stat(dir)
 	require.NoError(t, err)
 
-	require.Equal(t, app.SeedMerchantIdentity, leaf.URIs[0].String(), "the seeded merchant can call with it")
+	require.Equal(t, sample.Get().MerchantIdentity, leaf.URIs[0].String(), "the seeded merchant can call with it")
 	_, err = leaf.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o755), info.Mode().Perm(), "the container's user can enter it")

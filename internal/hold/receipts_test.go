@@ -11,7 +11,7 @@ import (
 	"github.com/ndgkhoa/digital-wallet-api/internal/identity"
 )
 
-// paymentsTo authorizes n payments of amount, each from a new customer, to one merchant.
+// paymentsTo authorizes n payments, each from a new customer, to one merchant.
 func (f fixture) paymentsTo(tb testing.TB, shop identity.Merchant, n int, amount int64) []hold.Hold {
 	tb.Helper()
 	holds := make([]hold.Hold, n)
@@ -33,15 +33,15 @@ func TestCapture_PaysIntoReceiptAccountsThatARefundSweepsBack(t *testing.T) {
 		_, err := f.holds.Capture(t.Context(), change(t, shop, h, 100_000))
 		require.NoError(t, err)
 	}
-	require.Zero(t, f.balance(t, shop.Wallet.AccountID), "captures pay the receipt accounts")
+	require.Zero(t, f.books.Balance(t, shop.Wallet.AccountID), "captures pay the receipt accounts")
 	require.Equal(t, int64(600_000), f.merchantBalance(t, shop))
 
 	_, err := f.holds.Refund(t.Context(), change(t, shop, holds[0], 100_000))
 
 	require.NoError(t, err)
-	require.Equal(t, int64(500_000), f.balance(t, shop.Wallet.AccountID), "the refund swept every receipt account")
+	require.Equal(t, int64(500_000), f.books.Balance(t, shop.Wallet.AccountID), "the refund swept every receipt account")
 	require.Equal(t, int64(500_000), f.merchantBalance(t, shop))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }
 
 func TestCaptureAndRefund_ConcurrentlyKeepTheBooks(t *testing.T) {
@@ -82,5 +82,5 @@ func TestCaptureAndRefund_ConcurrentlyKeepTheBooks(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.Equal(t, int64(payments/2*100_000), f.merchantBalance(t, shop))
-	f.requireLedgerConsistent(t)
+	f.books.RequireConsistent(t)
 }

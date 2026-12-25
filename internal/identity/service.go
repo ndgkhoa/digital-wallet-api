@@ -7,11 +7,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
 	"github.com/ndgkhoa/digital-wallet-api/internal/ledger"
 	"github.com/ndgkhoa/digital-wallet-api/internal/money"
 	"github.com/ndgkhoa/digital-wallet-api/internal/platform/clock"
@@ -56,7 +55,7 @@ func NewService(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	return &Service{cfg: cfg, deps: deps, repo: newRepository(deps.DB.Pool()), decoy: decoy}, nil
 }
 
-// Register creates a customer and their VND wallet, a liability account in the ledger.
+// Register creates a customer and their VND wallet, a ledger liability.
 func (s *Service) Register(ctx context.Context, cmd RegisterCommand) (Profile, error) {
 	return s.CreateUser(ctx, cmd, RoleCustomer)
 }
@@ -81,7 +80,7 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
 		var err error
-		userID, err = repo.InsertUser(ctx, newUser{
+		userID, err = repo.insertUser(ctx, newUser{
 			phoneNumber:          phone,
 			fullName:             cmd.FullName,
 			passwordHash:         hash,
@@ -96,7 +95,7 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 		if err != nil {
 			return err
 		}
-		walletID, err := repo.InsertWallet(ctx, userID, account.ID(), money.VND)
+		walletID, err := repo.insertWallet(ctx, userID, account.ID(), money.VND)
 		if err != nil || role != RoleMerchant {
 			return err
 		}
@@ -105,7 +104,7 @@ func (s *Service) CreateUser(ctx context.Context, cmd RegisterCommand, role Role
 	if err != nil {
 		return Profile{}, fmt.Errorf("register user: %w", err)
 	}
-	return s.repo.Profile(ctx, userID)
+	return s.repo.profile(ctx, userID)
 }
 
 func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) {
@@ -130,10 +129,10 @@ func (s *Service) Login(ctx context.Context, cmd LoginCommand) (Session, error) 
 	refresh, digest := newRefreshToken()
 	err = s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
-		if err := repo.InsertSession(ctx, actor.SessionID, actor.UserID, expiresAt); err != nil {
+		if err := repo.insertSession(ctx, actor.SessionID, actor.UserID, expiresAt); err != nil {
 			return err
 		}
-		if err := repo.InsertRefreshToken(ctx, actor.SessionID, digest); err != nil {
+		if err := repo.insertRefreshToken(ctx, actor.SessionID, digest); err != nil {
 			return err
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{
@@ -157,7 +156,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 	next, digest := newRefreshToken()
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
 		repo := s.repo.WithTx(tx)
-		state, err := repo.LockRefreshToken(ctx, refreshTokenDigest(refreshToken))
+		state, err := repo.lockRefreshToken(ctx, refreshTokenDigest(refreshToken))
 		if err != nil {
 			return err
 		}
@@ -166,7 +165,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 			return ErrInvalidRefreshToken
 		}
 		if reused = state.used; reused {
-			if err := repo.RevokeSession(ctx, state.sessionID, revokedOnTokenReuse, now); err != nil {
+			if err := repo.revokeSession(ctx, state.sessionID, revokedOnTokenReuse, now); err != nil {
 				return err
 			}
 			return s.deps.Audit.Write(ctx, tx, audit.Record{
@@ -174,12 +173,12 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 				Details: map[string]string{"session_id": state.sessionID.String(), "reason": revokedOnTokenReuse},
 			})
 		}
-		if err := repo.MarkRefreshTokenUsed(ctx, state.id, now); err != nil {
+		if err := repo.markRefreshTokenUsed(ctx, state.id, now); err != nil {
 			return err
 		}
 		actor = Actor{UserID: state.userID, SessionID: state.sessionID, Role: state.role}
 		expiresAt = state.expiresAt
-		return repo.InsertRefreshToken(ctx, state.sessionID, digest)
+		return repo.insertRefreshToken(ctx, state.sessionID, digest)
 	})
 	switch {
 	case err != nil:
@@ -192,7 +191,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (Session, er
 
 func (s *Service) Logout(ctx context.Context, actor Actor) error {
 	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
-		if err := s.repo.WithTx(tx).RevokeSession(ctx, actor.SessionID, revokedOnLogout, s.deps.Clock.Now()); err != nil {
+		if err := s.repo.WithTx(tx).revokeSession(ctx, actor.SessionID, revokedOnLogout, s.deps.Clock.Now()); err != nil {
 			return err
 		}
 		return s.deps.Audit.Write(ctx, tx, audit.Record{
@@ -207,7 +206,7 @@ func (s *Service) Logout(ctx context.Context, actor Actor) error {
 }
 
 func (s *Service) Profile(ctx context.Context, actor Actor) (Profile, error) {
-	return s.repo.Profile(ctx, actor.UserID)
+	return s.repo.profile(ctx, actor.UserID)
 }
 
 func (s *Service) credentials(ctx context.Context, phoneNumber string) (credentials, error) {
@@ -215,7 +214,7 @@ func (s *Service) credentials(ctx context.Context, phoneNumber string) (credenti
 	if err != nil {
 		return credentials{}, ErrUserNotFound
 	}
-	return s.repo.Credentials(ctx, phone)
+	return s.repo.credentials(ctx, phone)
 }
 
 func (s *Service) session(actor Actor, refreshToken string, expiresAt time.Time) (Session, error) {

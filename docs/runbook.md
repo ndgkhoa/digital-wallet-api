@@ -222,3 +222,90 @@ If the service will not start, roll back to the previous image.
 
 ### After
 Incident report if the service was down for customers.
+
+## JobWaitingTooLong
+
+### What it means
+A job of one kind has been due for more than 10 minutes and no worker has taken it. Deposits, payouts, webhooks or hold expiry wait behind it.
+
+### Check first
+1. Wallet overview → **Jobs waiting** and **Oldest job waiting**, by kind.
+2. Is the worker up (TargetDown), and does its log show `job finished` lines?
+3. `SELECT kind, state, count(*) FROM river_job GROUP BY 1, 2;` through `psql`.
+
+### Fix
+| Cause | Action |
+|---|---|
+| The worker is down or stuck | Restart it; jobs resume where they stopped. |
+| Workers are busy with another kind | Raise `WALLET_WORKER_CONCURRENCY` or add a worker. |
+| One job blocks a slow dependency (the bank) | See BankCircuitOpen; the job retries on its own. |
+
+### Escalate
+If deposits or payouts wait more than an hour, tell support.
+
+### After
+Incident report if customers' money waited.
+
+## JobsDiscarded
+
+### What it means
+River gave up a job after its last retry, or a worker cancelled it as never able to succeed. River keeps discarded jobs a week.
+
+### Check first
+1. `SELECT id, kind, args, errors[array_upper(errors, 1)] FROM river_job WHERE state = 'discarded' ORDER BY finalized_at DESC LIMIT 20;`
+2. Loki: `{service_name="digital-wallet-api"} | json | outcome="discarded"`.
+
+### Fix
+| Cause | Action |
+|---|---|
+| `deposit.reported` for a transaction that is not a deposit | Expected for a bogus callback; nothing to do. |
+| `webhook.requested` after a merchant's endpoint failed every retry | The merchant can redeliver it; tell them if it keeps happening. |
+| A bug | Fix it, then retry the job: `UPDATE river_job SET state = 'available', scheduled_at = now(), attempt = 0 WHERE id = …;` |
+
+### Escalate
+A discarded `withdrawal.*` job goes to the on-call engineer the same day: the money is held until it runs.
+
+### After
+None for an expected discard; a ticket for any bug found.
+
+## RateLimitBypassed
+
+### What it means
+Redis did not answer, so rate limits that fail open let requests through uncounted. Login, token refresh, password re-confirmation and quote limits fail closed and refused those requests instead.
+
+### Check first
+1. Wallet overview → **Rate limit bypassed** by rule.
+2. Redis: `docker compose -f deploy/compose.yaml exec redis redis-cli ping`.
+
+### Fix
+| Cause | Action |
+|---|---|
+| Redis down or restarting | Restore it; limits count again at once. |
+| Network or timeout to Redis | Fix the path; check `WALLET_REDIS_*_TIMEOUT`. |
+
+### Escalate
+If Redis stays down for more than 30 minutes, treat it as a security incident: brute-force limits are off for the routes that fail open.
+
+### After
+None after a short outage.
+
+## DatabasePoolExhausted
+
+### What it means
+Requests or jobs wait more than 100 ms a second, for 10 minutes, to get a Postgres connection: the pool (`WALLET_DB_MAX_CONNS`) is too small for the load, or connections are held too long.
+
+### Check first
+1. Wallet overview → **Postgres pool**: acquired near the maximum, idle at zero.
+2. `SELECT state, wait_event_type, count(*) FROM pg_stat_activity WHERE datname = 'wallet' GROUP BY 1, 2;` for long transactions or lock waits.
+
+### Fix
+| Cause | Action |
+|---|---|
+| More traffic than the pool allows | Raise `WALLET_DB_MAX_CONNS`, keeping the total under Postgres' `max_connections`. |
+| Long transactions or lock waits | Find them in `pg_stat_activity`; `idle_in_transaction_session_timeout` ends idle ones. |
+
+### Escalate
+If MoveMoneyLatency pages at the same time, treat it as that page.
+
+### After
+Record the new pool size and the load in `docs/benchmarks.md`.

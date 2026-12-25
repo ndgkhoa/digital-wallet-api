@@ -1,0 +1,31 @@
+info:
+  name: quote the transfer
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/transfers/quote"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "recipient": { "phone_number": "{{customerTwoPhone}}" },
+        "amount": "100000",
+        "currency": "VND"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("shows the recipient, the fee and the total before the PIN", function() {
+          expect(res.status).to.equal(200);
+          expect(res.body.recipient_name).to.equal(bru.getEnvVar("customerTwoName"));
+          expect(res.body.amount).to.equal("100000");
+          expect(Number(res.body.total)).to.equal(Number(res.body.amount) + Number(res.body.fee));
+        });
+
+settings:
+  encodeUrl: true
