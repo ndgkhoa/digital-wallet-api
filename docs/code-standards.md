@@ -61,7 +61,7 @@ deploy/                Dockerfile, compose.yaml, Grafana and alert rules
 | Order inside a file | declarations first (constants, errors, types; a type's constants right after it), then the constructor, exported methods, unexported helpers; nothing is declared below a function | `type Status string` then its `const` block |
 | Receivers | one or two letters of the type, the same in every method; pointer receivers for types with state | `func (s *Service)`, `func (t *Transfer)` |
 | Constructors | `New` or `NewX`; required dependencies in a `Deps` struct; return an error if one is missing | `transfer.NewService(transfer.Deps{...})` |
-| Use case input | `<Verb>Command` struct with `Validate()` | `CreateCommand`, `CaptureCommand` |
+| Use case input | `<Verb>Command` struct; the service checks it with an unexported `validate` | `SendCommand`, `WithdrawCommand` |
 | Domain errors | `Err<Reason>` for sentinels, `<Reason>Error` for types; API code is `snake_case` of the reason | `ErrInsufficientFunds` → `insufficient_funds` |
 | Events and job kinds | `<domain>.<past_tense_verb>`; never renamed once released | `transfer.completed`, `withdrawal.settle` |
 | Environment variables | `WALLET_<AREA>_<NAME>` | `WALLET_DB_URL`, `WALLET_HTTP_ADDR` |

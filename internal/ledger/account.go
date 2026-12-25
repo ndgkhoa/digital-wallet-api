@@ -81,7 +81,7 @@ func ShardsOf(base SystemAccount) []SystemAccount {
 	return codes
 }
 
-func (c OpenAccountCommand) Validate() error {
+func (c OpenAccountCommand) validate() error {
 	if !c.Type.valid() {
 		return fmt.Errorf("%w: type %q", ErrInvalidAccount, c.Type)
 	}
