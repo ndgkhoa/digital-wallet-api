@@ -1,5 +1,48 @@
 # Changelog
 
+## [1.1.0](https://github.com/ndgkhoa/digital-wallet-api/compare/v1.0.0...v1.1.0) (2026-12-25)
+
+
+### Features
+
+* **api:** add POST /v1/transfers/quote ([9fdf1cd](https://github.com/ndgkhoa/digital-wallet-api/commit/9fdf1cd659e90fbbf36f7656d57d00faab34404b))
+* **api:** add wallet freeze and unfreeze for operators ([c9ba852](https://github.com/ndgkhoa/digital-wallet-api/commit/c9ba852f023deceda6421e87de5cdf780e58ba5f))
+* **identity:** let operators freeze a wallet and lift the freeze ([56efcc6](https://github.com/ndgkhoa/digital-wallet-api/commit/56efcc67313be1c8e2789fa0136fa4537388469b))
+* **transfer:** quote a transfer before it is sent ([026a2b3](https://github.com/ndgkhoa/digital-wallet-api/commit/026a2b324ecbb07434276d443f0197467e26ec3a))
+
+
+### Bug fixes
+
+* alert on merchant payments, stuck jobs, skipped limits and the pool ([b033d71](https://github.com/ndgkhoa/digital-wallet-api/commit/b033d71b41fd7b4397b4e657165653b1c7e5adc1))
+* **api:** close the wallet state and transfer quote schemas ([4b4a2a3](https://github.com/ndgkhoa/digital-wallet-api/commit/4b4a2a36ed25c5676962af08ea733fbb9c723333))
+* **api:** keep the contract's version in step with releases ([4c1a763](https://github.com/ndgkhoa/digital-wallet-api/commit/4c1a7633fc56d2efb6a0fa3340257f97413eba3a))
+* **api:** name a blank freeze reason min_length, as the schema does ([d7f5095](https://github.com/ndgkhoa/digital-wallet-api/commit/d7f509554548b9397df90ca8ebadb0994fa94628))
+* **api:** point to a new transfer or withdrawal with Location ([4c31da3](https://github.com/ndgkhoa/digital-wallet-api/commit/4c31da3d05b2938ec1cb191d6c9726b6c3366ade))
+* **api:** validate the OpenAPI document when it loads ([493bf87](https://github.com/ndgkhoa/digital-wallet-api/commit/493bf87eb696149009b97f8bdf6f1a85acb60b75))
+* **app:** give the sample users English names ([a146f81](https://github.com/ndgkhoa/digital-wallet-api/commit/a146f8118c3824a532163958bbc45b21f3bef58d))
+* **app:** keep the break gauges when the timeliness read fails ([e6aeef1](https://github.com/ndgkhoa/digital-wallet-api/commit/e6aeef1153a7dfaf412a13b8cb5653eb844f9df0))
+* **app:** name the third seeded customer as a customer ([d89f74d](https://github.com/ndgkhoa/digital-wallet-api/commit/d89f74dee053b0f2c25d661c4bf6abeab6e874c3))
+* **app:** refuse the local bank callback secret outside local and test ([fee7392](https://github.com/ndgkhoa/digital-wallet-api/commit/fee7392c39ce6a0a150fba79147f76fc06bc212a))
+* **bank:** keep Go's default transport limits in the bank client ([01ead07](https://github.com/ndgkhoa/digital-wallet-api/commit/01ead0768738e0c5f820fdd71c2ce4e21a0a3863))
+* **db:** let the application only read views ([1faf146](https://github.com/ndgkhoa/digital-wallet-api/commit/1faf146f2ed31b1ff4fb542ff1220e8749925f52))
+* **db:** write backups whole and check a dump before restoring it ([cd3741c](https://github.com/ndgkhoa/digital-wallet-api/commit/cd3741cfe117b4dacb96eb5d6488e76a07eb1de4))
+* **funding:** find the deposit reference in what the bank passes on ([2ab505e](https://github.com/ndgkhoa/digital-wallet-api/commit/2ab505ed550fb73df849f5f1a82ffdec4507ec35))
+* **grpc:** refuse a bad webhook ID instead of panicking ([a575255](https://github.com/ndgkhoa/digital-wallet-api/commit/a57525521ec3a764643ebd839dde7eecbc027e0c))
+* **hold:** refuse a refund to a payer who closed their wallet ([49926e1](https://github.com/ndgkhoa/digital-wallet-api/commit/49926e11c71123137e27271818b4fd6bbf9d8b63))
+* **hold:** refuse to capture an authorization past its expiry ([6950c44](https://github.com/ndgkhoa/digital-wallet-api/commit/6950c44a5281e98fae86913c21798ec2fd005001))
+* **identity:** block the PIN after three lockouts in a row ([57c1a42](https://github.com/ndgkhoa/digital-wallet-api/commit/57c1a42917068c077b389be7bf6d49cd55429cbd))
+* **identity:** refuse closing a wallet with money on its way ([b5c109c](https://github.com/ndgkhoa/digital-wallet-api/commit/b5c109c96069258cf869cc7deace752e5195019c))
+* **identity:** refuse common passwords and PINs, and ask 15 characters ([defd8af](https://github.com/ndgkhoa/digital-wallet-api/commit/defd8afc72c9e668c3442aae054f4087c05ffa4f))
+* **jobs:** measure the waits the webhook and withdrawal objectives set ([3228a33](https://github.com/ndgkhoa/digital-wallet-api/commit/3228a33db893ecf051e62dff9aef996de6c33088))
+* **jobs:** report jobs waiting, retrying and given up ([29b351e](https://github.com/ndgkhoa/digital-wallet-api/commit/29b351e139be689fa700992ac8d78220577cf096))
+* **platform:** count errors in serving metrics ([dee65df](https://github.com/ndgkhoa/digital-wallet-api/commit/dee65df056a2610d29d8c3b6a8078ac6d87ca07c))
+* **platform:** report the Postgres connection pool ([65e751d](https://github.com/ndgkhoa/digital-wallet-api/commit/65e751d73a980b24d28cbb80a8c1aa62bfaaf5f8))
+* **platform:** send the security headers OWASP asks of APIs ([3de6338](https://github.com/ndgkhoa/digital-wallet-api/commit/3de633827e58ac5fc20f4ef3e0fdb4c6e2689153))
+* **reconcile:** count the dates reconciled by 06:00 the next day ([24a18dd](https://github.com/ndgkhoa/digital-wallet-api/commit/24a18ddc1a536ac658b1fc355c17696878887b3a))
+* **reconcile:** read settled money inside the run's transaction ([cf007dd](https://github.com/ndgkhoa/digital-wallet-api/commit/cf007ddecea81f82b68f9cf3e664fe9ea7fb2a41))
+* record the three missing indicators over 30 days ([42ec82b](https://github.com/ndgkhoa/digital-wallet-api/commit/42ec82b27dab6e411aa830f105fbf3d3ca721873))
+* **webhook:** close idle connections to merchants' endpoints ([0ae3b9c](https://github.com/ndgkhoa/digital-wallet-api/commit/0ae3b9c3785e28076b0830a0ca7c339f193c7104))
+
 ## 1.0.0 (2026-12-23)
 
 
