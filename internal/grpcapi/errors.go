@@ -18,6 +18,13 @@ import (
 // errorDomain names us in ErrorInfo, so callers can tell us from a proxy.
 const errorDomain = "digital-wallet-api"
 
+const (
+	reasonNotFound           = "not_found"
+	reasonValidationFailed   = "validation_failed"
+	reasonAmountOutOfRange   = "amount_out_of_range"
+	reasonServiceUnavailable = "service_unavailable"
+)
+
 // errorMapping is one row from a domain error to docs/error-codes.md, gRPC column.
 type errorMapping struct {
 	err    error
@@ -26,25 +33,25 @@ type errorMapping struct {
 }
 
 var domainErrors = []errorMapping{
-	{hold.ErrHoldNotFound, codes.NotFound, "not_found"},
+	{hold.ErrHoldNotFound, codes.NotFound, reasonNotFound},
 	{hold.ErrInvalidState, codes.FailedPrecondition, "invalid_state"},
 	{hold.ErrCaptureExceedsHold, codes.FailedPrecondition, "capture_exceeds_hold"},
 	{hold.ErrRefundExceedsCapture, codes.FailedPrecondition, "refund_exceeds_capture"},
-	{hold.ErrAmountOutOfRange, codes.InvalidArgument, "amount_out_of_range"},
-	{money.ErrOverflow, codes.InvalidArgument, "amount_out_of_range"},
+	{hold.ErrAmountOutOfRange, codes.InvalidArgument, reasonAmountOutOfRange},
+	{money.ErrOverflow, codes.InvalidArgument, reasonAmountOutOfRange},
 	{money.ErrUnsupportedCurrency, codes.InvalidArgument, "currency_not_supported"},
-	{money.ErrInvalidAmount, codes.InvalidArgument, "validation_failed"},
-	{idempotency.ErrInvalidKey, codes.InvalidArgument, "validation_failed"},
-	{hold.ErrInvalidDescription, codes.InvalidArgument, "validation_failed"},
-	{hold.ErrExpiryOutOfRange, codes.InvalidArgument, "validation_failed"},
+	{money.ErrInvalidAmount, codes.InvalidArgument, reasonValidationFailed},
+	{idempotency.ErrInvalidKey, codes.InvalidArgument, reasonValidationFailed},
+	{hold.ErrInvalidDescription, codes.InvalidArgument, reasonValidationFailed},
+	{hold.ErrExpiryOutOfRange, codes.InvalidArgument, reasonValidationFailed},
 	{idempotency.ErrInProgress, codes.Aborted, "idempotency_key_in_progress"},
 	{idempotency.ErrReused, codes.FailedPrecondition, "idempotency_key_reused"},
-	{idempotency.ErrLeaseLost, codes.Unavailable, "service_unavailable"},
-	{webhook.ErrEndpointNotFound, codes.NotFound, "not_found"},
-	{webhook.ErrDeliveryNotFound, codes.NotFound, "not_found"},
-	{webhook.ErrInvalidURL, codes.InvalidArgument, "validation_failed"},
+	{idempotency.ErrLeaseLost, codes.Unavailable, reasonServiceUnavailable},
+	{webhook.ErrEndpointNotFound, codes.NotFound, reasonNotFound},
+	{webhook.ErrDeliveryNotFound, codes.NotFound, reasonNotFound},
+	{webhook.ErrInvalidURL, codes.InvalidArgument, reasonValidationFailed},
 	{webhook.ErrTooManyEndpoints, codes.FailedPrecondition, "webhook_endpoint_limit"},
-	{errInvalidPageToken, codes.InvalidArgument, "validation_failed"},
+	{errInvalidPageToken, codes.InvalidArgument, reasonValidationFailed},
 }
 
 // domainStatus maps a domain error to its status; anything else is internal.
@@ -62,7 +69,7 @@ func domainStatus(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler
 		}
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, statusError(codes.Unavailable, "service_unavailable", "the call ran out of time; retry with the same key")
+		return nil, statusError(codes.Unavailable, reasonServiceUnavailable, "the call ran out of time; retry with the same key")
 	}
 	return nil, internalError(ctx, err)
 }
