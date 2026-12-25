@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ndgkhoa/digital-wallet-api/internal/audit"
+	"github.com/ndgkhoa/digital-wallet-api/internal/platform/postgres"
 )
 
 const maxReasonLength = 500
@@ -44,25 +45,23 @@ func (s *Service) changeStatus(ctx context.Context, actor Actor, cmd FreezeComma
 	if reason == "" || utf8.RuneCountInString(reason) > maxReasonLength {
 		return WalletState{}, ErrInvalidReason
 	}
-	var state WalletState
-	err := s.deps.DB.InTx(ctx, func(tx pgx.Tx) error {
+	state, err := postgres.InTxValue(ctx, s.deps.DB, func(tx pgx.Tx) (WalletState, error) {
 		repo := s.repo.WithTx(tx)
 		wallet, err := repo.lockWalletByID(ctx, cmd.WalletID)
 		if err != nil {
-			return err
+			return WalletState{}, err
 		}
 		if wallet.Status != from {
-			return fmt.Errorf("%w: the wallet is %s", ErrWalletStatus, wallet.Status)
+			return WalletState{}, fmt.Errorf("%w: the wallet is %s", ErrWalletStatus, wallet.Status)
 		}
 		if _, err := s.deps.Ledger.LockAccounts(ctx, tx, wallet.AccountID); err != nil {
-			return err
+			return WalletState{}, err
 		}
 		updatedAt, err := repo.setWalletStatus(ctx, wallet.ID, to, s.deps.Clock.Now())
 		if err != nil {
-			return err
+			return WalletState{}, err
 		}
-		state = WalletState{WalletID: wallet.ID, Status: to, UpdatedAt: updatedAt}
-		return s.deps.Audit.Write(ctx, tx, audit.Record{
+		return WalletState{WalletID: wallet.ID, Status: to, UpdatedAt: updatedAt}, s.deps.Audit.Write(ctx, tx, audit.Record{
 			ActorID: actor.UserID, Action: action, SubjectID: wallet.ID, Details: map[string]string{"reason": reason},
 		})
 	})
