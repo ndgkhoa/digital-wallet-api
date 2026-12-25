@@ -28,4 +28,4 @@ jobs:
             go.sum
             tools/go.sum
       - name: Upgrade from the last release
-        run: make upgrade-test
+        run: make test-upgrade
