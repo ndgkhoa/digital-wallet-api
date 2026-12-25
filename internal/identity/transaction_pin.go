@@ -53,7 +53,7 @@ func (e *PINLockedError) Error() string {
 	return "PIN is locked until " + e.Until.Format(time.RFC3339)
 }
 
-func (c SetPINCommand) Validate() error {
+func (c SetPINCommand) validate() error {
 	if !sixDigits.MatchString(c.PIN) {
 		return ErrInvalidPIN
 	}
@@ -68,7 +68,7 @@ func (c SetPINCommand) Validate() error {
 
 // SetPIN asks for the password, so a stolen access token cannot set a PIN.
 func (s *Service) SetPIN(ctx context.Context, actor Actor, cmd SetPINCommand) error {
-	if err := cmd.Validate(); err != nil {
+	if err := cmd.validate(); err != nil {
 		return err
 	}
 	hash, err := s.repo.passwordHash(ctx, actor.UserID)

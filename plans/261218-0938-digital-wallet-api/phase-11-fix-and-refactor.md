@@ -48,6 +48,7 @@ After v1.0.0 the owner decided (2026-12-24) to bring the repository to standard 
 - Whole-repo clean-code review after v1.1.0 (`plans/reports/final-review-261225-0916-code-standards-and-clean-code-whole-repo-report.md`, not committed), fixed as refactors:
   - The contract error type is `contractViolationError`; domain errors reuse the schema's field codes through constants.
   - gRPC status reasons used more than once are constants.
+  - Every command is checked by an unexported `validate` (the code standards said `Validate()`); registration keeps the phone number it parsed instead of dropping the error; the PIN rules are tested through `SetPIN`.
 
 ## Next
 - Postgres 19 (Dependabot #50) waits for the owner's decision.
